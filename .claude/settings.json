@@ -1,0 +1,23 @@
+{
+  "attribution": false,
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push origin main)",
+      "Bash(git push --force*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/check.sh 1>&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
