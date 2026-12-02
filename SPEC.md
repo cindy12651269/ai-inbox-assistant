@@ -17,7 +17,7 @@ invoices, scheduling, other).
 
 ## Stage 1 — Core (Gmail, AI triage, human review, documents, RAG, eval)
 
-- [ ] 1.1 Monorepo, Docker Compose (FastAPI + Postgres/pgvector), CI (ruff + pytest)
+- [x] 1.1 Monorepo, Docker Compose (FastAPI + Postgres/pgvector), CI (ruff + pytest)
 - [x] 1.2 Domain core: draft state machine, consent rules, PII masking, extraction validation (pure Python, tested)
 - [ ] 1.3 Gmail OAuth (test mode) behind `MailProvider`; store messages
 - [ ] 1.4 LangGraph flow: classify → urgency → retrieve memory + KB → draft → guardrail → human review; structured outputs
