@@ -340,3 +340,55 @@ def test_failed_audit_write_reraises_original_error_with_audit_error_attached(se
     assert isinstance(info.value.__cause__, RuntimeError)
     assert any("RuntimeError" in note for note in info.value.__notes__)
     assert _count(session, AuditLog) == 0
+
+
+def test_failing_rollback_reraises_original_error_with_rollback_error_attached(session, monkeypatch):
+    import app.services.ingest as ingest
+
+    class Broken(FakeMailProvider):
+        def fetch_new(self, since):
+            raise ConnectionError("provider down")
+
+    def failing_rollback():
+        raise OperationalError("ROLLBACK", {}, Exception("connection lost"))
+
+    recorded = []
+    monkeypatch.setattr(ingest, "record", lambda *a, **k: recorded.append(k))
+    monkeypatch.setattr(session, "rollback", failing_rollback)
+    with pytest.raises(ConnectionError) as info:
+        fetch_and_store(session, Broken(), org_id="demo", since=EPOCH)
+
+    assert isinstance(info.value.__cause__, OperationalError)
+    assert any(n.startswith("rollback") and "OperationalError" in n for n in info.value.__notes__)
+    assert recorded == []  # no audit write on a session whose rollback failed
+
+
+def test_failed_audit_write_and_failing_rollback_keep_original_error(session, monkeypatch):
+    import app.services.ingest as ingest
+
+    class Broken(FakeMailProvider):
+        def fetch_new(self, since):
+            raise ConnectionError("provider down")
+
+    calls = {"rollback": 0}
+    real_rollback = session.rollback
+
+    def rollback_fails_second_time():
+        calls["rollback"] += 1
+        if calls["rollback"] > 1:
+            raise OperationalError("ROLLBACK", {}, Exception("connection lost"))
+        real_rollback()
+
+    def failing_record(*args, **kwargs):
+        raise RuntimeError("audit table unavailable")
+
+    monkeypatch.setattr(ingest, "record", failing_record)
+    monkeypatch.setattr(session, "rollback", rollback_fails_second_time)
+    with pytest.raises(ConnectionError) as info:
+        fetch_and_store(session, Broken(), org_id="demo", since=EPOCH)
+
+    assert isinstance(info.value.__cause__, RuntimeError)
+    notes = info.value.__notes__
+    assert any("audit write" in n and "RuntimeError" in n for n in notes)
+    assert any("rollback" in n and "OperationalError" in n for n in notes)
+    assert calls["rollback"] == 2
