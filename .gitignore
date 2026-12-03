@@ -11,3 +11,5 @@ node_modules/
 *.egg-info/
 build/
 dist/
+.secrets/
+*token*.json

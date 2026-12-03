@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 _EMAIL = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 # Phone: optional +, then 8-15 digits; up to two separators between digits, e.g. "+1 (415) 555-0134".
@@ -27,3 +28,17 @@ def mask(text: str) -> str:
     text = _PHONE.sub(_mask_phone, text)
     text = _LONG_ID.sub(lambda m: "*" * len(m.group(0)), text)
     return text
+
+
+def mask_obj(value: Any) -> Any:
+    """Recursively mask every string (dict keys included) inside dicts, lists and tuples.
+
+    Non-string scalars (numbers, bools, None) pass through unchanged.
+    """
+    if isinstance(value, str):
+        return mask(value)
+    if isinstance(value, dict):
+        return {mask_obj(k): mask_obj(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [mask_obj(v) for v in value]
+    return value

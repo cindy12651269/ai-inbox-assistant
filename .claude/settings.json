@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "./scripts/check.sh 1>&2 || exit 2"
+            "command": "\"$CLAUDE_PROJECT_DIR/scripts/check.sh\" 1>&2 || exit 2"
           }
         ]
       }
