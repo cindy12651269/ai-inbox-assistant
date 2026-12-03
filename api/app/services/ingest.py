@@ -107,7 +107,7 @@ def fetch_and_store(
         raise ValueError("org_id must be a lowercase slug or a UUID")
     entity = f"provider:{provider.name}"
     started = time.monotonic()
-    base_refs = {"org_id": org_id, "since": _utc(since).isoformat()}
+    base_refs = {"org_id": org_id, "since": since}
 
     def elapsed_ms() -> int:
         return int((time.monotonic() - started) * 1000)
@@ -140,15 +140,22 @@ def fetch_and_store(
             stored.append(row)
     except Exception as exc:
         session.rollback()
-        record(
-            session,
-            actor=actor,
-            action="mail.fetch_failed",
-            entity=entity,
-            refs={**base_refs, "stage": stage, "error": type(exc).__name__},
-            latency_ms=elapsed_ms(),
-        )
-        session.commit()
+        try:
+            record(
+                session,
+                actor=actor,
+                action="mail.fetch_failed",
+                entity=entity,
+                refs={**base_refs, "stage": stage, "error": type(exc).__name__},
+                latency_ms=elapsed_ms(),
+            )
+            session.commit()
+        except Exception as audit_exc:
+            # Never hide the original error behind the audit failure: re-raise it, with the
+            # audit error attached as its cause and in a note.
+            session.rollback()
+            exc.add_note(f"audit write of mail.fetch_failed also failed: {type(audit_exc).__name__}")
+            raise exc from audit_exc
         raise
 
     result = IngestResult(
@@ -170,7 +177,7 @@ def fetch_and_store(
             "stored": result.stored,
             "duplicates": result.duplicates,
             "rejected": result.rejected,
-            "message_ids": list(result.message_ids),
+            "message_ids": [r.id for r in stored],
             "rejected_provider_ids": list(result.rejected_provider_ids),
         },
         latency_ms=elapsed_ms(),

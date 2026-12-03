@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import String, func, select
@@ -155,9 +155,16 @@ def test_naive_received_at_is_treated_as_utc(session):
 
 
 def test_storage_constraint_error_is_audited_not_counted_as_duplicate(session, monkeypatch):
-    # An IntegrityError whose row does not exist afterwards (e.g. a CHECK or NOT NULL violation).
+    # An IntegrityError whose row does not exist afterwards (e.g. a CHECK or NOT NULL violation),
+    # raised by the first insert only, so the failure audit row can still be committed.
+    real_flush = session.flush
+    calls = {"n": 0}
+
     def violating_flush(*args, **kwargs):
-        raise IntegrityError("INSERT", {}, Exception("check constraint failed"))
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("INSERT", {}, Exception("check constraint failed"))
+        return real_flush(*args, **kwargs)
 
     monkeypatch.setattr(session, "flush", violating_flush)
     with pytest.raises(IntegrityError):
@@ -277,3 +284,59 @@ def test_invalid_org_id_is_rejected_before_any_write(session, fake_provider, org
 @pytest.mark.parametrize("org_id", ["demo", "acme-plumbing", "org_2", "12345678-abcd-4def-8abc-def012345678"])
 def test_valid_org_ids_are_accepted(session, org_id):
     assert fetch_and_store(session, FakeMailProvider([]), org_id=org_id, since=EPOCH).fetched == 0
+
+
+# --- realistic `since` (now - 7 days, with microseconds), as the fetch CLI passes it ----------
+
+
+def _since_last_week() -> datetime:
+    since = datetime.now(UTC) - timedelta(days=7)
+    assert since.microsecond  # the case that used to trip the PII guard
+    return since
+
+
+def test_fetch_with_microsecond_since_succeeds_and_audits(session):
+    since = _since_last_week()
+    recent = replace(SEED_EMAILS[0].message, received_at=datetime.now(UTC) - timedelta(days=1))
+
+    result = fetch_and_store(session, FakeMailProvider([recent]), org_id="demo", since=since)
+
+    assert result.stored == 1
+    audit = _audits(session)[0]
+    assert audit.action == "mail.fetch"
+    assert audit.payload["since"] == since.isoformat(timespec="seconds")
+    assert audit.payload["message_ids"] == [str(session.scalars(select(Message.id)).one())]
+
+
+def test_provider_failure_with_microsecond_since_is_audited(session):
+    class Broken(FakeMailProvider):
+        def fetch_new(self, since):
+            raise TimeoutError("gmail timed out")
+
+    since = _since_last_week()
+    with pytest.raises(TimeoutError):
+        fetch_and_store(session, Broken(), org_id="demo", since=since)
+
+    audit = _audits(session)[0]
+    assert audit.action == "mail.fetch_failed"
+    assert audit.payload["since"] == since.isoformat(timespec="seconds")
+    assert audit.payload["error"] == "TimeoutError"
+
+
+def test_failed_audit_write_reraises_original_error_with_audit_error_attached(session, monkeypatch):
+    import app.services.ingest as ingest
+
+    class Broken(FakeMailProvider):
+        def fetch_new(self, since):
+            raise ConnectionError("provider down")
+
+    def failing_record(*args, **kwargs):
+        raise RuntimeError("audit table unavailable")
+
+    monkeypatch.setattr(ingest, "record", failing_record)
+    with pytest.raises(ConnectionError) as info:
+        fetch_and_store(session, Broken(), org_id="demo", since=EPOCH)
+
+    assert isinstance(info.value.__cause__, RuntimeError)
+    assert any("RuntimeError" in note for note in info.value.__notes__)
+    assert _count(session, AuditLog) == 0

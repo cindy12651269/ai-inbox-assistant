@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -11,16 +13,29 @@ from app.db.models import AuditLog
 from app.domain.ids import is_safe_ref
 from app.domain.pii import mask, mask_obj
 
-_REF_SCALARS = (str, int, float, bool, type(None))
+RefScalar = str | int | float | bool | datetime | uuid.UUID | None
+_REF_TYPES = (str, int, float, bool, datetime, uuid.UUID, type(None))
 
 
-def _check_ref(key: str, value: Any) -> None:
-    items = value if isinstance(value, list | tuple) else [value]
-    if not all(isinstance(v, _REF_SCALARS) for v in items):
-        raise TypeError(f"audit ref {key!r} must be a scalar or a flat list of scalars")
-    if not all(is_safe_ref(v) for v in items if isinstance(v, str)):
-        # Don't echo the value: it may be PII.
+def _serialize_ref_item(key: str, value: Any) -> Any:
+    if isinstance(value, datetime):
+        # UTC, ISO-8601, whole seconds; a naive datetime is taken as UTC.
+        utc = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return utc.isoformat(timespec="seconds")
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, str) and not is_safe_ref(value):
+        # Only plain strings are inspected. Don't echo the value: it may be PII.
         raise ValueError(f"audit ref {key!r} looks like PII; put free text in payload instead")
+    return value
+
+
+def _serialize_ref(key: str, value: Any) -> Any:
+    items = list(value) if isinstance(value, list | tuple) else [value]
+    if not all(isinstance(v, _REF_TYPES) for v in items):
+        raise TypeError(f"audit ref {key!r} must be a scalar or a flat list of scalars")
+    out = [_serialize_ref_item(key, v) for v in items]
+    return out if isinstance(value, list | tuple) else out[0]
 
 
 def record(
@@ -30,7 +45,7 @@ def record(
     action: str,
     entity: str,
     payload: dict[str, Any] | None = None,
-    refs: dict[str, Any] | None = None,
+    refs: dict[str, RefScalar | list[RefScalar] | tuple[RefScalar, ...]] | None = None,
     model: str | None = None,
     tokens: int | None = None,
     cost_usd: Decimal | float | None = None,
@@ -39,23 +54,20 @@ def record(
     """Add an audit row to the session. The caller owns the transaction.
 
     - `payload` is free text (prompts, outputs, error messages): every string in it is PII-masked.
-    - `refs` are internal identifiers and counters (row ids, org id, counts, timestamps): stored
-      unmasked, because masking would corrupt them (a UUID can look like a phone number). A ref
-      string the PII masker would change is refused unless it is UUID-shaped. On a key clash,
-      `refs` wins.
+    - `refs` are internal identifiers and counters, passed as typed values (UUID, datetime, int,
+      ...) and serialized here: UUIDs as strings, datetimes as UTC ISO-8601 at whole seconds. They
+      are stored unmasked, because masking would corrupt them (a UUID can look like a phone
+      number). Only plain strings are PII-checked: one the masker would change is refused unless
+      it is UUID-shaped. On a key clash, `refs` wins.
     - `entity` is an internal reference such as ``message:<uuid>`` and is stored as-is.
     - `actor` is masked, because it can be a person's email address.
     """
-    refs = dict(refs or {})
-    for key, value in refs.items():
-        _check_ref(key, value)
-        if isinstance(value, tuple):
-            refs[key] = list(value)
+    serialized_refs = {key: _serialize_ref(key, value) for key, value in (refs or {}).items()}
     row = AuditLog(
         actor=mask(actor),
         action=action,
         entity=entity,
-        payload={**mask_obj(payload or {}), **refs},
+        payload={**mask_obj(payload or {}), **serialized_refs},
         model=model,
         tokens=tokens,
         cost_usd=Decimal(str(cost_usd)) if cost_usd is not None else None,

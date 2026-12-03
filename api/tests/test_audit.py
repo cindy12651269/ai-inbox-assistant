@@ -75,3 +75,81 @@ def test_refs_allow_uuids_slugs_and_iso_timestamps(session):
         },
     )
     session.commit()
+
+
+def test_typed_refs_round_trip_property(session):
+    """Random UUIDs, UTC datetimes with microseconds and ints come back from the audit row intact.
+
+    Datetimes are stored at whole-second precision by design; masking must never touch any of them.
+    """
+    import random
+    import uuid
+    from datetime import UTC, datetime, timedelta
+
+    rng = random.Random(1303)
+    start = datetime(1970, 1, 1, tzinfo=UTC)
+    cases = []
+    for i in range(300):
+        u = uuid.UUID(int=rng.getrandbits(128), version=4)
+        dt = start + timedelta(seconds=rng.randrange(0, 4_000_000_000), microseconds=rng.randrange(1, 10**6))
+        n = rng.randrange(-(10**12), 10**12)
+        cases.append((u, dt, n))
+        record(
+            session,
+            actor="system",
+            action="prop",
+            entity=f"case:{i}",
+            refs={"u": u, "dt": dt, "n": n, "us": [u, u], "dts": (dt,)},
+        )
+    session.commit()
+
+    rows = {r.entity: r.payload for r in session.scalars(select(AuditLog).where(AuditLog.action == "prop"))}
+    for i, (u, dt, n) in enumerate(cases):
+        p = rows[f"case:{i}"]
+        assert uuid.UUID(p["u"]) == u and p["us"] == [str(u), str(u)]
+        assert datetime.fromisoformat(p["dt"]) == dt.replace(microsecond=0)
+        assert p["dt"].endswith("+00:00") and "." not in p["dt"]
+        assert p["dts"] == [p["dt"]]
+        assert p["n"] == n
+
+
+def test_naive_and_non_utc_datetimes_are_stored_as_utc(session):
+    from datetime import datetime, timedelta, timezone
+
+    taipei = timezone(timedelta(hours=8))
+    record(
+        session,
+        actor="system",
+        action="tz",
+        entity="e",
+        refs={
+            "naive": datetime(2026, 12, 3, 9, 30, 15, 999),
+            "tpe": datetime(2026, 12, 3, 17, 30, 15, tzinfo=taipei),
+        },
+    )
+    session.commit()
+    p = session.scalars(select(AuditLog)).one().payload
+    assert p["naive"] == p["tpe"] == "2026-12-03T09:30:15+00:00"
+
+
+def test_pii_guard_only_inspects_plain_strings(session):
+    import uuid
+    from datetime import UTC, datetime
+
+    import pytest
+
+    # A UUID whose string form trips the masker, and a datetime whose microseconds would too.
+    record(
+        session,
+        actor="system",
+        action="x",
+        entity="y",
+        refs={
+            "u": uuid.UUID("12345678-abcd-4def-8abc-def012345678"),
+            "dt": datetime(2026, 11, 26, 9, 25, 31, 385874, tzinfo=UTC),
+        },
+    )
+    with pytest.raises(ValueError):
+        record(
+            session, actor="system", action="x", entity="y", refs={"s": "2026-11-26T09:25:31.385874+00:00"}
+        )
