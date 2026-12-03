@@ -19,7 +19,7 @@ invoices, scheduling, other).
 
 - [x] 1.1 Monorepo, Docker Compose (FastAPI + Postgres/pgvector), CI (ruff + pytest)
 - [x] 1.2 Domain core: draft state machine, consent rules, PII masking, extraction validation (pure Python, tested)
-- [ ] 1.3 Gmail OAuth (test mode) behind `MailProvider`; store messages
+- [x] 1.3 Gmail OAuth (test mode) behind `MailProvider`; store messages
 - [ ] 1.4 LangGraph flow: classify → urgency → retrieve memory + KB → draft → guardrail → human review; structured outputs
 - [ ] 1.5 Review API: `pending → approved | edited | rejected`; send only after approval
 - [ ] 1.6 PDF/scan extraction: OCR (Tesseract, vision LLM, or Azure Document Intelligence free tier) → fields with confidence → validation rules → review queue; eval compares the OCR backends

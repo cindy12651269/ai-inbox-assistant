@@ -41,4 +41,26 @@ docker compose up
 cd api && pip install -e ".[dev]" && pytest -q
 ```
 
+### Database and demo data
+
+```bash
+cd api
+export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
+alembic upgrade head
+python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider; re-running dedups
+```
+
+### Gmail (OAuth test mode)
+
+1. In Google Cloud Console, enable the Gmail API, create an OAuth client of type **Desktop app**,
+   keep the consent screen in **Testing** and add your own account as a test user.
+2. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then export it in your shell
+   (`set -a; source .env; set +a`). The code reads the environment only, never `.env` itself.
+3. `python -m app.cli.gmail_auth` opens the browser once and stores the token in
+   `api/.secrets/gmail_token.json` (gitignored, mode 0600; override with `GMAIL_TOKEN_PATH`).
+4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider) and writes an
+   `audit_log` row for every fetch.
+
+Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service.
+
 Built with Claude Code; every change is planned, reviewed and tested by me.

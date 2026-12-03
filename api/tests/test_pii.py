@@ -28,3 +28,27 @@ def test_short_numbers_untouched():
 
 def test_empty_text():
     assert mask("") == ""
+
+
+def test_mask_obj_nested():
+    from app.domain.pii import mask_obj
+
+    data = {
+        "actor": "ops@example.com",
+        "items": [{"phone": "+1 (415) 555-0134"}, ("a@example.org", 3)],
+        "ops@example.com": True,
+    }
+    assert mask_obj(data) == {
+        "actor": "o***@example.com",
+        "items": [{"phone": "*********34"}, ["a***@example.org", 3]],
+        "o***@example.com": True,
+    }
+
+
+def test_mask_obj_passes_non_strings_through():
+    from app.domain.pii import mask_obj
+
+    assert mask_obj(None) is None
+    assert mask_obj(42) == 42
+    assert mask_obj(1.5) == 1.5
+    assert mask_obj(False) is False
