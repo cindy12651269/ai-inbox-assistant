@@ -48,3 +48,30 @@ def test_refs_reject_nested_objects(session):
 
     with pytest.raises(TypeError):
         record(session, actor="system", action="x", entity="y", refs={"bad": {"email": "a@example.com"}})
+
+
+def test_refs_refuse_strings_the_masker_would_change(session):
+    import pytest
+
+    for bad in ("jane@example.com", "+1 (415) 555-0134", "A12345678"):
+        with pytest.raises(ValueError, match="looks like PII") as exc:
+            record(session, actor="system", action="x", entity="y", refs={"v": bad})
+        assert bad not in str(exc.value)  # the error must not echo the PII
+        with pytest.raises(ValueError):
+            record(session, actor="system", action="x", entity="y", refs={"v": ["ok", bad]})
+
+
+def test_refs_allow_uuids_slugs_and_iso_timestamps(session):
+    record(
+        session,
+        actor="system",
+        action="x",
+        entity="y",
+        refs={
+            "id": "12345678-abcd-4def-8abc-def012345678",  # the masker would change it; UUID-shaped
+            "org_id": "acme-plumbing",
+            "since": "2026-11-01T00:00:00+00:00",
+            "error": "ConnectionError",
+        },
+    )
+    session.commit()

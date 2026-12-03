@@ -12,12 +12,16 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Message
+from app.domain.ids import is_safe_ref, is_valid_org_id
 from app.domain.mail import InboundMessage, MailProvider
+from app.domain.pii import mask
 
 # Identifier columns are never truncated: a cut id could merge two different messages or threads.
 _ID_FIELDS = ("provider_id", "thread_id")
 # Free-text String columns copied from InboundMessage, truncated to the model's column limit.
 _TEXT_FIELDS = ("sender", "subject")
+# Rejected ids go into the audit row so the message can be found; keep each one short.
+REJECTED_ID_MAX = 64
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class IngestResult:
     duplicates: int
     rejected: int
     message_ids: tuple[str, ...]
+    rejected_provider_ids: tuple[str, ...] = ()
 
 
 def column_limit(field: str) -> int | None:
@@ -64,6 +69,12 @@ def _to_row(org_id: str, provider: str, m: InboundMessage) -> Message:
     )
 
 
+def _rejected_ref(provider_id: object) -> str:
+    """A short, PII-masked, NUL-free form of a rejected id for the audit row."""
+    ref = mask(_clean(str(provider_id), REJECTED_ID_MAX))
+    return ref if is_safe_ref(ref) else "<redacted>"  # never let the audit write itself fail
+
+
 def _existing_ids(session: Session, org_id: str, provider: str, ids: list[str]) -> set[str]:
     if not ids:
         return set()
@@ -87,8 +98,13 @@ def fetch_and_store(
 
     Commits the session. If fetching or storing fails, nothing from the batch is kept, a
     `mail.fetch_failed` audit row (with the failing stage) is committed, and the error is re-raised.
-    Messages whose ids don't fit their columns are skipped and counted as `rejected`.
+    Messages whose ids don't fit their columns are skipped and listed as `rejected_provider_ids`.
+
+    Raises ValueError for an `org_id` that is not a slug or UUID, before anything is fetched or
+    written: org ids are stored unmasked in the audit trail, so they must not carry PII.
     """
+    if not is_valid_org_id(org_id):
+        raise ValueError("org_id must be a lowercase slug or a UUID")
     entity = f"provider:{provider.name}"
     started = time.monotonic()
     base_refs = {"org_id": org_id, "since": _utc(since).isoformat()}
@@ -101,11 +117,11 @@ def fetch_and_store(
         inbound = provider.fetch_new(since)
         stage = "store"
         stored: list[Message] = []
-        rejected = 0
+        rejected: list[str] = []
         seen = _existing_ids(session, org_id, provider.name, [m.provider_id for m in inbound])
         for m in inbound:
             if not _ids_fit(m):
-                rejected += 1
+                rejected.append(_rejected_ref(m.provider_id))
                 continue
             if m.provider_id in seen:
                 continue
@@ -138,9 +154,10 @@ def fetch_and_store(
     result = IngestResult(
         fetched=len(inbound),
         stored=len(stored),
-        duplicates=len(inbound) - len(stored) - rejected,
-        rejected=rejected,
+        duplicates=len(inbound) - len(stored) - len(rejected),
+        rejected=len(rejected),
         message_ids=tuple(str(r.id) for r in stored),
+        rejected_provider_ids=tuple(rejected),
     )
     record(
         session,
@@ -154,8 +171,13 @@ def fetch_and_store(
             "duplicates": result.duplicates,
             "rejected": result.rejected,
             "message_ids": list(result.message_ids),
+            "rejected_provider_ids": list(result.rejected_provider_ids),
         },
         latency_ms=elapsed_ms(),
     )
+    # Not in the try block on purpose. The audit row and the messages commit together, so a
+    # failed commit loses both and never leaves stored mail without its audit row. A fallback
+    # `mail.fetch_failed` write here would most likely fail the same way (connection lost,
+    # database down), so the error propagates to the caller and the next run retries the window.
     session.commit()
     return result

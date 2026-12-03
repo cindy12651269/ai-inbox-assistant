@@ -9,7 +9,13 @@ from app.db.models import AuditLog, Message
 from app.domain.mail import InboundMessage
 from app.mail.fake import FakeMailProvider
 from app.mail.fixtures import SEED_EMAILS
-from app.services.ingest import _ID_FIELDS, _TEXT_FIELDS, column_limit, fetch_and_store
+from app.services.ingest import (
+    _ID_FIELDS,
+    _TEXT_FIELDS,
+    REJECTED_ID_MAX,
+    column_limit,
+    fetch_and_store,
+)
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 N = len(SEED_EMAILS)
@@ -148,10 +154,15 @@ def test_naive_received_at_is_treated_as_utc(session):
 # --- storage failures ------------------------------------------------------------------------
 
 
-def test_storage_constraint_error_is_audited_not_counted_as_duplicate(session):
-    # org_id=None violates NOT NULL: an IntegrityError that is not a duplicate.
+def test_storage_constraint_error_is_audited_not_counted_as_duplicate(session, monkeypatch):
+    # An IntegrityError whose row does not exist afterwards (e.g. a CHECK or NOT NULL violation).
+    def violating_flush(*args, **kwargs):
+        raise IntegrityError("INSERT", {}, Exception("check constraint failed"))
+
+    monkeypatch.setattr(session, "flush", violating_flush)
     with pytest.raises(IntegrityError):
-        fetch_and_store(session, FakeMailProvider(), org_id=None, since=EPOCH)
+        fetch_and_store(session, FakeMailProvider(), org_id="demo", since=EPOCH)
+    monkeypatch.undo()
 
     audits = _audits(session)
     assert [a.action for a in audits] == ["mail.fetch_failed"]
@@ -229,4 +240,40 @@ def test_oversized_or_nul_ids_are_rejected_not_truncated(session, field):
     result = fetch_and_store(session, provider, org_id="demo", since=EPOCH)
 
     assert (result.fetched, result.stored, result.duplicates, result.rejected) == (3, 1, 0, 2)
-    assert _audits(session)[0].payload["rejected"] == 2
+    payload = _audits(session)[0].payload
+    assert payload["rejected"] == 2
+    assert payload["rejected_provider_ids"] == list(result.rejected_provider_ids)
+    assert len(payload["rejected_provider_ids"]) == 2
+
+
+def test_rejected_provider_ids_are_truncated_masked_and_nul_free(session):
+    base = SEED_EMAILS[0].message
+    long_id = replace(base, provider_id="a" * 300)
+    pii_id = replace(base, provider_id="call 4155550134 " + "z" * 300)
+
+    result = fetch_and_store(session, FakeMailProvider([long_id, pii_id]), org_id="demo", since=EPOCH)
+
+    refs = _audits(session)[0].payload["rejected_provider_ids"]
+    assert refs == list(result.rejected_provider_ids)
+    assert refs[0] == "a" * REJECTED_ID_MAX
+    assert all(len(r) <= REJECTED_ID_MAX and "\x00" not in r for r in refs)
+    assert "4155550134" not in refs[1]
+
+
+# --- org_id validation -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "org_id",
+    [None, "", "Demo", "jane.doe@example.com", "has space", "-lead", "12345678", "x" * 65, "org/1"],
+)
+def test_invalid_org_id_is_rejected_before_any_write(session, fake_provider, org_id):
+    with pytest.raises(ValueError, match="org_id"):
+        fetch_and_store(session, fake_provider, org_id=org_id, since=EPOCH)
+    assert _count(session, Message) == 0
+    assert _count(session, AuditLog) == 0
+
+
+@pytest.mark.parametrize("org_id", ["demo", "acme-plumbing", "org_2", "12345678-abcd-4def-8abc-def012345678"])
+def test_valid_org_ids_are_accepted(session, org_id):
+    assert fetch_and_store(session, FakeMailProvider([]), org_id=org_id, since=EPOCH).fetched == 0

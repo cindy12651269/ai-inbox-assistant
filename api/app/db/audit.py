@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog
+from app.domain.ids import is_safe_ref
 from app.domain.pii import mask, mask_obj
 
 _REF_SCALARS = (str, int, float, bool, type(None))
@@ -17,6 +18,9 @@ def _check_ref(key: str, value: Any) -> None:
     items = value if isinstance(value, list | tuple) else [value]
     if not all(isinstance(v, _REF_SCALARS) for v in items):
         raise TypeError(f"audit ref {key!r} must be a scalar or a flat list of scalars")
+    if not all(is_safe_ref(v) for v in items if isinstance(v, str)):
+        # Don't echo the value: it may be PII.
+        raise ValueError(f"audit ref {key!r} looks like PII; put free text in payload instead")
 
 
 def record(
@@ -36,8 +40,9 @@ def record(
 
     - `payload` is free text (prompts, outputs, error messages): every string in it is PII-masked.
     - `refs` are internal identifiers and counters (row ids, org id, counts, timestamps): stored
-      unmasked, because masking would corrupt them (a UUID can look like a phone number). Never put
-      customer data in `refs`. On a key clash, `refs` wins.
+      unmasked, because masking would corrupt them (a UUID can look like a phone number). A ref
+      string the PII masker would change is refused unless it is UUID-shaped. On a key clash,
+      `refs` wins.
     - `entity` is an internal reference such as ``message:<uuid>`` and is stored as-is.
     - `actor` is masked, because it can be a person's email address.
     """
