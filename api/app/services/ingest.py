@@ -139,8 +139,13 @@ def fetch_and_store(
                 continue
             stored.append(row)
     except Exception as exc:
-        session.rollback()
+        cleanup = "rollback"
         try:
+            # Inside the protected block: a failing rollback (e.g. connection lost) must not
+            # replace the original error either, and the audit write is still not attempted
+            # on a session in an unknown state.
+            session.rollback()
+            cleanup = "audit write of mail.fetch_failed"
             record(
                 session,
                 actor=actor,
@@ -150,12 +155,16 @@ def fetch_and_store(
                 latency_ms=elapsed_ms(),
             )
             session.commit()
-        except Exception as audit_exc:
-            # Never hide the original error behind the audit failure: re-raise it, with the
-            # audit error attached as its cause and in a note.
-            session.rollback()
-            exc.add_note(f"audit write of mail.fetch_failed also failed: {type(audit_exc).__name__}")
-            raise exc from audit_exc
+        except Exception as cleanup_exc:
+            # Never hide the original error behind the cleanup failure: re-raise it, with the
+            # cleanup error attached as its cause and in a note.
+            exc.add_note(f"{cleanup} after the error also failed: {type(cleanup_exc).__name__}")
+            if cleanup != "rollback":
+                try:
+                    session.rollback()
+                except Exception as rollback_exc:
+                    exc.add_note(f"rollback after that also failed: {type(rollback_exc).__name__}")
+            raise exc from cleanup_exc
         raise
 
     result = IngestResult(
