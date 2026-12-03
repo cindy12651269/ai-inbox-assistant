@@ -85,12 +85,26 @@ class _Call:
         return self._result
 
 
+class _StubAttachments:
+    def __init__(self, owner):
+        self._owner = owner
+
+    def get(self, *, userId, messageId, id):
+        self._owner.attachment_calls.append({"userId": userId, "messageId": messageId, "id": id})
+        return _Call({"data": self._owner.attachment_data[(messageId, id)]})
+
+
 class _StubMessages:
-    def __init__(self, pages, raws):
+    def __init__(self, pages, raws, attachment_data=None):
         self.pages = pages
         self.raws = raws
+        self.attachment_data = attachment_data or {}
         self.list_calls: list[dict] = []
+        self.attachment_calls: list[dict] = []
         self.sent: list[dict] = []
+
+    def attachments(self):
+        return _StubAttachments(self)
 
     def list(self, **kw):
         self.list_calls.append(kw)
@@ -171,3 +185,52 @@ def test_module_import_does_not_load_google_libs():
     import sys
 
     assert not any(name.startswith(("googleapiclient", "google_auth_oauthlib")) for name in sys.modules)
+
+
+def test_parse_fetches_attachment_referenced_body():
+    long_text = "line of a long email\n" * 5000
+    payload = {
+        "mimeType": "multipart/alternative",
+        "headers": HEADERS,
+        "parts": [{"mimeType": "text/plain", "body": {"attachmentId": "att-9", "size": len(long_text)}}],
+    }
+    requested = []
+
+    def fetch(att_id):
+        requested.append(att_id)
+        return _b64(long_text)
+
+    msg = parse_gmail_message(_raw(payload, snippet="line of a long email"), fetch_attachment=fetch)
+    assert requested == ["att-9"]
+    assert msg.body == long_text.strip()
+
+
+def test_parse_does_not_fetch_real_attachments():
+    payload = {
+        "mimeType": "multipart/mixed",
+        "headers": HEADERS,
+        "parts": [
+            {"mimeType": "text/plain", "body": {"data": _b64("short")}},
+            {"mimeType": "application/pdf", "filename": "a.pdf", "body": {"attachmentId": "pdf-1"}},
+        ],
+    }
+
+    def fetch(att_id):
+        raise AssertionError("file attachments must not be downloaded")
+
+    assert parse_gmail_message(_raw(payload), fetch_attachment=fetch).body == "short"
+
+
+def test_provider_fetches_referenced_body_via_attachments_api():
+    long_text = "x" * 200_000
+    raw = _raw(
+        {"mimeType": "text/plain", "headers": HEADERS, "body": {"attachmentId": "att-1", "size": 200_000}},
+        msg_id="big",
+        snippet="xxx",
+    )
+    stub = _StubMessages([{"messages": [{"id": "big"}]}], {"big": raw}, {("big", "att-1"): _b64(long_text)})
+
+    msgs = GmailProvider(_StubService(stub)).fetch_new(datetime(2026, 11, 1, tzinfo=UTC))
+
+    assert msgs[0].body == long_text
+    assert stub.attachment_calls == [{"userId": "me", "messageId": "big", "id": "att-1"}]

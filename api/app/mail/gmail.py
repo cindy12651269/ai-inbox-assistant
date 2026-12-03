@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import html
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import parseaddr
@@ -78,8 +79,15 @@ def _html_to_text(raw_html: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
-def parse_gmail_message(raw: dict[str, Any]) -> InboundMessage:
-    """Turn a `users.messages.get(format="full")` response into an InboundMessage."""
+def parse_gmail_message(
+    raw: dict[str, Any], fetch_attachment: Callable[[str], str] | None = None
+) -> InboundMessage:
+    """Turn a `users.messages.get(format="full")` response into an InboundMessage.
+
+    Gmail returns large text parts as `body.attachmentId` without inline `data`. For those,
+    `fetch_attachment(attachment_id)` must return the part's base64url data; without it the part
+    cannot be read and the body falls back to the next part (or the snippet).
+    """
     payload = raw.get("payload", {})
     headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
 
@@ -89,15 +97,21 @@ def parse_gmail_message(raw: dict[str, Any]) -> InboundMessage:
     for part in _walk_parts(payload):
         mime = part.get("mimeType", "")
         filename = part.get("filename") or ""
-        data = (part.get("body") or {}).get("data")
+        part_body = part.get("body") or {}
         if filename:
             attachments.append(filename)
             continue
+        wanted = (mime == "text/plain" and plain is None) or (mime == "text/html" and html_body is None)
+        if not wanted:
+            continue
+        data = part_body.get("data")
+        if not data and part_body.get("attachmentId") and fetch_attachment is not None:
+            data = fetch_attachment(part_body["attachmentId"])
         if not data:
             continue
-        if mime == "text/plain" and plain is None:
+        if mime == "text/plain":
             plain = _b64decode(data)
-        elif mime == "text/html" and html_body is None:
+        else:
             html_body = _b64decode(data)
 
     if plain is not None:
@@ -187,8 +201,16 @@ class GmailProvider:
         out: list[InboundMessage] = []
         for msg_id in self._list_ids(query):
             raw = messages.get(userId=self._user_id, id=msg_id, format="full").execute()
-            out.append(parse_gmail_message(raw))
+            out.append(parse_gmail_message(raw, fetch_attachment=self._attachment_fetcher(msg_id)))
         return out
+
+    def _attachment_fetcher(self, msg_id: str) -> Callable[[str], str]:
+        def fetch(attachment_id: str) -> str:
+            attachments = self._service.users().messages().attachments()
+            resp = attachments.get(userId=self._user_id, messageId=msg_id, id=attachment_id).execute()
+            return resp.get("data", "")
+
+        return fetch
 
     def send(self, message: OutboundMessage, *, thread_id: str | None = None) -> str:
         """Send and return Gmail's message id.

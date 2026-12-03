@@ -1,13 +1,15 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.db.models import AuditLog, Message
 from app.domain.mail import InboundMessage
 from app.mail.fake import FakeMailProvider
 from app.mail.fixtures import SEED_EMAILS
-from app.services.ingest import fetch_and_store
+from app.services.ingest import _ID_FIELDS, _TEXT_FIELDS, column_limit, fetch_and_store
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 N = len(SEED_EMAILS)
@@ -88,14 +90,19 @@ def test_audit_payload_has_no_message_content(session, fake_provider):
         assert s.message.subject not in blob
 
 
-def test_audit_actor_and_payload_are_masked(session):
-    class Leaky(FakeMailProvider):
-        name = "fake"
-
-    fetch_and_store(session, Leaky([]), org_id="owner@example.com", since=EPOCH, actor="ops@example.com")
+def test_audit_actor_masked_but_internal_refs_kept(session):
+    org = "a1b2c3d4-1234-4567-8901-abcdef012345"  # a UUID that the PII masker would mangle
+    fetch_and_store(session, FakeMailProvider([]), org_id=org, since=EPOCH, actor="ops@example.com")
     audit = _audits(session)[0]
     assert audit.actor == "o***@example.com"
-    assert audit.payload["org_id"] == "o***@example.com"
+    assert audit.payload["org_id"] == org
+
+
+def test_audit_message_ids_equal_stored_row_ids(session, fake_provider):
+    fetch_and_store(session, fake_provider, org_id="demo", since=EPOCH)
+    stored_ids = {str(i) for i in session.scalars(select(Message.id))}
+    assert len(stored_ids) == N
+    assert set(_audits(session)[0].payload["message_ids"]) == stored_ids
 
 
 def test_provider_failure_writes_failed_audit_and_reraises(session):
@@ -109,6 +116,7 @@ def test_provider_failure_writes_failed_audit_and_reraises(session):
     audits = _audits(session)
     assert [a.action for a in audits] == ["mail.fetch_failed"]
     assert audits[0].payload["error"] == "ConnectionError"
+    assert audits[0].payload["stage"] == "fetch"
     assert "jane.doe" not in str(audits[0].payload)
     assert _count(session, Message) == 0
 
@@ -135,3 +143,90 @@ def test_naive_received_at_is_treated_as_utc(session):
     fetch_and_store(session, FakeMailProvider([m]), org_id="demo", since=EPOCH)
     row = session.scalars(select(Message)).one()
     assert row.received_at.replace(tzinfo=UTC) == datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+
+
+# --- storage failures ------------------------------------------------------------------------
+
+
+def test_storage_constraint_error_is_audited_not_counted_as_duplicate(session):
+    # org_id=None violates NOT NULL: an IntegrityError that is not a duplicate.
+    with pytest.raises(IntegrityError):
+        fetch_and_store(session, FakeMailProvider(), org_id=None, since=EPOCH)
+
+    audits = _audits(session)
+    assert [a.action for a in audits] == ["mail.fetch_failed"]
+    assert audits[0].payload["stage"] == "store"
+    assert audits[0].payload["error"] == "IntegrityError"
+    assert _count(session, Message) == 0
+
+
+def test_storage_database_error_is_audited_and_batch_rolled_back(session, monkeypatch):
+    real_flush = session.flush
+    calls = {"n": 0}
+
+    def flaky_flush(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 3:  # fail in the middle of the batch
+            raise OperationalError("INSERT", {}, Exception("disk full"))
+        return real_flush(*args, **kwargs)
+
+    monkeypatch.setattr(session, "flush", flaky_flush)
+    with pytest.raises(OperationalError):
+        fetch_and_store(session, FakeMailProvider(), org_id="demo", since=EPOCH)
+    monkeypatch.undo()
+
+    audits = _audits(session)
+    assert [a.action for a in audits] == ["mail.fetch_failed"]
+    assert audits[0].payload["stage"] == "store"
+    assert _count(session, Message) == 0
+
+
+# --- column limits and NUL ---------------------------------------------------------------------
+
+
+def _string_columns_fed_from_inbound() -> set[str]:
+    inbound_fields = set(InboundMessage.__dataclass_fields__)
+    return {
+        c.name
+        for c in Message.__table__.columns
+        if isinstance(c.type, String) and c.type.length and c.name in inbound_fields
+    }
+
+
+def test_every_limited_column_is_either_truncated_or_validated():
+    # A new String(n) column copied from InboundMessage must be handled, or Postgres rejects long values.
+    assert _string_columns_fed_from_inbound() == set(_TEXT_FIELDS) | set(_ID_FIELDS)
+
+
+def test_oversized_text_is_truncated_to_model_limits_and_nul_stripped(session):
+    fields = {f: "x\x00" * (column_limit(f) + 50) for f in _TEXT_FIELDS}
+    m = InboundMessage(
+        provider_id="big-1",
+        thread_id="t-big",
+        body="hello\x00world" * 1000,
+        received_at=datetime(2026, 11, 20, tzinfo=UTC),
+        **fields,
+    )
+    result = fetch_and_store(session, FakeMailProvider([m]), org_id="demo", since=EPOCH)
+    assert result.stored == 1
+
+    row = session.scalars(select(Message)).one()
+    for f in _TEXT_FIELDS:
+        value = getattr(row, f)
+        assert len(value) == column_limit(f), f  # SQLite would accept longer: check against the model
+        assert "\x00" not in value
+    assert "\x00" not in row.body
+    assert row.body.startswith("helloworld")
+
+
+@pytest.mark.parametrize("field", _ID_FIELDS)
+def test_oversized_or_nul_ids_are_rejected_not_truncated(session, field):
+    good = SEED_EMAILS[0].message
+    too_long = replace(good, **{field: "i" * (column_limit(field) + 1)})
+    with_nul = replace(SEED_EMAILS[1].message, **{field: "id\x00x"})
+
+    provider = FakeMailProvider([too_long, with_nul, SEED_EMAILS[2].message])
+    result = fetch_and_store(session, provider, org_id="demo", since=EPOCH)
+
+    assert (result.fetched, result.stored, result.duplicates, result.rejected) == (3, 1, 0, 2)
+    assert _audits(session)[0].payload["rejected"] == 2

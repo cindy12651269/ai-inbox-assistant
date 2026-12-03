@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import String, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,30 +14,53 @@ from app.db.audit import record
 from app.db.models import Message
 from app.domain.mail import InboundMessage, MailProvider
 
+# Identifier columns are never truncated: a cut id could merge two different messages or threads.
+_ID_FIELDS = ("provider_id", "thread_id")
+# Free-text String columns copied from InboundMessage, truncated to the model's column limit.
+_TEXT_FIELDS = ("sender", "subject")
+
 
 @dataclass(frozen=True)
 class IngestResult:
     fetched: int
     stored: int
     duplicates: int
+    rejected: int
     message_ids: tuple[str, ...]
+
+
+def column_limit(field: str) -> int | None:
+    """Max length of a String column on `messages`, read from the model (None for Text)."""
+    col_type = Message.__table__.c[field].type
+    return col_type.length if isinstance(col_type, String) else None
 
 
 def _utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
+def _clean(value: str, limit: int | None) -> str:
+    value = value.replace("\x00", "")  # Postgres text cannot hold NUL
+    return value[:limit] if limit is not None else value
+
+
+def _ids_fit(m: InboundMessage) -> bool:
+    return all(
+        "\x00" not in getattr(m, f) and len(getattr(m, f)) <= (column_limit(f) or 0) for f in _ID_FIELDS
+    )
+
+
 def _to_row(org_id: str, provider: str, m: InboundMessage) -> Message:
+    text = {f: _clean(getattr(m, f), column_limit(f)) for f in _TEXT_FIELDS}
     return Message(
         org_id=org_id,
         provider=provider,
         provider_id=m.provider_id,
         thread_id=m.thread_id,
-        sender=m.sender,
-        subject=m.subject,
-        body=m.body,
+        body=_clean(m.body, None),
         received_at=_utc(m.received_at),
         source="email",
+        **text,
     )
 
 
@@ -62,13 +85,43 @@ def fetch_and_store(
 ) -> IngestResult:
     """Fetch messages newer than `since`, insert the ones not stored yet, and write one audit row.
 
-    Commits the session: the audit row must persist even when the provider fails, in which case a
-    `mail.fetch_failed` row is committed and the error is re-raised.
+    Commits the session. If fetching or storing fails, nothing from the batch is kept, a
+    `mail.fetch_failed` audit row (with the failing stage) is committed, and the error is re-raised.
+    Messages whose ids don't fit their columns are skipped and counted as `rejected`.
     """
     entity = f"provider:{provider.name}"
     started = time.monotonic()
+    base_refs = {"org_id": org_id, "since": _utc(since).isoformat()}
+
+    def elapsed_ms() -> int:
+        return int((time.monotonic() - started) * 1000)
+
+    stage = "fetch"
     try:
         inbound = provider.fetch_new(since)
+        stage = "store"
+        stored: list[Message] = []
+        rejected = 0
+        seen = _existing_ids(session, org_id, provider.name, [m.provider_id for m in inbound])
+        for m in inbound:
+            if not _ids_fit(m):
+                rejected += 1
+                continue
+            if m.provider_id in seen:
+                continue
+            seen.add(m.provider_id)
+            row = _to_row(org_id, provider.name, m)
+            try:
+                # Savepoint per row: a concurrent insert of the same id only skips that row.
+                with session.begin_nested():
+                    session.add(row)
+                    session.flush()
+            except IntegrityError:
+                # A duplicate only if the row now exists; any other constraint failure is a real error.
+                if m.provider_id not in _existing_ids(session, org_id, provider.name, [m.provider_id]):
+                    raise
+                continue
+            stored.append(row)
     except Exception as exc:
         session.rollback()
         record(
@@ -76,32 +129,17 @@ def fetch_and_store(
             actor=actor,
             action="mail.fetch_failed",
             entity=entity,
-            payload={"org_id": org_id, "since": _utc(since).isoformat(), "error": type(exc).__name__},
-            latency_ms=int((time.monotonic() - started) * 1000),
+            refs={**base_refs, "stage": stage, "error": type(exc).__name__},
+            latency_ms=elapsed_ms(),
         )
         session.commit()
         raise
 
-    stored: list[Message] = []
-    seen = _existing_ids(session, org_id, provider.name, [m.provider_id for m in inbound])
-    for m in inbound:
-        if m.provider_id in seen:
-            continue
-        seen.add(m.provider_id)
-        row = _to_row(org_id, provider.name, m)
-        try:
-            # Savepoint per row: a concurrent insert of the same id only skips that row.
-            with session.begin_nested():
-                session.add(row)
-                session.flush()
-        except IntegrityError:
-            continue
-        stored.append(row)
-
     result = IngestResult(
         fetched=len(inbound),
         stored=len(stored),
-        duplicates=len(inbound) - len(stored),
+        duplicates=len(inbound) - len(stored) - rejected,
+        rejected=rejected,
         message_ids=tuple(str(r.id) for r in stored),
     )
     record(
@@ -109,15 +147,15 @@ def fetch_and_store(
         actor=actor,
         action="mail.fetch",
         entity=entity,
-        payload={
-            "org_id": org_id,
-            "since": _utc(since).isoformat(),
+        refs={
+            **base_refs,
             "fetched": result.fetched,
             "stored": result.stored,
             "duplicates": result.duplicates,
+            "rejected": result.rejected,
             "message_ids": list(result.message_ids),
         },
-        latency_ms=int((time.monotonic() - started) * 1000),
+        latency_ms=elapsed_ms(),
     )
     session.commit()
     return result
