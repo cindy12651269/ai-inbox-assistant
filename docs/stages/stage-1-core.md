@@ -35,6 +35,9 @@ Other Stage 1 issues:
 | #54 [1.4 follow-up] Error when provider settings exist but `LLM_PROVIDER` is unset | | Todo |
 | #55 [1.4 follow-up] Record tokens and cost as unknown when an OpenAI response has no usage | | Todo |
 | #56 [1.4 follow-up] Flag drafts made with no retrieved passages | | Todo |
+| #57 [1.4 follow-up] Guardrail coverage to close before any auto-send rule exists | | Todo |
+| #58 [1.4 follow-up] Guardrail reasons: echo the whole currency amount, never echo long digit runs | | Todo |
+| #59 [1.4 follow-up] Guardrail: bound the number-word pattern and add a worst-case timing test | | Todo |
 
 ## Dev log
 
@@ -190,9 +193,28 @@ Pass 2 (full PR diff, including the providers): no high-severity findings and no
 | An OpenAI response without `usage` is recorded as 0 tokens and $0 | Low | Follow-up #55 |
 | A draft made with no retrieved passages raises no flag | Low | Follow-up #56 |
 
-ROUND3_PLACEHOLDER
+Pass 3 (after the pass-2 fix): no high-severity findings.
 
-**Tests:** TESTCOUNT_PLACEHOLDER, using a scripted fake LLM and mocked provider HTTP on SQLite, with no network. A new architecture test keeps provider SDKs out of `domain`, `flow`, `retrieval` and `services`. As a mutation check, sending invalid output on to the next step makes 6 flow tests fail.
+| Finding | Severity | Fix |
+|---|---|---|
+| Still missed "11 a.m.", a bare weekday, "the 14th", "this Friday afternoon", "within two days", "at 10" | Medium | All added to the date/time rule |
+| A bare amount was caught only after a few exact link words, so "the total was 315", "Total = 315" and "your quote is 450" were missed | Medium | Design simplified: **any digit in a draft now raises `amount`**. Three rounds kept finding new ways to write a price, so a growing phrase list was replaced by a rule that wording can't get around |
+| Spelled-out amounts missed 13–19 and "million" | Medium | Words added |
+| A date reason was hidden when a promise phrase also matched; date matches were echoed (a date of birth could reach the audit trail); "1.250,00" and "1.5k" were missed | Low | Fixed in the same change: both reasons are kept, date and bare-number reasons are never echoed, and the any-digit rule covers the formats |
+
+While testing that change, a 5000-character body like "1,1,1,…" took 355 ms to check. A bounded repeat brings it to 8 ms, and a worst-case timing test now checks it.
+
+Pass 4: **no high or medium findings.** The lows were filed as follow-ups:
+
+| Finding | Follow-up |
+|---|---|
+| Spelled-out amounts with no digit and no currency ("it's three hundred"), commitments with no digit and no promise phrase ("arrive at noon"), and number characters `\d` misses ("¹⁵⁰"). Low only because nothing auto-sends yet | #57 |
+| The "$250" reason shows "$2"; a separator-grouped long number could be echoed into a reason | #58 |
+| The spelled-out amount pattern is quadratic on long word runs, with no timing test for that case | #59 |
+
+On the seed inbox the baseline's replies still raise no flags, because they contain no numbers, dates or promises.
+
+**Tests:** 260 (up from 128 at the end of 1.3), using a scripted fake LLM and mocked provider HTTP on SQLite, with no network. A new architecture test keeps provider SDKs out of `domain`, `flow`, `retrieval` and `services`. As a mutation check, sending invalid output on to the next step makes 6 flow tests fail.
 
 **Live Postgres check** (`docker compose up -d --build`, local `pgvector/pgvector:pg16`):
 
@@ -210,7 +232,7 @@ ROUND3_PLACEHOLDER
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (196 tests at the end of 1.4)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (260 tests at the end of 1.4)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head
