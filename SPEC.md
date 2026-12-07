@@ -14,7 +14,7 @@ Every task has a GitHub issue (number in parentheses after each task below), a s
 1. Start from the task's issue and move it to **In Progress**.
 2. Branch `task/<id>-<slug>` (e.g. `task/1.4-langgraph-flow`); the PR body includes `Closes #<issue>`.
 3. In the same PR: tick the box below, update `docs/stages/stage-N-*.md` (task table and dev log entry), and add an ADR in `docs/decisions/` when a design decision is made.
-4. Low-severity review findings become `type:follow-up` issues instead of a list in the PR.
+4. Low-severity review findings for a task go into **one** `type:follow-up` issue for that task, titled `[<task id> follow-up] <theme>`, as a checklist (one line per finding: the problem and the intended fix). If that issue already exists, add the new items to it instead of opening another. They never go in the PR as a list.
 
 ## Non-negotiables
 
