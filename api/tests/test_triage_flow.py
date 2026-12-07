@@ -36,6 +36,7 @@ class ScriptedLLM:
     """Returns a fixed text per task and records every request."""
 
     model = "scripted-1"
+    is_baseline = False
 
     def __init__(self, **texts: str | Exception) -> None:
         self.texts = {"classify": CLASSIFY_OK, "urgency": URGENCY_OK, "draft": DRAFT_OK, **texts}

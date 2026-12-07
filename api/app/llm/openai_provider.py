@@ -1,0 +1,75 @@
+"""OpenAI chat-completions provider with JSON-schema structured outputs."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from openai import OpenAI
+
+from app.llm.base import LLMRequest, LLMResponse
+from app.llm.schema import provider_schema
+
+_PER_MTOK = Decimal(1_000_000)
+
+
+class OpenAIProvider:
+    is_baseline = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        timeout_s: float,
+        base_url: str | None = None,
+        input_usd_per_mtok: Decimal | None = None,
+        output_usd_per_mtok: Decimal | None = None,
+        http_client: Any = None,  # tests pass an httpx2 client with a mock transport
+    ) -> None:
+        self.model = model
+        self._prices = (input_usd_per_mtok, output_usd_per_mtok)
+        # max_retries=0: the SDK would otherwise repeat timed-out calls silently, outside the
+        # audit trail. Retrying is the flow's decision (task 1.11).
+        self._client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=timeout_s,
+            max_retries=0,
+            http_client=http_client,
+        )
+
+    def _cost(self, input_tokens: int, output_tokens: int) -> Decimal | None:
+        price_in, price_out = self._prices
+        if price_in is None or price_out is None:
+            return None
+        return (price_in * input_tokens + price_out * output_tokens) / _PER_MTOK
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        completion = self._client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": request.system},
+                {"role": "user", "content": request.prompt},
+            ],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": request.schema.__name__,
+                    "schema": provider_schema(request.schema),
+                    "strict": True,
+                },
+            },
+        )
+        message = completion.choices[0].message
+        usage = completion.usage
+        input_tokens = usage.prompt_tokens if usage else 0
+        output_tokens = usage.completion_tokens if usage else 0
+        return LLMResponse(
+            # A refusal has no content: the empty text fails validation and goes to a human.
+            text=message.content or "",
+            model=completion.model or self.model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost_usd=self._cost(input_tokens, output_tokens),
+        )

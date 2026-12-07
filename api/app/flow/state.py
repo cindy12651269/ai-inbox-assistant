@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 
 from app.domain.guardrail import GuardrailResult
 from app.domain.triage import Classification, DraftReply, Urgency
-from app.llm.base import LLMClient
+from app.llm.base import LLMProvider
 from app.retrieval.base import ContactMemory, KnowledgeBase, MemoryItem, Passage
 
 
@@ -25,7 +25,7 @@ class MessageView:
 
 @dataclass(frozen=True)
 class FlowDeps:
-    llm: LLMClient
+    llm: LLMProvider
     kb: KnowledgeBase
     memory: ContactMemory
     kb_k: int = 3

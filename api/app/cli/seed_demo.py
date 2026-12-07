@@ -12,6 +12,7 @@ from app.cli.triage import summary
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.flow.defaults import default_deps
+from app.llm.factory import describe
 from app.mail.fake import FakeMailProvider
 from app.services.ingest import fetch_and_store
 from app.services.triage import triage_new
@@ -25,6 +26,8 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
+    # Built before fetching, so a bad LLM setting fails before anything is stored.
+    deps = None if args.no_triage else default_deps(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     with factory() as session:
         result = fetch_and_store(
@@ -35,8 +38,9 @@ def main(argv: list[str] | None = None) -> None:
             actor="seed_demo",
         )
         print(f"fetched={result.fetched} stored={result.stored} duplicates={result.duplicates}")
-        if not args.no_triage:
-            print(summary(triage_new(session, default_deps(), org_id=org_id)))
+        if deps is not None:
+            print(describe(deps.llm))
+            print(summary(triage_new(session, deps, org_id=org_id)))
 
 
 if __name__ == "__main__":

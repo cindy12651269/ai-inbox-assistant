@@ -59,9 +59,25 @@ python -m app.cli.triage        # triage any messages still `new` (seed_demo and
 ```
 
 New messages go through the LangGraph triage flow (classify → urgency → retrieve memory + KB →
-draft → guardrail → human review) and end as **pending drafts** with a full `audit_log` trail. The
-default model is an offline keyword baseline, so no API key is needed. Pass `--no-triage` to
-`seed_demo` or `fetch` to store messages only.
+draft → guardrail → human review) and end as **pending drafts** with a full `audit_log` trail. Pass
+`--no-triage` to `seed_demo` or `fetch` to store messages only.
+
+### LLM provider
+
+Pick the model with environment variables (exported in your shell or injected by Docker Compose;
+the code never reads `.env` itself). Each CLI prints the LLM it uses before triaging.
+
+| `LLM_PROVIDER` | Also needs | Notes |
+|---|---|---|
+| unset or `baseline` | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
+| `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Completions with strict JSON-schema structured outputs. Optional `OPENAI_BASE_URL`. Set `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK` (USD per million tokens) to record cost; without them cost is stored as unknown (null), not zero. |
+| `ollama` | `OLLAMA_MODEL` | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
+
+`LLM_TIMEOUT_SECONDS` (default 60) applies to both providers. A provider that is selected but
+missing settings is an error; it never falls back to the baseline silently. Every call writes an
+`llm.call` audit row with the model the provider reports, its token counts, cost and latency. Calls
+are never retried automatically (that is task 1.11), so each billed call has exactly one audit row.
+Tests mock all HTTP and block real network access.
 
 ### Gmail (OAuth test mode)
 

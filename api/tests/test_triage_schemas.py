@@ -44,16 +44,18 @@ def test_blank_draft_is_rejected(body):
 def test_keyword_llm_speaks_the_schemas():
     llm = KeywordLLM()
     prompt = "## Email\nFrom: a@example.com\nSubject: Invoice copy\n\nPlease resend the invoice ASAP.\n"
-    c = llm.complete(LLMRequest("classify", "sys", prompt))
-    u = llm.complete(LLMRequest("urgency", "sys", prompt))
-    d = llm.complete(LLMRequest("draft", "sys", prompt + "\n## Knowledge base\n[kb-billing] (x) text\n"))
+    c = llm.complete(LLMRequest("classify", "sys", prompt, Classification))
+    u = llm.complete(LLMRequest("urgency", "sys", prompt, Urgency))
+    kb = "\n## Knowledge base\n[kb-billing] (x) text\n"
+    d = llm.complete(LLMRequest("draft", "sys", prompt + kb, DraftReply))
     assert Classification.model_validate_json(c.text).category is Category.INVOICE
     assert Urgency.model_validate_json(u.text).level is UrgencyLevel.URGENT
     reply = DraftReply.model_validate_json(d.text)
     assert reply.cited_passage_ids == ["kb-billing"]
     assert c.model == MODEL_NAME and c.input_tokens > 0 and c.cost_usd == 0
+    assert llm.is_baseline
 
 
 def test_keyword_llm_rejects_unknown_tasks():
     with pytest.raises(ValueError):
-        KeywordLLM().complete(LLMRequest("summarise", "", ""))
+        KeywordLLM().complete(LLMRequest("summarise", "", "", Classification))

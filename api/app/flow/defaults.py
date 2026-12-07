@@ -1,15 +1,17 @@
-"""Default flow dependencies: offline keyword baseline and retrieval stubs.
+"""Default flow dependencies: the LLM chosen by `LLM_PROVIDER`, and retrieval stubs.
 
-Real LLM providers come with the eval (1.10) and the provider switch (2.12); the real KB and
-contact memory with tasks 1.7 and 1.8.
+With no `LLM_PROVIDER` set, the LLM is the offline keyword baseline. The real KB and contact
+memory come with tasks 1.7 and 1.8.
 """
 
 from __future__ import annotations
 
+from app.config import Settings
 from app.flow.state import FlowDeps
-from app.llm.keyword import KeywordLLM
+from app.llm.factory import make_llm
 from app.retrieval.stub import EmptyContactMemory, StaticKnowledgeBase
 
 
-def default_deps() -> FlowDeps:
-    return FlowDeps(llm=KeywordLLM(), kb=StaticKnowledgeBase(), memory=EmptyContactMemory())
+def default_deps(settings: Settings | None = None) -> FlowDeps:
+    settings = settings or Settings.from_env()
+    return FlowDeps(llm=make_llm(settings), kb=StaticKnowledgeBase(), memory=EmptyContactMemory())

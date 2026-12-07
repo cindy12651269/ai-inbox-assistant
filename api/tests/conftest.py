@@ -31,6 +31,39 @@ def _sqlite_engine():
     return engine
 
 
+LLM_ENV = (
+    "LLM_PROVIDER",
+    "LLM_TIMEOUT_SECONDS",
+    "OPENAI_API_KEY",
+    "OPENAI_MODEL",
+    "OPENAI_BASE_URL",
+    "OPENAI_INPUT_USD_PER_MTOK",
+    "OPENAI_OUTPUT_USD_PER_MTOK",
+    "OLLAMA_BASE_URL",
+    "OLLAMA_MODEL",
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    """Any real connection attempt fails the test: providers are tested over mock transports."""
+    import socket
+
+    def refuse(*args, **kwargs):
+        raise RuntimeError("network access in tests is not allowed")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket.socket, "connect_ex", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_llm_env(monkeypatch):
+    """A developer's shell may export real LLM settings: tests must never pick them up."""
+    for name in LLM_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def engine():
     engine = _sqlite_engine()

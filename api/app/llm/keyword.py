@@ -98,9 +98,10 @@ def draft(prompt: str) -> dict[str, object]:
 
 
 class KeywordLLM:
-    """`LLMClient` that answers with keyword rules instead of a model."""
+    """`LLMProvider` that answers with keyword rules instead of a model."""
 
     model = MODEL_NAME
+    is_baseline = True
 
     def complete(self, request: LLMRequest) -> LLMResponse:
         if request.task == "classify":

@@ -47,7 +47,7 @@ def test_api_modules_never_call_send():
 
 
 NETWORK_SDKS = ("openai", "anthropic", "httpx", "requests", "googleapiclient")
-# The flow reaches models only through `app.llm.base.LLMClient`; provider SDKs live in `app/llm/`.
+# The flow reaches models only through `app.llm.base.LLMProvider`; provider SDKs live in `app/llm/`.
 SDK_FREE_PACKAGES = ("domain", "flow", "retrieval", "services")
 
 

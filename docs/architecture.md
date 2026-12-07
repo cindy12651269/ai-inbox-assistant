@@ -49,7 +49,7 @@ flowchart LR
     AUD --> DB
 ```
 
-Status: the domain core, Gmail and fake mail providers, ingestion, the audit writer and the LangGraph triage flow (with a keyword-baseline model and stub KB and memory) exist today (Stage 1, tasks 1.1–1.4). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
+Status: the domain core, Gmail and fake mail providers, ingestion, the audit writer and the LangGraph triage flow (OpenAI or Ollama via `LLM_PROVIDER`, an offline keyword baseline when none is set, and stub KB and memory) exist today (Stage 1, tasks 1.1–1.4). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
 
 ## Rules the architecture enforces
 
@@ -69,7 +69,7 @@ ai-inbox-assistant/
 │   ├── app/db/        SQLAlchemy models, session, audit writer
 │   ├── app/mail/      Gmail and fake providers, synthetic fixtures
 │   ├── app/flow/      LangGraph triage graph, prompts, state
-│   ├── app/llm/       `LLMClient` protocol, offline keyword baseline
+│   ├── app/llm/       `LLMProvider` protocol, OpenAI and Ollama providers, offline keyword baseline
 │   ├── app/retrieval/ KB and contact-memory protocols, stubs until 1.7 and 1.8
 │   ├── app/services/  ingestion, triage
 │   ├── app/cli/       gmail_auth, fetch, seed_demo, triage

@@ -11,6 +11,7 @@ from collections import Counter
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.flow.defaults import default_deps
+from app.llm.factory import describe
 from app.services.triage import TriageResult, triage_new
 
 
@@ -30,10 +31,10 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
+    deps = default_deps(settings)
+    print(describe(deps.llm))
     with factory() as session:
-        results = triage_new(
-            session, default_deps(), org_id=args.org or settings.default_org_id, limit=args.limit
-        )
+        results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)
     print(summary(results))
 
 
