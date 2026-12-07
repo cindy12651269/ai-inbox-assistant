@@ -1,0 +1,98 @@
+# Architecture
+
+Five entry points, one backend, a set of external services. Business logic, review state and audit records live only in the FastAPI backend; every entry point is a client of its API.
+
+```mermaid
+flowchart LR
+    subgraph Entry["Entry points"]
+        WEB["Web app<br/>Next.js + shadcn/ui"]
+        MOB["Mobile<br/>Expo"]
+        EXT["Chrome extension<br/>Manifest V3"]
+        MCP["MCP server<br/>TypeScript"]
+        VOICE["Voice / SMS / WhatsApp<br/>Twilio, WhatsApp Cloud API"]
+    end
+
+    GW["Webhook gateway<br/>Node.js + Express<br/>signature checks"]
+
+    subgraph Backend["FastAPI backend (api/)"]
+        API["REST + WebSocket API"]
+        FLOW["LangGraph flow<br/>classify → urgency → retrieve → draft → guardrail → review"]
+        SEND["Send layer<br/>approval + consent checks"]
+        DOM["Domain core<br/>pure rules, no I/O"]
+        AUD["Audit writer<br/>PII masking"]
+    end
+
+    DB[("Postgres + pgvector")]
+
+    subgraph Ext["External services"]
+        LLM["LLM providers<br/>OpenAI, Claude, Ollama, Realtime"]
+        MAIL["Mailboxes<br/>Gmail, Outlook, IMAP"]
+        SAAS["Supabase Auth, Stripe, Resend"]
+        INT["HubSpot, QuickBooks, Slack,<br/>outbound webhooks"]
+    end
+
+    WEB --> API
+    MOB --> API
+    EXT --> API
+    MCP --> API
+    VOICE --> GW --> API
+    API --> FLOW --> DOM
+    FLOW --> LLM
+    FLOW --> SEND
+    SEND --> MAIL
+    API --> MAIL
+    API --> SAAS
+    SEND --> INT
+    FLOW --> AUD
+    SEND --> AUD
+    API --> DB
+    AUD --> DB
+```
+
+Status: the domain core, Gmail and fake mail providers, ingestion, and the audit writer exist today (Stage 1, tasks 1.1–1.3). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
+
+## Rules the architecture enforces
+
+- **One send path.** Only the send layer may call a provider's `send()`. It checks draft approval and consent first. `api/tests/test_architecture.py` fails if anything outside `app/mail`, `app/cli` or `app/send` imports the providers, or if an API module calls `.send(`.
+- **Pure domain.** Business rules live in `api/app/domain/` with no I/O and are unit-tested in isolation.
+- **Audit everything.** Every LLM call and state change writes an `audit_log` row. Free-text payloads are PII-masked; internal ids go in typed refs ([ADR 0002](decisions/0002-typed-audit-refs-and-pii-masking.md)).
+- **Mailboxes behind an interface.** Gmail, Outlook and IMAP all implement `MailProvider` ([ADR 0001](decisions/0001-mail-provider-interface.md)).
+
+## Monorepo layout
+
+```
+ai-inbox-assistant/
+├── api/          FastAPI + LangGraph, eval scripts, pytest
+│   ├── app/domain/    pure business rules (drafts, consent, PII, extraction, ids, mail protocol)
+│   ├── app/db/        SQLAlchemy models, session, audit writer
+│   ├── app/mail/      Gmail and fake providers, synthetic fixtures
+│   ├── app/services/  ingestion
+│   ├── app/cli/       gmail_auth, fetch, seed_demo
+│   └── migrations/    Alembic
+├── web/          Next.js + Supabase Auth + Stripe
+├── gateway/      Node.js (TypeScript + Express) webhook gateway
+├── mcp/          MCP server (TypeScript)
+├── voice/        Twilio + OpenAI Realtime
+├── mobile/       Expo (React Native)
+├── extension/    Chrome extension (Manifest V3)
+├── ml/           LoRA fine-tuning notebook
+├── evals/        synthetic emails, PDFs and gold answers
+├── infra/        AWS and Azure templates (not applied)
+├── docs/         plan, architecture, stage logs, decisions
+└── docker-compose.yml
+```
+
+## Core tables
+
+| Table | Contents | Status |
+|---|---|---|
+| `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`); later classification and urgency. Unique per `(org_id, provider, provider_id)` | Implemented (1.3) |
+| `audit_log` | Actor, action, entity, model, tokens, cost, latency, payload (masked) + refs, timestamp | Implemented (1.3) |
+| `orgs` / `members` | Tenants and members; every table carries `org_id` with RLS | Planned (2.2) |
+| `drafts` | AI drafts, review status, reviewer, edits | Planned (1.4, 1.5) |
+| `extractions` | Extracted document fields with confidence | Planned (1.6) |
+| `kb_chunks` | Knowledge base passages with embeddings (pgvector) | Planned (1.7) |
+| `memories` | Per-contact long-term memory: preferences, past decisions, human corrections, with source | Planned (1.8) |
+| `tasks` | To-dos and callback requests | Planned (1.9) |
+| `usage` | Monthly usage for Stripe limits | Planned (2.3) |
+| `invoices` | Invoices from extractions and QuickBooks sync status | Planned (2.14) |

@@ -1,0 +1,30 @@
+# Docs
+
+Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`](../SPEC.md) is the definition of done; these docs explain the plan behind it and record how each stage was built.
+
+| Document | What it covers |
+|---|---|
+| [plan.md](plan.md) | Goals, definition of done, stage overview, out of scope |
+| [architecture.md](architecture.md) | Entry points, backend, external services, monorepo layout, core tables |
+| [stages/stage-1-core.md](stages/stage-1-core.md) | Stage 1: Gmail, AI triage, human review, documents, RAG, eval |
+| [stages/stage-2-saas.md](stages/stage-2-saas.md) | Stage 2: web app, multi-tenancy, billing, integrations, deploy |
+| [stages/stage-3-voice-messaging.md](stages/stage-3-voice-messaging.md) | Stage 3: voice, SMS, WhatsApp |
+| [stages/stage-4-mobile.md](stages/stage-4-mobile.md) | Stage 4: Expo app |
+| [stages/stage-5-extension-ml.md](stages/stage-5-extension-ml.md) | Stage 5: Chrome extension and fine-tuning |
+| [decisions/](decisions/) | Architecture decision records (ADRs) |
+
+## Decisions
+
+| ADR | Title |
+|---|---|
+| [0001](decisions/0001-mail-provider-interface.md) | Mailbox access behind a `MailProvider` interface |
+| [0002](decisions/0002-typed-audit-refs-and-pii-masking.md) | Typed audit refs alongside PII-masked payloads |
+| [0003](decisions/0003-python-3-12.md) | Python 3.12 for the backend |
+| [0004](decisions/0004-synthetic-data-only.md) | Synthetic data only |
+
+## How tracking works
+
+- Every SPEC task has a GitHub issue (`[1.4] …`), labelled `stage:N`, `type:*`, `area:*`, and assigned to its stage milestone.
+- Each stage has a GitHub Project with a Status field (Todo / In Progress / Done).
+- One PR per task, on a `task/<id>-<slug>` branch, with `Closes #<issue>` in the body. The same PR ticks `SPEC.md` and updates the stage file here.
+- Low-severity review findings become `type:follow-up` issues.
