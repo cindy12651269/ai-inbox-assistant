@@ -31,13 +31,7 @@ Other Stage 1 issues:
 | #48 [chore] Ignore Python packaging artifacts | #2 | Done |
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
-| #52 [1.4 follow-up] Claim a message before triage so concurrent runs don't both call the LLM | | Todo |
-| #54 [1.4 follow-up] Error when provider settings exist but `LLM_PROVIDER` is unset | | Todo |
-| #55 [1.4 follow-up] Record tokens and cost as unknown when an OpenAI response has no usage | | Todo |
-| #56 [1.4 follow-up] Flag drafts made with no retrieved passages | | Todo |
-| #57 [1.4 follow-up] Guardrail coverage to close before any auto-send rule exists | | Todo |
-| #58 [1.4 follow-up] Guardrail reasons: echo the whole currency amount, never echo long digit runs | | Todo |
-| #59 [1.4 follow-up] Guardrail: bound the number-word pattern and add a worst-case timing test | | Todo |
+| #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | | Todo |
 
 ## Dev log
 
@@ -180,7 +174,7 @@ Pass 1 (read-only `reviewer` subagent, against SPEC 1.4 and the acceptance crite
 | `triage_new` stopped at the first failing message, so one message that always fails blocked the whole org | Medium | Failures are reported as `failed` and the loop moves on; the message stays `new` |
 | A retrieved passage or memory id that looks like PII (e.g. `doc-20261207`) made the audit write fail and lost the run's whole trail | Medium | Ids must pass `ids.is_valid_ref_id`; others are dropped and counted in `triage.retrieve` |
 | A draft could cite nothing while passages were retrieved | Medium | New `no_citation` guardrail flag |
-| Concurrent runs on one message both call the LLM (the unique constraint still stops a second draft) | Low | Follow-up #52 |
+| Concurrent runs on one message both call the LLM (the unique constraint still stops a second draft) | Low | Follow-up #60 |
 
 Tests also stopped relying on the order of audit rows written in one transaction, because their timestamps can tie.
 
@@ -189,9 +183,9 @@ Pass 2 (full PR diff, including the providers): no high-severity findings and no
 | Finding | Severity | Fix |
 |---|---|---|
 | Guardrail missed dated commitments and bare amounts: "confirmed for 14 March at 10:00", "ships tomorrow", "9am", "balance is 1,250.00". A test even treated "booked for 2026-12-09" as clean | Medium | Dates (ISO, d/m, day and month names), clock times, confirmed/booked/scheduled/reserved and today/tomorrow/tonight raise `commitment`. Decimal amounts and "total/balance/fee/cost/due … number" raise `amount`. 10 new cases; that test now expects a flag |
-| Provider settings set but `LLM_PROVIDER` unset quietly uses the baseline | Low | Follow-up #54 |
-| An OpenAI response without `usage` is recorded as 0 tokens and $0 | Low | Follow-up #55 |
-| A draft made with no retrieved passages raises no flag | Low | Follow-up #56 |
+| Provider settings set but `LLM_PROVIDER` unset quietly uses the baseline | Low | Follow-up #60 |
+| An OpenAI response without `usage` is recorded as 0 tokens and $0 | Low | Follow-up #60 |
+| A draft made with no retrieved passages raises no flag | Low | Follow-up #60 |
 
 Pass 3 (after the pass-2 fix): no high-severity findings.
 
@@ -208,9 +202,9 @@ Pass 4: **no high or medium findings.** The lows were filed as follow-ups:
 
 | Finding | Follow-up |
 |---|---|
-| Spelled-out amounts with no digit and no currency ("it's three hundred"), commitments with no digit and no promise phrase ("arrive at noon"), and number characters `\d` misses ("¹⁵⁰"). Low only because nothing auto-sends yet | #57 |
-| The "$250" reason shows "$2"; a separator-grouped long number could be echoed into a reason | #58 |
-| The spelled-out amount pattern is quadratic on long word runs, with no timing test for that case | #59 |
+| Spelled-out amounts with no digit and no currency ("it's three hundred"), commitments with no digit and no promise phrase ("arrive at noon"), and number characters `\d` misses ("¹⁵⁰"). Low only because nothing auto-sends yet | #60 |
+| The "$250" reason shows "$2"; a separator-grouped long number could be echoed into a reason | #60 |
+| The spelled-out amount pattern is quadratic on long word runs, with no timing test for that case | #60 |
 
 On the seed inbox the baseline's replies still raise no flags, because they contain no numbers, dates or promises.
 
