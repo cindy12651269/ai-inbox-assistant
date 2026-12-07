@@ -27,6 +27,12 @@ def test_clean_draft_has_no_flags_and_may_be_auto_sent():
         "You will receive a full credit.",
         "The technician is booked for Tuesday at 10.",
         "We are going to fix this next week.",
+        "Your new appointment is confirmed for 14 March at 10:00.",
+        "Your order ships tomorrow.",
+        "The technician arrives at 9am.",
+        "See you on 3/14.",
+        "Your visit on 2026-12-09 is booked for 2 people.",
+        "The visit is set for May 3rd.",
     ],
 )
 def test_commitments_are_flagged(body):
@@ -47,6 +53,10 @@ def test_commitments_are_flagged(body):
         "You get 20 percent off.",
         "It costs twenty dollars.",
         "About one hundred fifty euros in total.",
+        "Your outstanding balance is 1,250.00.",
+        "The fee is 40.",
+        "Total: 315",
+        "The amount due is 99 for this visit.",
     ],
 )
 def test_amounts_are_flagged(body):
@@ -94,5 +104,11 @@ def test_several_flags_each_get_a_reason():
     assert len(result.reasons) == 4
 
 
-def test_dates_and_plain_numbers_are_not_amounts():
-    assert check_draft("Your visit on 2026-12-09 is booked for 2 people.", [], []).flags == ()
+def test_plain_counts_and_modal_may_are_not_flagged():
+    assert check_draft("We may need 2 photos of the 3 items to look into it.", [], []).flags == ()
+
+
+def test_a_date_is_a_commitment_but_not_an_amount():
+    result = check_draft("Your visit on 2026-12-09 is booked for 2 people.", [], [])
+    assert result.flags == (Flag.COMMITMENT,)
+    assert "date or time" in result.reasons[0]

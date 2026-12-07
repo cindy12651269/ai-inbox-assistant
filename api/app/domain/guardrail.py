@@ -40,6 +40,24 @@ _COMMITMENT = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+# A date or time in a reply is a promise about when something happens.
+_WHEN = re.compile(
+    r"\b(?:"
+    r"\d{4}-\d{2}-\d{2}"  # ISO date
+    r"|\d{1,2}/\d{1,2}(?:/\d{2,4})?"  # 14/03, 3/14/2027
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s(?:of\s)?{_MONTH}"  # 14 March, 3rd of May
+    rf"|{_MONTH}\.?\s\d{{1,2}}(?:st|nd|rd|th)?"  # March 14, May 3rd ("we may" never matches)
+    r"|\d{1,2}:\d{2}"  # 10:00
+    r"|\d{1,2}\s?(?:am|pm)"  # 9am, 3 pm
+    r"|(?:re)?scheduled|booked|confirmed|reserved"
+    r"|today|tomorrow|tonight"
+    r")\b",
+    re.IGNORECASE,
+)
 _NUMBER_WORDS = (
     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty"
     r"|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)"
@@ -50,7 +68,10 @@ _AMOUNT = re.compile(
     r"|(?:\b\d[\d,]*(?:\.\d+)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks|cents?|percent)\b)"
     rf"|(?:\b{_NUMBER_WORDS}(?:[\s-]{_NUMBER_WORDS})*\s(?:dollars?|euros?|pounds?|percent)\b)"
     r"|(?:\b(?:usd|eur|gbp)\s?\d)"
-    r"|(?:\b\d+(?:\.\d+)?\s?%)",
+    r"|(?:\b\d+(?:\.\d+)?\s?%)"
+    r"|(?:\b\d[\d,]*\.\d{2}\b)"  # 1,250.00 without a currency
+    r"|(?:\b(?:total|balance|price|fee|fees|cost|costs|charge|charges|amount|due|owe|owed|pay)"
+    r"\b[\s:]*(?:is\s|of\s|will be\s|comes to\s)?\d)",
     re.IGNORECASE,
 )
 _SENSITIVE_WORDS = re.compile(
@@ -83,6 +104,9 @@ def check_draft(body: str, cited_ids: Iterable[str], retrieved_ids: Iterable[str
     if m := _COMMITMENT.search(body):
         flags.append(Flag.COMMITMENT)
         reasons.append(f"commitment: {m.group(0)!r}")
+    elif m := _WHEN.search(body):
+        flags.append(Flag.COMMITMENT)
+        reasons.append(f"commitment (date or time): {m.group(0)!r}")
     if m := _AMOUNT.search(body):
         flags.append(Flag.AMOUNT)
         reasons.append(f"amount: {m.group(0).strip()!r}")
