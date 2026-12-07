@@ -49,13 +49,14 @@ flowchart LR
     AUD --> DB
 ```
 
-Status: the domain core, Gmail and fake mail providers, ingestion, and the audit writer exist today (Stage 1, tasks 1.1–1.3). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
+Status: the domain core, Gmail and fake mail providers, ingestion, the audit writer and the LangGraph triage flow (with a keyword-baseline model and stub KB and memory) exist today (Stage 1, tasks 1.1–1.4). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
 
 ## Rules the architecture enforces
 
 - **One send path.** Only the send layer may call a provider's `send()`. It checks draft approval and consent first. `api/tests/test_architecture.py` fails if anything outside `app/mail`, `app/cli` or `app/send` imports the providers, or if an API module calls `.send(`.
 - **Pure domain.** Business rules live in `api/app/domain/` with no I/O and are unit-tested in isolation.
 - **Audit everything.** Every LLM call and state change writes an `audit_log` row. Free-text payloads are PII-masked; internal ids go in typed refs ([ADR 0002](decisions/0002-typed-audit-refs-and-pii-masking.md)).
+- **Validated model output.** Every LLM response is parsed into a Pydantic schema before the flow uses it; invalid output ends the run at `needs_human`, before the draft step. The guardrail stores flags on each draft, and any flag rules out auto-send ([ADR 0005](decisions/0005-triage-flow.md)).
 - **Mailboxes behind an interface.** Gmail, Outlook and IMAP all implement `MailProvider` ([ADR 0001](decisions/0001-mail-provider-interface.md)).
 
 ## Monorepo layout
@@ -63,11 +64,15 @@ Status: the domain core, Gmail and fake mail providers, ingestion, and the audit
 ```
 ai-inbox-assistant/
 ├── api/          FastAPI + LangGraph, eval scripts, pytest
-│   ├── app/domain/    pure business rules (drafts, consent, PII, extraction, ids, mail protocol)
+│   ├── app/domain/    pure business rules (drafts, consent, PII, extraction, ids, mail protocol,
+│   │                  triage schemas, guardrail)
 │   ├── app/db/        SQLAlchemy models, session, audit writer
 │   ├── app/mail/      Gmail and fake providers, synthetic fixtures
-│   ├── app/services/  ingestion
-│   ├── app/cli/       gmail_auth, fetch, seed_demo
+│   ├── app/flow/      LangGraph triage graph, prompts, state
+│   ├── app/llm/       `LLMClient` protocol, offline keyword baseline
+│   ├── app/retrieval/ KB and contact-memory protocols, stubs until 1.7 and 1.8
+│   ├── app/services/  ingestion, triage
+│   ├── app/cli/       gmail_auth, fetch, seed_demo, triage
 │   └── migrations/    Alembic
 ├── web/          Next.js + Supabase Auth + Stripe
 ├── gateway/      Node.js (TypeScript + Express) webhook gateway
@@ -86,10 +91,10 @@ ai-inbox-assistant/
 
 | Table | Contents | Status |
 |---|---|---|
-| `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`); later classification and urgency. Unique per `(org_id, provider, provider_id)` | Implemented (1.3) |
+| `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`), `triage_status` (`new` / `drafted` / `needs_human`). Unique per `(org_id, provider, provider_id)` | Implemented (1.3, 1.4) |
 | `audit_log` | Actor, action, entity, model, tokens, cost, latency, payload (masked) + refs, timestamp | Implemented (1.3) |
 | `orgs` / `members` | Tenants and members; every table carries `org_id` with RLS | Planned (2.2) |
-| `drafts` | AI drafts, review status, reviewer, edits | Planned (1.4, 1.5) |
+| `drafts` | AI drafts (one per message): status, body, category, urgency, cited passages, guardrail flags and reasons, auto-send eligibility, model, reviewer | Created in 1.4; review in 1.5 |
 | `extractions` | Extracted document fields with confidence | Planned (1.6) |
 | `kb_chunks` | Knowledge base passages with embeddings (pgvector) | Planned (1.7) |
 | `memories` | Per-contact long-term memory: preferences, past decisions, human corrections, with source | Planned (1.8) |

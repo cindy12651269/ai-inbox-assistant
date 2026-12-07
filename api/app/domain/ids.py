@@ -19,8 +19,13 @@ def is_safe_ref(value: str) -> bool:
     return is_uuid(value) or mask(value) == value
 
 
-def is_valid_org_id(value: object) -> bool:
-    """An org id is a UUID or a lowercase slug (1-64 chars) that contains no PII-looking digits."""
+def is_valid_ref_id(value: object) -> bool:
+    """A UUID or a lowercase slug (1-64 chars) that contains no PII-looking digits."""
     if not isinstance(value, str):
         return False
     return is_uuid(value) or (bool(_SLUG.fullmatch(value)) and mask(value) == value)
+
+
+def is_valid_org_id(value: object) -> bool:
+    """An org id follows the `is_valid_ref_id` rule: it is stored unmasked in the audit trail."""
+    return is_valid_ref_id(value)

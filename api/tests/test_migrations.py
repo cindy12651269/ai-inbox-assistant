@@ -34,8 +34,8 @@ def test_upgrade_matches_models_and_downgrades(tmp_path):
     with engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
     assert diff == []
-    assert {"messages", "audit_log"} <= set(inspect(engine).get_table_names())
+    assert {"messages", "audit_log", "drafts"} <= set(inspect(engine).get_table_names())
 
     command.downgrade(cfg, "base")
-    assert not {"messages", "audit_log"} & set(inspect(engine).get_table_names())
+    assert not {"messages", "audit_log", "drafts"} & set(inspect(engine).get_table_names())
     engine.dispose()

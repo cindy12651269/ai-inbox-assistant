@@ -54,8 +54,14 @@ cd api && pip install -e ".[dev]" && pytest -q
 cd api
 export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
 alembic upgrade head
-python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider; re-running dedups
+python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider, then triage; re-running dedups
+python -m app.cli.triage        # triage any messages still `new` (seed_demo and fetch already do this)
 ```
+
+New messages go through the LangGraph triage flow (classify → urgency → retrieve memory + KB →
+draft → guardrail → human review) and end as **pending drafts** with a full `audit_log` trail. The
+default model is an offline keyword baseline, so no API key is needed. Pass `--no-triage` to
+`seed_demo` or `fetch` to store messages only.
 
 ### Gmail (OAuth test mode)
 
@@ -65,8 +71,8 @@ python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider; re-r
    (`set -a; source .env; set +a`). The code reads the environment only, never `.env` itself.
 3. `python -m app.cli.gmail_auth` opens the browser once and stores the token in
    `api/.secrets/gmail_token.json` (gitignored, mode 0600; override with `GMAIL_TOKEN_PATH`).
-4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider) and writes an
-   `audit_log` row for every fetch.
+4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider), writes an
+   `audit_log` row for every fetch, and triages the new messages into pending drafts.
 
 Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service.
 

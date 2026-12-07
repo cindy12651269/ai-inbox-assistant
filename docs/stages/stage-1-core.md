@@ -15,7 +15,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.1 Monorepo, Docker Compose, CI | #5 | #1 (scaffold in c13b896) | Done |
 | 1.2 Domain core | #6 | none (c13b896) | Done |
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
-| 1.4 LangGraph flow | #8 | | Todo |
+| 1.4 LangGraph flow | #8 | PR_PLACEHOLDER | In Progress |
 | 1.5 Review API | #9 | | Todo |
 | 1.6 PDF/scan extraction | #10 | | Todo |
 | 1.7 RAG knowledge base | #11 | | Todo |
@@ -30,7 +30,8 @@ Other Stage 1 issues:
 |---|---|---|
 | #48 [chore] Ignore Python packaging artifacts | #2 | Done |
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
-| #50 [docs] Project tracking | #51 | In Progress |
+| #50 [docs] Project tracking | #51 | Done |
+| #52 [1.4 follow-up] Claim a message before triage so concurrent runs don't both call the LLM | | Todo |
 
 ## Dev log
 
@@ -113,16 +114,65 @@ Tooling in the same PR: the Stop hook calls `"$CLAUDE_PROJECT_DIR/scripts/check.
 
 **Tests:** 128.
 
+### 2026-12-07 — PR_PLACEHOLDER: LangGraph triage flow (task 1.4, #8)
+
+**What shipped**
+- LangGraph flow in `app/flow/`: classify → urgency → retrieve (contact memory + KB) → draft → guardrail → human_review, plus a `needs_human` exit.
+- Strict Pydantic outputs (`app/domain/triage.py`): `Classification` (quote, complaint, invoice, scheduling, other, with confidence), `Urgency` (low, normal, high, urgent) and `DraftReply` (body plus `cited_passage_ids`). Unknown keys are rejected.
+- Guardrail (`app/domain/guardrail.py`, pure). It flags:
+  - commitments
+  - amounts
+  - sensitive data
+  - citations of passages that were not retrieved
+  - drafts that cite nothing although passages were retrieved
+
+  Flags and reasons are stored on the draft, and `auto_send_allowed` is true only with no flags.
+- `LLMClient` protocol and `KeywordLLM` (`keyword-baseline-v1`): an offline model that answers in the same JSON, so the demo and tests need no API key.
+- `KnowledgeBase` and `ContactMemory` protocols with stubs, until tasks 1.7 and 1.8 land.
+- `drafts` table (one per message) and `messages.triage_status` (`new` / `drafted` / `needs_human`), in Alembic migration `0002`.
+- `services/triage.py`: `triage_message` and `triage_new`. CLI `python -m app.cli.triage`; `seed_demo` and `fetch` now triage new messages by default (`--no-triage` to skip).
+
+**Key design decisions** ([ADR 0005](../decisions/0005-triage-flow.md))
+- The LLM returns text, and the flow validates it. Invalid output ends at `needs_human` with no draft, and its audit row holds only the error locations and types, never the model's text.
+- Graph nodes do no database I/O. They buffer audit entries, and the service commits the draft, the message status and all audit rows together.
+- On an exception, the service rolls back, still writes the buffered `llm.call` rows plus `triage.failed`, and the message stays `new`.
+- The human-review pause is the persisted pending draft. LangGraph `interrupt` plus durable checkpoints wait for 2.6.
+
+**Audit trail per email** (all with actor `agent:triage`):
+- 3 `llm.call` rows, each with model, tokens, cost, latency, step and validity
+- `triage.retrieve`, with passage and memory ids
+- `draft.guardrail`, with flags
+- `draft.create`, with draft id, `new → drafted` and the cited passage ids
+
+On the seed inbox, all 15 emails reach a pending draft. The keyword baseline gets all 15 categories right only because its keywords were written against those emails.
+
+**Issues the reviewer found, and the fixes** (one pass of the read-only `reviewer` subagent against SPEC 1.4 and the acceptance criteria in #8)
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Guardrail missed curly apostrophes (`We’ll`), "we're sending", "you'll receive", weekday and next-week promises, a currency symbol after the number, "percent" and spelled-out amounts | Medium | Patterns widened; 11 new guardrail cases |
+| An LLM call that raised left no `llm.call` row | Medium | It is audited with `valid=false`, the error type, the model and the latency before the error propagates |
+| `triage_new` stopped at the first failing message, so one message that always fails blocked the whole org | Medium | Failures are reported as `failed` and the loop moves on; the message stays `new` |
+| A retrieved passage or memory id that looks like PII (e.g. `doc-20261207`) made the audit write fail and lost the run's whole trail | Medium | Ids must pass `ids.is_valid_ref_id`; others are dropped and counted in `triage.retrieve` |
+| A draft could cite nothing while passages were retrieved | Medium | New `no_citation` guardrail flag |
+| Concurrent runs on one message both call the LLM (the unique constraint still stops a second draft) | Low | Follow-up #52 |
+
+Tests also stopped relying on the order of audit rows written in one transaction, because their timestamps can tie.
+
+**Tests:** 196, with a scripted fake LLM on SQLite and no network. A new architecture test keeps provider SDKs out of `domain`, `flow`, `retrieval` and `services`. As a mutation check, sending invalid output on to the next step makes 6 flow tests fail.
+
+**Not verified yet:** migration `0002` on live Postgres. Docker was not running when this PR was opened.
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (128 tests at the end of 1.3)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (196 tests at the end of 1.4)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head
 cd api && export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
-python -m app.cli.seed_demo             # stored=15 duplicates=0
-python -m app.cli.seed_demo             # stored=0 duplicates=15, one more audit_log row
+python -m app.cli.seed_demo             # stored=15 duplicates=0, then triaged=15 drafted=15 needs_human=0 failed=0
+python -m app.cli.seed_demo             # stored=0 duplicates=15, triaged=0 (one more audit_log row)
 ```
 
 Gmail itself needs an OAuth client in test mode; see the README. Tests never call Google.
