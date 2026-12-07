@@ -1,8 +1,9 @@
 """Guardrail for AI drafts: decide whether a draft could ever be auto-sent.
 
-A draft that makes a commitment, mentions an amount, carries sensitive data or cites a source that
-was not retrieved is flagged. Any flag means the draft can never be auto-sent; a human must review
-it. The flags are stored with the draft so the reviewer sees why.
+A draft that makes a commitment, mentions an amount, carries sensitive data, cites a source that
+was not retrieved, was written with no source at all, or answers a quote or invoice is flagged.
+Any flag means the draft can never be auto-sent; a human must review it. The flags are stored
+with the draft so the reviewer sees why.
 
 Pure rules, no I/O. The rules lean towards false positives: a needless flag costs a review, a
 missed one could send a promise or a price nobody approved.
@@ -11,11 +12,13 @@ missed one could send a promise or a price nobody approved.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.pii import mask
+from app.domain.triage import Category
 
 
 class Flag(StrEnum):
@@ -24,6 +27,13 @@ class Flag(StrEnum):
     SENSITIVE_DATA = "sensitive_data"
     UNKNOWN_CITATION = "unknown_citation"
     NO_CITATION = "no_citation"
+    NO_SOURCES = "no_sources"
+    RESTRICTED_CATEGORY = "restricted_category"
+
+
+# Whole categories that never auto-send, whatever the text says: a quote or an invoice reply is
+# about money even when the regexes find no amount.
+RESTRICTED_CATEGORIES = frozenset({Category.QUOTE, Category.INVOICE})
 
 
 _APOS = "['’]"  # models often write a curly apostrophe
@@ -37,7 +47,19 @@ _COMMITMENT = re.compile(
     r"|free of charge|at no (?:extra )?cost|no charge|replac(?:e|ement|ing)|waive[sd]?"
     rf"|(?:by|on|for|until|before) (?:next )?{_DAY}|next (?:week|month)|{_DAY} at \d+"
     r"|by (?:the )?end of (?:the )?(?:day|week|month)|within \d+ (?:hours?|days?|weeks?)"
+    r"|in full"
     r")\b",
+    re.IGNORECASE,
+)
+# A future tense with an action verb is a promise even without "we" or a date: "A technician will
+# arrive", "Your deposit will be returned". Bounded gap (at most two words) keeps it linear.
+_ACTION = (
+    r"(?:arriv\w*|return\w*|refund\w*|replac\w*|repair\w*|fix\w*|deliver\w*|ship\w*|send|sent"
+    r"|dispatch\w*|credit\w*|pay|paid|cover\w*|waive\w*|visit\w*|come|call\w*|ready|done|complet\w*"
+    r"|resolv\w*|sort\w*|there|reach\w*|receiv\w*|reimburs\w*|compensat\w*|honou?r\w*|cancel\w*)"
+)
+_FUTURE_ACTION = re.compile(
+    rf"(?:\bwill|\bshall|{_APOS}ll|\bgoing to)\s+(?:\w+\s+){{0,2}}{_ACTION}\b",
     re.IGNORECASE,
 )
 _MONTH = (
@@ -66,22 +88,41 @@ _WHEN = re.compile(
     rf"|(?:in|within)\s(?:\d+|{_NUMBER_WORDS})\s(?:minutes?|hours?|days?|weeks?|months?)"
     r"|(?:re)?scheduled|booked|confirmed|reserved"
     r"|today|tomorrow|tonight"
+    r"|noon|midday|midnight|fortnight|(?:end|close) of (?:the )?business(?: day)?|eod|cob"
+    r"|shortly|asap|as soon as possible"
     r")(?!\w)",
     re.IGNORECASE,
 )
-# Amounts with an explicit currency or unit: echoed in the reason so the reviewer sees them.
+# A whole number as written in an amount: "250", "1,200", "1.250,00". It ends on a digit, so
+# "$250." echoes "$250". Bounded repeat: an unbounded one rescans long digit runs ("1,1,1,...")
+# from every start.
+_NUM = r"\d(?:[\d,.]{0,20}\d)?"
+# Amounts with an explicit currency or unit: echoed in the reason so the reviewer sees them, unless
+# they are too long to be a price (see _echoable).
 _AMOUNT = re.compile(
-    r"(?:[$€£¥]\s?\d)"
-    r"|(?:\d\s?[$€£¥])"
-    # Bounded repeat: an unbounded one rescans long digit runs ("1,1,1,...") from every start.
-    r"|(?:\b\d[\d,.]{0,20}\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks|cents?|percent|k)\b)"
-    rf"|(?:\b{_NUMBER_WORDS}(?:[\s-]{_NUMBER_WORDS})*\s(?:dollars?|euros?|pounds?|bucks|cents?|percent)\b)"
-    r"|(?:\b(?:usd|eur|gbp)\s?\d)"
-    r"|(?:\b\d+(?:[.,]\d+)?\s?%)",
+    rf"(?:[$€£¥]\s?{_NUM})"
+    rf"|(?:{_NUM}\s?[$€£¥])"
+    rf"|(?:\b{_NUM}\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks|cents?|percent|k)\b)"
+    # Bounded {0,8}: an unbounded repeat is quadratic on a long run of number words.
+    rf"|(?:\b{_NUMBER_WORDS}(?:[\s-]{_NUMBER_WORDS}){{0,8}}\s(?:dollars?|euros?|pounds?|bucks|cents?|percent)\b)"
+    rf"|(?:\b(?:usd|eur|gbp)\s?{_NUM})"
+    rf"|(?:\b{_NUM}\s?%)",
     re.IGNORECASE,
 )
-# Any other digit at all. Listing every way to write a price, total or date by phrase lost to
-# new wordings in three review rounds ("the total was 315", "1.250,00", "1.5k"), so a bare
+# A spelled-out number with no currency ("it's three hundred") is still a possible amount. "one",
+# "a few" and the like are left out: "one of our technicians" is not a price.
+_SPELLED_NUMBER = re.compile(
+    r"\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen"
+    r"|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty"
+    r"|ninety|hundred|thousand|million|billion|dozen|half)\b",
+    re.IGNORECASE,
+)
+# A price has at most this many digits; a longer run could be a card or account number.
+_MAX_ECHO_DIGITS = 12
+_SEPARATORS = " \t,.'’-_/"
+# Any other digit at all (after NFKC, which turns "¹⁵⁰" into "150"; _has_number covers the rest).
+# Listing every way to write a price, total or date by phrase lost to new wordings in three
+# review rounds ("the total was 315", "1.250,00", "1.5k"), so a bare
 # number is treated as a possible amount. Not echoed: it could be a date of birth.
 _ANY_DIGIT = re.compile(r"\d")
 _SENSITIVE_WORDS = re.compile(
@@ -89,6 +130,29 @@ _SENSITIVE_WORDS = re.compile(
     r"|account number|routing number|date of birth|passport)\b",
     re.IGNORECASE,
 )
+
+
+def _has_number(text: str) -> bool:
+    """Any digit, or any character Unicode gives a numeric value: "½", "Ⅻ", "三". Not a regex
+    on purpose: `\\d` misses these even after NFKC."""
+    return bool(_ANY_DIGIT.search(text)) or any(unicodedata.numeric(c, None) is not None for c in text)
+
+
+def _echoable(text: str, m: re.Match[str]) -> bool:
+    """Whether a match may be shown in a reason: never a digit run longer than an amount.
+
+    Refused if it has more than _MAX_ECHO_DIGITS digits, or if it touches more digits (directly or
+    across one separator), i.e. it is a piece of a longer grouped number such as
+    "4111 1111 1111 1111" or "$4,111,111,111,111,111,111".
+    """
+    if sum(c.isdigit() for c in m.group(0)) > _MAX_ECHO_DIGITS:
+        return False
+    before = text[max(0, m.start() - 2) : m.start()]
+    after = text[m.end() : m.end() + 2]
+    for side in (before[::-1], after):
+        if side[:1].isdigit() or (side[:1] in _SEPARATORS and side[1:2].isdigit()):
+            return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -101,44 +165,69 @@ class GuardrailResult:
         return not self.flags
 
 
-def check_draft(body: str, cited_ids: Iterable[str], retrieved_ids: Iterable[str]) -> GuardrailResult:
-    """Flag commitments, amounts, sensitive data, and citations of passages that were not retrieved
-    (or no citation at all when passages were retrieved).
+def check_draft(
+    body: str, cited_ids: Iterable[str], retrieved_ids: Iterable[str], *, category: Category
+) -> GuardrailResult:
+    """Flag commitments, amounts, sensitive data, citations of passages that were not retrieved
+    (or no citation at all when passages were retrieved), drafts written with no retrieved
+    passage, and quote or invoice drafts.
 
-    Any digit in the draft raises AMOUNT: a human reviews every number. Reasons echo the matched
-    phrase only for promise words and currency amounts. Dates, bare numbers and sensitive data are
-    never echoed; the reason only says what kind it is.
+    The rules run on the NFKC form of the body, so look-alike characters ("¹⁵⁰", "＄") match.
+    Any number in the draft raises AMOUNT: a human reviews every number. Reasons echo the matched
+    phrase only for promise words and currency amounts, and never a digit run longer than an
+    amount. Dates, bare numbers and sensitive data are never echoed; the reason says what kind
+    it is.
     """
     flags: list[Flag] = []
     reasons: list[str] = []
+    text = unicodedata.normalize("NFKC", body)
 
-    promise, when = _COMMITMENT.search(body), _WHEN.search(body)
+    promise = _COMMITMENT.search(text) or _FUTURE_ACTION.search(text)
+    when = _WHEN.search(text)
     if promise or when:
         flags.append(Flag.COMMITMENT)
         if promise:
-            reasons.append(f"commitment: {promise.group(0)!r}")
+            shown = (
+                repr(promise.group(0))
+                if _echoable(text, promise)
+                else "a promise with a long number (not shown)"
+            )
+            reasons.append(f"commitment: {shown}")
         if when:
             # The matched text is not echoed: a date can be personal (a date of birth).
             reasons.append("commitment: mentions a date, time or day")
-    if m := _AMOUNT.search(body):
+    if m := _AMOUNT.search(text):
         flags.append(Flag.AMOUNT)
-        reasons.append(f"amount: {m.group(0).strip()!r}")
-    elif _ANY_DIGIT.search(body):
+        if _echoable(text, m):
+            reasons.append(f"amount: {m.group(0).strip()!r}")
+        else:
+            reasons.append("amount: contains a currency amount (not shown: too long to be a price)")
+    elif _has_number(body) or _has_number(text):
         flags.append(Flag.AMOUNT)
         reasons.append("amount: contains a number (possible price, total, quantity or date)")
-    if mask(body) != body:
+    elif _SPELLED_NUMBER.search(text):
+        flags.append(Flag.AMOUNT)
+        reasons.append("amount: contains a spelled-out number (possible price, total or quantity)")
+    if mask(body) != body or (text != body and mask(text) != text):
         flags.append(Flag.SENSITIVE_DATA)
         reasons.append("sensitive data: contains an email address, phone number or ID number")
-    elif _SENSITIVE_WORDS.search(body):
+    elif _SENSITIVE_WORDS.search(text):
         flags.append(Flag.SENSITIVE_DATA)
         reasons.append("sensitive data: mentions credentials or financial identifiers")
 
     cited, retrieved = set(cited_ids), set(retrieved_ids)
+    if not retrieved:
+        flags.append(Flag.NO_SOURCES)
+        reasons.append("no passages were retrieved: the draft is not grounded in any source")
     if unknown := sorted(cited - retrieved):
         flags.append(Flag.UNKNOWN_CITATION)
         reasons.append(f"cites {len(unknown)} passage(s) that were not retrieved")
     if retrieved and not cited:
         flags.append(Flag.NO_CITATION)
         reasons.append(f"cites none of the {len(retrieved)} retrieved passage(s)")
+
+    if category in RESTRICTED_CATEGORIES:
+        flags.append(Flag.RESTRICTED_CATEGORY)
+        reasons.append(f"category {category.value!r} is never auto-sent: quotes and invoices state prices")
 
     return GuardrailResult(flags=tuple(flags), reasons=tuple(reasons))

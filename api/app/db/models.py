@@ -45,8 +45,11 @@ class Message(Base):
     body: Mapped[str] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(16), default="email")
-    # new -> drafted (a pending draft exists) | needs_human (the flow stopped; see audit_log)
+    # new -> processing (claimed by one run) -> drafted (a pending draft exists) | needs_human
+    # (the flow stopped; see audit_log). A failed run puts it back to new.
     triage_status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+    # When the current run claimed it; a claim older than the lease may be taken over (ADR 0006).
+    triage_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

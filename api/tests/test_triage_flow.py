@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -101,6 +101,7 @@ def test_new_email_reaches_pending_draft_with_full_audit_trail(session, message)
 
     rows = _audit(session)
     assert Counter(r.action for r in rows) == {
+        "triage.claim": 1,
         "llm.call": 3,
         "triage.retrieve": 1,
         "draft.guardrail": 1,
@@ -120,7 +121,9 @@ def test_new_email_reaches_pending_draft_with_full_audit_trail(session, message)
     create = next(r for r in rows if r.action == "draft.create")
     assert create.payload["draft_id"] == str(draft.id)
     assert create.payload["message_id"] == str(message.id)
-    assert (create.payload["from_status"], create.payload["to_status"]) == ("new", "drafted")
+    assert (create.payload["from_status"], create.payload["to_status"]) == ("processing", "drafted")
+    claim = next(r for r in rows if r.action == "triage.claim")
+    assert (claim.payload["from_status"], claim.payload["to_status"]) == ("new", "processing")
     retrieve = next(r for r in rows if r.action == "triage.retrieve")
     assert retrieve.payload["memory_ids"] == ["mem-1"]
 
@@ -237,7 +240,9 @@ def test_rerun_skips_triaged_messages_and_never_duplicates_drafts(session, messa
     audit_rows = len(_audit(session))
     assert triage_message(session, message.id, _deps(llm)).outcome == "skipped"
     assert len(_drafts(session)) == 1
-    assert len(_audit(session)) == audit_rows
+    [skip] = [r for r in _audit(session) if r.action == "triage.skipped"]
+    assert (skip.payload["status"], skip.payload["reason"]) == ("drafted", "already_triaged")
+    assert len(_audit(session)) == audit_rows + 1
     assert len(llm.calls) == 3
 
 
@@ -337,3 +342,168 @@ def test_one_failing_message_does_not_block_the_rest_of_the_org(session):
     # The failed one stays new and is tried (first) again next time, without blocking anything.
     again = triage_new(session, _deps(FailsOnSubject()), org_id="acme")
     assert [r.outcome for r in again] == ["failed"]
+
+
+# --- #60: claim before triage ---------------------------------------------------------------
+
+
+class CountingLLM(ScriptedLLM):
+    """Thread-safe call counter; the first call waits a little so the other run overlaps it."""
+
+    def __init__(self, **texts):
+        import threading
+
+        super().__init__(**texts)
+        self._lock = threading.Lock()
+
+    def complete(self, request):
+        import time
+
+        with self._lock:
+            first = not self.calls
+            self.calls.append(request)
+        if first:
+            time.sleep(0.05)
+        out = self.texts[request.task]
+        return LLMResponse(out, self.model, 100, 20, Decimal("0.0012"))
+
+
+def _add_message(session, i: int = 1, **fields) -> Message:
+    m = Message(
+        org_id="acme",
+        provider="fake",
+        provider_id=f"p-{i}",
+        thread_id=f"t-{i}",
+        sender="c@example.com",
+        subject="Order arrived damaged",
+        body="My table arrived damaged.",
+        received_at=datetime(2026, 11, i, 8, tzinfo=UTC),
+        **fields,
+    )
+    session.add(m)
+    session.commit()
+    return m
+
+
+@pytest.fixture
+def file_engine(tmp_path):
+    from app.db.base import Base
+    from tests.conftest import _sqlite_engine
+
+    engine = _sqlite_engine(f"sqlite+pysqlite:///{tmp_path / 'race.db'}", begin="BEGIN IMMEDIATE")
+    Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.mark.parametrize("round_", range(5))
+def test_concurrent_runs_on_one_message_call_the_llm_only_once(file_engine, round_):
+    import threading
+
+    with new_session(file_engine) as setup:
+        mid = _add_message(setup).id
+    llm = CountingLLM()
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+    errors: list[BaseException] = []
+
+    def run():
+        try:
+            with new_session(file_engine) as s:
+                barrier.wait()
+                outcomes.append(triage_message(s, mid, _deps(llm)).outcome)
+        except BaseException as exc:  # surfaced below: a thread's error must fail the test
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert errors == []
+    assert sorted(outcomes) == ["drafted", "skipped"]
+    assert [c.task for c in llm.calls] == ["classify", "urgency", "draft"]  # one run's calls only
+    with new_session(file_engine) as check:
+        assert len(_drafts(check)) == 1
+        assert check.get(Message, mid).triage_status == "drafted"
+        actions = Counter(r.action for r in _audit(check))
+        assert (actions["triage.claim"], actions["triage.skipped"], actions["llm.call"]) == (1, 1, 3)
+        [skip] = [r for r in _audit(check) if r.action == "triage.skipped"]
+        assert skip.payload["reason"] in {"already_claimed", "already_triaged"}
+
+
+def test_message_claimed_by_another_run_is_skipped_with_an_audit_row_and_no_llm_call(session):
+    from app.services.triage import _now
+
+    m = _add_message(session, triage_status="processing", triage_claimed_at=_now())
+    llm = ScriptedLLM()
+    assert triage_message(session, m.id, _deps(llm)).outcome == "skipped"
+    assert llm.calls == [] and _drafts(session) == []
+    [skip] = _audit(session)
+    assert skip.action == "triage.skipped"
+    assert (skip.payload["status"], skip.payload["reason"]) == ("processing", "already_claimed")
+    assert session.get(Message, m.id).triage_status == "processing"  # the other run still owns it
+
+
+def test_claim_left_by_a_crashed_run_is_taken_over_after_the_lease(session):
+    from app.services.triage import CLAIM_LEASE, _now
+
+    fresh = _add_message(session, 1, triage_status="processing", triage_claimed_at=_now())
+    stale = _add_message(
+        session, 2, triage_status="processing", triage_claimed_at=_now() - CLAIM_LEASE - timedelta(seconds=1)
+    )
+    results = triage_new(session, _deps(ScriptedLLM()), org_id="acme")
+
+    assert [(r.message_id, r.outcome) for r in results] == [(stale.id, "drafted")]
+    assert session.get(Message, fresh.id).triage_status == "processing"
+    assert session.get(Message, stale.id).triage_status == "drafted"
+    [claim] = [r for r in _audit(session) if r.action == "triage.claim"]
+    assert claim.payload["from_status"] == "processing" and claim.payload["stale_claim_taken_over"] is True
+
+
+def test_failed_run_releases_its_claim_so_the_next_run_retries(engine, session, message):
+    with pytest.raises(TimeoutError):
+        triage_message(session, message.id, _deps(ScriptedLLM(urgency=TimeoutError("slow"))))
+    with new_session(engine) as check:
+        m = check.get(Message, message.id)
+        assert (m.triage_status, m.triage_claimed_at) == ("new", None)
+        [failed] = [r for r in _audit(check) if r.action == "triage.failed"]
+        assert (failed.payload["from_status"], failed.payload["to_status"]) == ("processing", "new")
+    assert triage_message(session, message.id, _deps(ScriptedLLM())).outcome == "drafted"
+
+
+def test_run_whose_claim_was_taken_over_stores_nothing_and_leaves_the_new_owner_alone(file_engine):
+    from app.services.triage import ClaimLostError, _now
+
+    with new_session(file_engine) as setup:
+        mid = _add_message(setup).id
+    new_claim = _now() + timedelta(minutes=11)
+
+    class TakenOverDuringDraft(ScriptedLLM):
+        def complete(self, request):
+            if request.task == "draft":  # another run takes the message over meanwhile
+                with new_session(file_engine) as other:
+                    other.get(Message, mid).triage_claimed_at = new_claim
+                    other.commit()
+            return super().complete(request)
+
+    with new_session(file_engine) as session, pytest.raises(ClaimLostError):
+        triage_message(session, mid, _deps(TakenOverDuringDraft()))
+    with new_session(file_engine) as check:
+        m = check.get(Message, mid)
+        assert m.triage_status == "processing"  # still the new owner's
+        assert m.triage_claimed_at.replace(tzinfo=UTC) == new_claim
+        assert _drafts(check) == []
+        [failed] = [r for r in _audit(check) if r.action == "triage.failed"]
+        assert failed.payload["error"] == "ClaimLostError" and failed.payload["to_status"] is None
+
+
+def test_cli_reports_a_config_error_in_one_line():
+    from app.cli.triage import deps_or_exit
+    from app.config import Settings
+
+    with pytest.raises(SystemExit) as exit_:
+        deps_or_exit(Settings.from_env({"OLLAMA_MODEL": "llama-secret"}))
+    assert str(exit_.value).startswith("error: OLLAMA_MODEL is set but LLM_PROVIDER is not")
+    assert "llama-secret" not in str(exit_.value)

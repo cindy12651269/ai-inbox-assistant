@@ -8,10 +8,9 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 
-from app.cli.triage import summary
+from app.cli.triage import deps_or_exit, summary
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
-from app.flow.defaults import default_deps
 from app.llm.factory import describe
 from app.mail.fake import FakeMailProvider
 from app.services.ingest import fetch_and_store
@@ -27,7 +26,7 @@ def main(argv: list[str] | None = None) -> None:
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
     # Built before fetching, so a bad LLM setting fails before anything is stored.
-    deps = None if args.no_triage else default_deps(settings)
+    deps = None if args.no_triage else deps_or_exit(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     with factory() as session:
         result = fetch_and_store(
@@ -39,7 +38,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(f"fetched={result.fetched} stored={result.stored} duplicates={result.duplicates}")
         if deps is not None:
-            print(describe(deps.llm))
+            print(describe(deps.llm, settings))
             print(summary(triage_new(session, deps, org_id=org_id)))
 
 

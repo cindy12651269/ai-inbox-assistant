@@ -1,6 +1,6 @@
 # 0005 — Triage flow: validated outputs, buffered audit, pause as a pending draft
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR 0006](0006-triage-hardening.md) (claim before triage, explicit provider, null usage when unknown, wider guardrail)
 - **Date:** 2026-12-07, task 1.4 (#8), PR #53
 
 ## Context

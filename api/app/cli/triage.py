@@ -11,6 +11,8 @@ from collections import Counter
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.flow.defaults import default_deps
+from app.flow.state import FlowDeps
+from app.llm.base import LLMConfigError
 from app.llm.factory import describe
 from app.services.triage import TriageResult, triage_new
 
@@ -19,8 +21,16 @@ def summary(results: list[TriageResult]) -> str:
     counts = Counter(r.outcome for r in results)
     return (
         f"triaged={len(results)} drafted={counts['drafted']} needs_human={counts['needs_human']} "
-        f"failed={counts['failed']}"
+        f"skipped={counts['skipped']} failed={counts['failed']}"
     )
+
+
+def deps_or_exit(settings: Settings) -> FlowDeps:
+    """Build the flow deps, or exit with the config error as one line instead of a traceback."""
+    try:
+        return default_deps(settings)
+    except LLMConfigError as exc:
+        raise SystemExit(f"error: {exc}") from None
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -31,8 +41,8 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
-    deps = default_deps(settings)
-    print(describe(deps.llm))
+    deps = deps_or_exit(settings)
+    print(describe(deps.llm, settings))
     with factory() as session:
         results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)
     print(summary(results))

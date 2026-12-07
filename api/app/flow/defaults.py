@@ -1,6 +1,6 @@
 """Default flow dependencies: the LLM chosen by `LLM_PROVIDER`, and retrieval stubs.
 
-With no `LLM_PROVIDER` set, the LLM is the offline keyword baseline. The real KB and contact
+With no `LLM_PROVIDER` and no model setting, the LLM is the offline keyword baseline. The real KB and contact
 memory come with tasks 1.7 and 1.8.
 """
 

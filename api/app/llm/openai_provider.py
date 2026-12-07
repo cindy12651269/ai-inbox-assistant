@@ -39,9 +39,9 @@ class OpenAIProvider:
             http_client=http_client,
         )
 
-    def _cost(self, input_tokens: int, output_tokens: int) -> Decimal | None:
+    def _cost(self, input_tokens: int | None, output_tokens: int | None) -> Decimal | None:
         price_in, price_out = self._prices
-        if price_in is None or price_out is None:
+        if price_in is None or price_out is None or input_tokens is None or output_tokens is None:
             return None
         return (price_in * input_tokens + price_out * output_tokens) / _PER_MTOK
 
@@ -63,8 +63,9 @@ class OpenAIProvider:
         )
         message = completion.choices[0].message
         usage = completion.usage
-        input_tokens = usage.prompt_tokens if usage else 0
-        output_tokens = usage.completion_tokens if usage else 0
+        # No usage (some OpenAI-compatible servers omit it): tokens and cost are unknown, not 0.
+        input_tokens = usage.prompt_tokens if usage else None
+        output_tokens = usage.completion_tokens if usage else None
         return LLMResponse(
             # A refusal has no content: the empty text fails validation and goes to a human.
             text=message.content or "",
