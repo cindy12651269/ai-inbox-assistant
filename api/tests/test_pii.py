@@ -52,3 +52,20 @@ def test_mask_obj_passes_non_strings_through():
     assert mask_obj(42) == 42
     assert mask_obj(1.5) == 1.5
     assert mask_obj(False) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "415–555–0134",
+        "415—555—0134",
+        "415‑555‑0134",
+        "415/555-0134",
+        "415·555·0134",
+        "+1 415 – 555 – 0134",
+        "415 - 555 - 0134",
+    ],
+)
+def test_phone_with_unicode_dash_slash_or_dot_separators_is_masked(text):
+    masked = mask(f"Call {text} today")
+    assert "555" not in masked and masked.endswith("34 today")

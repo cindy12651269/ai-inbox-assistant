@@ -256,9 +256,19 @@ On the seed inbox with the keyword baseline, all 15 emails still reach a pending
 | `triage.skipped` said `already_triaged` when the winner had failed and released the message back to `new` | Low | Reason `lost_claim_race` |
 | If the cleanup audit write failed, the claim stayed held until the lease and no `triage.failed` was written (before this PR the message stayed `new`) | Low | Fallback minimal cleanup: release plus `triage.failed` with `audit_incomplete` |
 
-All findings were fixed in this PR, so there is no `[60 follow-up]` issue. Noted, not changed: `pii.mask` is quadratic on long digit runs (about 25 ms at the 5000-character draft cap, within the time budget). It predates this PR.
+Second pass on the fixes: all six confirmed, no high findings.
 
-**Tests:** 356 (up from 260), fake LLM and mock transports, no network. New tests:
+| Finding | Severity | Fix |
+|---|---|---|
+| `pii.mask` did not mask phones with Unicode dashes, `/` or `·` ("415–555–0134"): raw in audit payloads, no `sensitive_data` flag, area code echoed in a reason. Predates this PR | Medium | Those separators (up to three between digits) added to the phone pattern. The echo check treats any punctuation as a separator |
+| The minimal cleanup dropped every buffered `llm.call` row, not just the one that failed | Low | Each entry is written in a savepoint; only the failing ones are dropped and counted (`audit_entries_dropped`) |
+| `LLM_TIMEOUT_SECONDS=inf`, `nan` or `1e10` crashed the lease computation | Low | Must be finite and at most 3600 |
+| "Twice the worst case" overstated the lease, since the timeout is per HTTP phase | Low | Docstring and ADR reworded |
+| An email that runs past the 24-character echo window could leak a character | Low | Window widened to whole tokens |
+
+All findings from both passes were fixed in this PR, so there is no `[60 follow-up]` issue. Noted, not changed: `pii.mask` is quadratic on long digit runs (about 25 ms at the 5000-character draft cap, within the time budget). It predates this PR.
+
+**Tests:** 369 (up from 260), fake LLM and mock transports, no network. New tests:
 - two concurrent-triage tests on file-backed SQLite with `BEGIN IMMEDIATE`: the full run (5 rounds) and the bare claim
 - the provider-intent matrix, including all `.env.example` keys blank
 - null usage, both in unit tests and through the flow
@@ -268,7 +278,7 @@ All findings were fixed in this PR, so there is no `[60 follow-up]` issue. Noted
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (356 tests after #60)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (369 tests after #60)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head

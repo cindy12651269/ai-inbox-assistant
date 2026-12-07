@@ -353,6 +353,10 @@ def test_misconfigured_provider_is_an_error_not_a_silent_baseline(env):
         ("OPENAI_OUTPUT_USD_PER_MTOK", "-1"),
         ("LLM_TIMEOUT_SECONDS", "0"),
         ("LLM_TIMEOUT_SECONDS", "soon"),
+        ("LLM_TIMEOUT_SECONDS", "inf"),
+        ("LLM_TIMEOUT_SECONDS", "nan"),
+        ("LLM_TIMEOUT_SECONDS", "1e10"),
+        ("LLM_TIMEOUT_SECONDS", "3601"),
     ],
 )
 def test_bad_numeric_settings_are_rejected(name, value):

@@ -6,8 +6,11 @@ import re
 from typing import Any
 
 _EMAIL = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
-# Phone: optional +, then 8-15 digits; up to two separators between digits, e.g. "+1 (415) 555-0134".
-_PHONE = re.compile(r"(?<![\w*])\+?\d(?:[\s().-]{0,2}\d){7,14}(?!\w)")
+# Phone: optional +, then 8-15 digits; up to three separators between digits, e.g. "+1 (415) 555-0134"
+# or "415 - 555 - 0134".
+# Separators include the Unicode dashes (U+2010-U+2015, e.g. "415–555–0134"), "/" and middle dots,
+# which models and people both write.
+_PHONE = re.compile(r"(?<![\w*])\+?\d(?:[\s().\-\u2010-\u2015\u2212/\u00b7\u2022]{0,3}\d){7,14}(?!\w)")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _LONG_ID = re.compile(r"\b[A-Za-z]?\d{8,}\b")
 

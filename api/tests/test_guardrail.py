@@ -332,3 +332,15 @@ def test_reasons_never_echo_a_phone_number_id_or_email(body):
     assert not result.auto_send_allowed
     for reason in result.reasons:
         assert "555" not in reason and "41555501" not in reason and "example.com" not in reason
+
+
+def test_phone_with_unicode_dashes_is_sensitive_and_never_echoed():
+    result = check("Call us tomorrow at 415–555–0134.")
+    assert Flag.SENSITIVE_DATA in result.flags
+    assert all("415" not in r and "0134" not in r for r in result.reasons)
+
+
+def test_echo_window_sees_an_email_that_runs_past_it():
+    result = check("Send 5k@averyveryverylongdomainnameforthistest.com")
+    assert Flag.SENSITIVE_DATA in result.flags
+    assert all("5k" not in r for r in result.reasons)

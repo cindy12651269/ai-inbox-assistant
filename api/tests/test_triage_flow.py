@@ -621,3 +621,5 @@ def test_unwritable_audit_entry_still_releases_the_claim_and_records_the_failure
         assert _drafts(check) == []
         [failed] = [r for r in _audit(check) if r.action == "triage.failed"]
         assert failed.payload["audit_incomplete"] is True and failed.payload["to_status"] == "new"
+        assert failed.payload["audit_entries_dropped"] == 1  # only the unwritable entry
+        assert Counter(r.action for r in _audit(check))["llm.call"] == 3  # billed calls kept

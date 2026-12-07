@@ -206,6 +206,19 @@ def _persist(
     return TriageResult(message.id, DRAFTED, draft.id)
 
 
+def _write_buffered_skipping_failures(session: Session, audit: AuditBuffer) -> int:
+    """Write each buffered entry in its own savepoint; return how many could not be written. Used
+    only after a full write failed, so every billed `llm.call` that can be recorded still is."""
+    dropped = 0
+    for entry in audit.entries:
+        try:
+            with session.begin_nested():
+                record(session, **entry)
+        except Exception:
+            dropped += 1
+    return dropped
+
+
 def _write_buffered(session: Session, audit: AuditBuffer) -> None:
     for entry in audit.entries:
         record(session, **entry)
@@ -278,8 +291,9 @@ def _clean_up_failed_run(
     cleanup failure is attached to `exc` as a note (same pattern as ingest).
 
     If the full cleanup fails (e.g. one buffered entry cannot be written), a minimal one is tried:
-    the release plus a `triage.failed` row marked `audit_incomplete`, so the message is never left
-    claimed until the lease runs out and the failure is still on record.
+    the release, every buffered entry that can be written (each in a savepoint), and a
+    `triage.failed` row marked `audit_incomplete` with the number dropped. So the message is never
+    left claimed until the lease runs out, and the failure and the billed calls stay on record.
     """
     try:
         session.rollback()
@@ -300,7 +314,11 @@ def _clean_up_failed_run(
     try:
         session.rollback()
         released = _set_status(session, view.id, claimed_at, NEW)
-        record(session, **_failed_row(view, deps, exc, released, audit_incomplete=True))
+        dropped = _write_buffered_skipping_failures(session, audit)
+        record(
+            session,
+            **_failed_row(view, deps, exc, released, audit_incomplete=True, audit_entries_dropped=dropped),
+        )
         session.commit()
     except Exception as minimal_exc:
         exc.add_note(f"minimal cleanup also failed: {type(minimal_exc).__name__}")

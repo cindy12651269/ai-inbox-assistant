@@ -23,14 +23,16 @@ Nothing auto-sends yet. #57 still marks the guardrail gaps as "must be done befo
   - On Postgres (READ COMMITTED), the second UPDATE waits for the first and then re-checks the WHERE clause, so it sees zero rows.
   - The run that loses commits a `triage.skipped` audit row (`already_claimed` or `already_triaged`) and returns `skipped` without calling the LLM.
 - **Lease.** A crash (not an exception) would leave the message `processing` forever. The new column `messages.triage_claimed_at` (migration `0003`) records when it was claimed. A `processing` claim older than the lease may be taken over: `triage_new` selects these too, and the claim audit row records `stale_claim_taken_over`.
-  - The lease is `FlowDeps.claim_lease`, set from `LLM_TIMEOUT_SECONDS` by `claim_lease_for`: twice the worst case of three timed-out calls, plus a minute, and never under 10 minutes. 60 s gives 10 min, 300 s gives 31 min.
+  - The lease is `FlowDeps.claim_lease`, set from `LLM_TIMEOUT_SECONDS` by `claim_lease_for`: twice the configured timeout for each of the three calls, plus a minute, and never under 10 minutes. 60 s gives 10 min, 300 s gives 31 min.
+  - The timeout applies to each HTTP phase, not to the whole call, so this is a margin, not a guarantee. A takeover of a live run is still caught by `ClaimLostError`.
+  - `LLM_TIMEOUT_SECONDS` must be finite and at most 3600.
   - A fixed lease would let a slow but live run (a local model with a raised timeout) be taken over, and then both runs would call the LLM.
 - **Writes check the claim.** Storing the outcome (`drafted` / `needs_human`) and releasing on failure (`processing → new`) both use `WHERE triage_status='processing' AND triage_claimed_at=:mine`.
   - If a run was taken over, its write updates nothing. It raises `ClaimLostError`, goes through the normal failure path (its `llm.call` rows and `triage.failed` are kept) and leaves the new owner alone.
   - The unique draft key is still the last line of defence.
 - **Status audit.** Every status change is audited: `triage.claim` (`new|processing → processing`), `draft.create` / `triage.needs_human` (`processing → …`), and `triage.failed` (`processing → new`, or no change if the claim was lost).
   - `triage.skipped` gives the status read just after the failed claim. The reason is `already_claimed` (`processing`), `already_triaged` (`drafted` / `needs_human`), or `lost_claim_race` (already back to `new`, because the winner failed and released it).
-- **Failure cleanup never leaves the claim held.** If the full cleanup (release, buffered `llm.call` rows, `triage.failed`) cannot be written, for example because one buffered entry is refused, a minimal cleanup is committed: the release plus a `triage.failed` marked `audit_incomplete`. Otherwise the message would sit in `processing` until the lease ran out, with no record of the failure.
+- **Failure cleanup never leaves the claim held.** If the full cleanup (release, buffered `llm.call` rows, `triage.failed`) cannot be written, for example because one buffered entry is refused, a minimal cleanup is committed: the release, every buffered entry that can be written (each in a savepoint, so billed `llm.call` rows survive), and a `triage.failed` marked `audit_incomplete` with `audit_entries_dropped`. Otherwise the message would sit in `processing` until the lease ran out, with no record of the failure.
 
 ### Provider must be explicit when a model is configured
 
@@ -61,10 +63,12 @@ No existing rule was removed or narrowed. New rules:
 - **Whole amounts in reasons.** Currency patterns capture the whole number ("$250", "$1,250.00"). A match (amount or promise phrase) is shown only if all three hold:
   - it has at most 7 digits, below the 8 from which `pii.mask` sees a phone number or ID;
   - it touches no further digits, directly or across one separator;
-  - masking it with 24 characters of context on each side changes nothing.
+  - masking it, with 24 characters of context on each side widened to whole tokens, changes nothing.
 
   Otherwise the reason says only that an amount or promise is present. This keeps "tomorrow at 4155550134", "$4155550134", "4111 1111 1111 1111 dollars" and "$4,111,111,111,111,111" out of reasons. Reasons are stored unmasked on the draft, so this matters.
 - **Bounded repeats.** The spelled-out-number pattern repeats at most 8 times (it was `*`), and a worst-case timing test covers number-word runs and every new rule.
+
+- **`pii.mask` phone separators** now also accept Unicode dashes (U+2010–U+2015, U+2212), `/`, `·` and `•`, with up to three separators between digits. "415–555–0134" and "415 - 555 - 0134" were not masked anywhere, audit payloads included. This masks more, never less, and some slash dates with 8+ digits are now masked too, which is the safe direction.
 
 ## Consequences
 

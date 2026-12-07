@@ -6,10 +6,15 @@ your own shell (`set -a; source .env; set +a`).
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+
+# One LLM call never needs more than an hour; a bigger value is a typo (and would overflow the claim
+# lease derived from it).
+_MAX_TIMEOUT_S = 3600.0
 
 DEFAULT_TOKEN_PATH = Path(__file__).resolve().parent.parent / ".secrets" / "gmail_token.json"
 
@@ -82,8 +87,10 @@ def _positive_float(env: dict[str, str], name: str, default: float) -> float:
         value = float(raw)
     except ValueError:
         raise ValueError(f"{name} must be a number of seconds") from None
-    if value <= 0:
-        raise ValueError(f"{name} must be positive")
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be a positive number of seconds")
+    if value > _MAX_TIMEOUT_S:
+        raise ValueError(f"{name} must be at most {_MAX_TIMEOUT_S:.0f} seconds")
     return value
 
 

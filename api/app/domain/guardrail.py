@@ -120,9 +120,11 @@ _SPELLED_NUMBER = re.compile(
 # Echo at most this many digits ("$9,999,999" or "$99,999.99"). It stays
 # below the 8 digits from which `pii.mask` treats a run as a phone number or ID.
 _MAX_ECHO_DIGITS = 7
-# Characters of context on each side that must also be PII-free before a match is echoed.
+# Characters of context on each side that must also be PII-free before a match is echoed. The
+# window is then widened to whole whitespace-delimited tokens (up to _ECHO_TOKEN_MAX more), so an
+# email or phone that starts inside it is seen whole.
 _ECHO_WINDOW = 24
-_SEPARATORS = " \t,.'’-_/"
+_ECHO_TOKEN_MAX = 256
 # Any other digit at all (after NFKC, which turns "¹⁵⁰" into "150"; _has_number covers the rest).
 # Listing every way to write a price, total or date by phrase lost to new wordings in three
 # review rounds ("the total was 315", "1.250,00", "1.5k"), so a bare
@@ -152,13 +154,20 @@ def _echoable(text: str, m: re.Match[str]) -> bool:
     """
     if sum(c.isdigit() for c in m.group(0)) > _MAX_ECHO_DIGITS:
         return False
-    window = text[max(0, m.start() - _ECHO_WINDOW) : m.end() + _ECHO_WINDOW]
+    start, end = max(0, m.start() - _ECHO_WINDOW), min(len(text), m.end() + _ECHO_WINDOW)
+    floor, ceiling = max(0, start - _ECHO_TOKEN_MAX), min(len(text), end + _ECHO_TOKEN_MAX)
+    while start > floor and not text[start - 1].isspace():
+        start -= 1
+    while end < ceiling and not text[end].isspace():
+        end += 1
+    window = text[start:end]
     if mask(window) != window:
         return False
     before = text[max(0, m.start() - 2) : m.start()]
     after = text[m.end() : m.end() + 2]
     for side in (before[::-1], after):
-        if side[:1].isdigit() or (side[:1] in _SEPARATORS and side[1:2].isdigit()):
+        # Any punctuation counts as a separator ("4111–1111", "4111·1111"), not just ASCII ones.
+        if side[:1].isdigit() or (side[:1] and not side[:1].isalnum() and side[1:2].isdigit()):
             return False
     return True
 
