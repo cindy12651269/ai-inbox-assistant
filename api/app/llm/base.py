@@ -29,12 +29,15 @@ class LLMRequest:
 class LLMResponse:
     text: str
     model: str  # as reported by the provider (e.g. the exact snapshot), not just as configured
-    input_tokens: int
-    output_tokens: int
-    cost_usd: Decimal | None  # None when the price is unknown: never a made-up zero
+    # None when the provider did not report usage: unknown is stored as null, never a made-up zero.
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Decimal | None  # None when the price or the usage is unknown: never a made-up zero
 
     @property
-    def total_tokens(self) -> int:
+    def total_tokens(self) -> int | None:
+        if self.input_tokens is None or self.output_tokens is None:
+            return None
         return self.input_tokens + self.output_tokens
 
 

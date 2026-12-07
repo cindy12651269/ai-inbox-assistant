@@ -91,7 +91,7 @@ ai-inbox-assistant/
 
 | Table | Contents | Status |
 |---|---|---|
-| `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`), `triage_status` (`new` / `drafted` / `needs_human`). Unique per `(org_id, provider, provider_id)` | Implemented (1.3, 1.4) |
+| `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`), `triage_status` (`new` / `processing` / `drafted` / `needs_human`) and `triage_claimed_at` (when a run claimed it; [ADR 0006](decisions/0006-triage-hardening.md)). Unique per `(org_id, provider, provider_id)` | Implemented (1.3, 1.4) |
 | `audit_log` | Actor, action, entity, model, tokens, cost, latency, payload (masked) + refs, timestamp | Implemented (1.3) |
 | `orgs` / `members` | Tenants and members; every table carries `org_id` with RLS | Planned (2.2) |
 | `drafts` | AI drafts (one per message): status, body, category, urgency, cited passages, guardrail flags and reasons, auto-send eligibility, model, reviewer | Created in 1.4; review in 1.5 |

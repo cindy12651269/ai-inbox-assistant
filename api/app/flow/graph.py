@@ -162,7 +162,12 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
 
     def guardrail(state: TriageState) -> dict[str, Any]:
         reply = state["draft"]
-        result = check_draft(reply.body, reply.cited_passage_ids, [p.id for p in state["passages"]])
+        result = check_draft(
+            reply.body,
+            reply.cited_passage_ids,
+            [p.id for p in state["passages"]],
+            category=state["classification"].category,
+        )
         audit.add(
             actor=deps.actor,
             action="draft.guardrail",

@@ -8,13 +8,24 @@ from app.llm.keyword import KeywordLLM
 
 
 def make_llm(settings: Settings) -> LLMProvider:
-    """`LLM_PROVIDER=openai|ollama|baseline`. Unset means the offline keyword baseline.
+    """`LLM_PROVIDER=openai|ollama|baseline`.
+
+    Unset means the offline keyword baseline only when no model is configured either. With
+    `OPENAI_MODEL` or `OLLAMA_MODEL` set but no `LLM_PROVIDER`, the intent is clearly a real model,
+    so it is an error. A key or base URL alone is not enough to say which provider was meant.
 
     A chosen provider with missing settings is an error, never a silent fall back to the baseline:
     otherwise a misconfigured deployment would quietly produce baseline drafts.
     """
     provider = settings.llm_provider
-    if provider in (None, "baseline"):
+    if provider is None:
+        if models := _configured_models(settings):
+            raise LLMConfigError(
+                f"{' and '.join(models)} {'is' if len(models) == 1 else 'are'} set but LLM_PROVIDER "
+                "is not: set LLM_PROVIDER=openai, ollama or baseline"
+            )
+        return KeywordLLM()
+    if provider == "baseline":
         return KeywordLLM()
     if provider == "openai":
         if not settings.openai_api_key or not settings.openai_model:
@@ -40,7 +51,18 @@ def make_llm(settings: Settings) -> LLMProvider:
     raise LLMConfigError("LLM_PROVIDER must be openai, ollama or baseline")
 
 
-def describe(llm: LLMProvider) -> str:
+def _configured_models(settings: Settings) -> list[str]:
+    """Names (never values) of the model settings that are set."""
+    return [
+        name
+        for name, value in (("OPENAI_MODEL", settings.openai_model), ("OLLAMA_MODEL", settings.ollama_model))
+        if value
+    ]
+
+
+def describe(llm: LLMProvider, settings: Settings) -> str:
+    """One line for CLI output: which LLM runs and, for the baseline, why it was chosen."""
     if llm.is_baseline:
-        return f"llm={llm.model} (offline keyword baseline, not a model)"
+        why = "LLM_PROVIDER=baseline" if settings.llm_provider == "baseline" else "no LLM provider configured"
+        return f"llm={llm.model} (offline keyword baseline, not a model; {why})"
     return f"llm={llm.model}"

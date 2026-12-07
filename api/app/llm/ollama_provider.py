@@ -43,7 +43,12 @@ class OllamaProvider:
         return LLMResponse(
             text=(body.get("message") or {}).get("content") or "",
             model=body.get("model") or self.model,
-            input_tokens=int(body.get("prompt_eval_count") or 0),
-            output_tokens=int(body.get("eval_count") or 0),
+            input_tokens=_count(body.get("prompt_eval_count")),
+            output_tokens=_count(body.get("eval_count")),
             cost_usd=Decimal("0"),  # runs on your own hardware: no per-token charge
         )
+
+
+def _count(value: object) -> int | None:
+    """A token count Ollama reported, or None (unknown) when it is missing. A real 0 stays 0."""
+    return None if value is None else int(value)

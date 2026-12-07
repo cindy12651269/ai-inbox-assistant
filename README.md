@@ -69,12 +69,15 @@ the code never reads `.env` itself). Each CLI prints the LLM it uses before tria
 
 | `LLM_PROVIDER` | Also needs | Notes |
 |---|---|---|
-| unset or `baseline` | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
+| `baseline`, or unset with no model setting | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
 | `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Completions with strict JSON-schema structured outputs. Optional `OPENAI_BASE_URL`. Set `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK` (USD per million tokens) to record cost; without them cost is stored as unknown (null), not zero. |
 | `ollama` | `OLLAMA_MODEL` | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
 
 `LLM_TIMEOUT_SECONDS` (default 60) applies to both providers. A provider that is selected but
-missing settings is an error; it never falls back to the baseline silently. Every call writes an
+missing settings is an error; it never falls back to the baseline silently. So is `OPENAI_MODEL` or
+`OLLAMA_MODEL` set without `LLM_PROVIDER`. Empty or whitespace-only values count as unset, so the
+blank keys in `.env.example` give the baseline. When the provider does not report token usage, it
+is stored as unknown (null), never 0. Every call writes an
 `llm.call` audit row with the model the provider reports, its token counts, cost and latency. Calls
 are never retried automatically (that is task 1.11), so each billed call has exactly one audit row.
 Tests mock all HTTP and block real network access.

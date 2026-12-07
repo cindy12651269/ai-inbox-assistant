@@ -14,10 +14,16 @@ from app.db.session import make_sessionmaker  # noqa: E402
 from app.mail.fake import FakeMailProvider  # noqa: E402
 
 
-def _sqlite_engine():
+def _sqlite_engine(url: str = "sqlite+pysqlite:///:memory:", begin: str = "BEGIN"):
+    """In-memory by default. For concurrency tests pass a file URL and `BEGIN IMMEDIATE`: each
+    transaction then takes the write lock up front and waits for it, as Postgres waits on a row
+    lock, instead of failing with "database is locked" when two writers race."""
     from sqlalchemy import create_engine
 
-    engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
+    if url.endswith(":memory:"):
+        engine = create_engine(url, poolclass=StaticPool)
+    else:
+        engine = create_engine(url, connect_args={"timeout": 30})
 
     # pysqlite's own transaction handling breaks SAVEPOINT; let SQLAlchemy drive it.
     @event.listens_for(engine, "connect")
@@ -26,7 +32,7 @@ def _sqlite_engine():
 
     @event.listens_for(engine, "begin")
     def _begin(conn):
-        conn.exec_driver_sql("BEGIN")
+        conn.exec_driver_sql(begin)
 
     return engine
 

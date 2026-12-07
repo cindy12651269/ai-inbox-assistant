@@ -31,7 +31,7 @@ Other Stage 1 issues:
 | #48 [chore] Ignore Python packaging artifacts | #2 | Done |
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
-| #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | | Todo |
+| #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 
 ## Dev log
 
@@ -223,15 +223,67 @@ On the seed inbox the baseline's replies still raise no flags, because they cont
 | `alembic upgrade head` again | `0002 (head)`; `drafts` recreated, 15 messages at `new` |
 | Model vs live schema | `compare_metadata` drift: `[]` |
 
+### 2026-12-07 — PR #63: triage hardening (#60, follow-ups from 1.4)
+
+Resolves every item of #60 (was #52, #54–#59). Design in [ADR 0006](../decisions/0006-triage-hardening.md); ADR 0005 is marked amended.
+
+**What shipped**
+- **Claim before triage.** `triage_message` moves the message `new → processing` with one conditional UPDATE and commits a `triage.claim` row before any LLM call.
+  - The run that loses commits `triage.skipped` (`already_claimed`, `already_triaged` or `lost_claim_race`) and makes no LLM call.
+  - Migration `0003` adds `messages.triage_claimed_at`. A claim older than the lease (from `LLM_TIMEOUT_SECONDS`, at least 10 min) is taken over, so a crashed run cannot block a message.
+  - Storing the outcome and releasing on failure both check the claim. A run that was taken over raises `ClaimLostError` and stores nothing.
+- **Provider must be explicit.** `OPENAI_MODEL` or `OLLAMA_MODEL` set without `LLM_PROVIDER` is an `LLMConfigError`; a key or base URL alone is not. Blank and whitespace-only values count as unset, so `.env.example` as shipped gives the baseline. The CLIs print `error: …` (exit 1), and the baseline line says `LLM_PROVIDER=baseline` or `no LLM provider configured`.
+- **Unknown usage is null.** OpenAI without `usage`, or Ollama without counts, stores tokens (and OpenAI cost) as null, never 0.
+- **Guardrail** (no rule loosened):
+  - `no_sources` and `restricted_category` (quote, invoice) flags
+  - NFKC plus a Unicode numeric check (`¹⁵⁰`, `½`, `Ⅻ`)
+  - spelled-out numbers
+  - future tense + action verb ("will arrive", "will be returned")
+  - noon / midday / fortnight / end of business / in full …
+  - whole amounts in reasons ("$250"), never anything `pii.mask` would hide
+  - number-word repeat bounded to 8
+
+On the seed inbox with the keyword baseline, all 15 emails still reach a pending draft. 7 of 15 are eligible for auto-send, down from 15. The flags are `restricted_category` 6, `no_sources` 3 and `commitment` 3, which is the intended over-flagging.
+
+**Issues the reviewer found, and the fixes** (one pass of the read-only `reviewer` subagent on the full diff; no high findings)
+
+| Finding | Severity | Fix |
+|---|---|---|
+| The lease was a fixed 10 min, so with a raised `LLM_TIMEOUT_SECONDS` a slow but live run could be taken over and both runs would call the LLM | Medium | Lease is `FlowDeps.claim_lease = claim_lease_for(LLM_TIMEOUT_SECONDS)`: twice the worst case plus a minute, at least 10 min. Tested with a 300 s timeout |
+| Reasons could echo a phone or ID-sized number ("tomorrow at 4155550134", "$4155550134"); reasons are stored unmasked on the draft | Medium | Echo only with at most 7 digits and when masking the match with 24 characters of context changes nothing. 6 new cases |
+| The race test serialized on `session.get`, so a check-then-act claim would also pass | Low | New test: both sessions load the message as `new`, then race `_claim` itself; exactly one wins |
+| Three new rules (noon/midday, in full) were only hit by bodies that other rules also caught | Low | Bodies that only the target rule catches |
+| `triage.skipped` said `already_triaged` when the winner had failed and released the message back to `new` | Low | Reason `lost_claim_race` |
+| If the cleanup audit write failed, the claim stayed held until the lease and no `triage.failed` was written (before this PR the message stayed `new`) | Low | Fallback minimal cleanup: release plus `triage.failed` with `audit_incomplete` |
+
+Second pass on the fixes: all six confirmed, no high findings.
+
+| Finding | Severity | Fix |
+|---|---|---|
+| `pii.mask` did not mask phones with Unicode dashes, `/` or `·` ("415–555–0134"): raw in audit payloads, no `sensitive_data` flag, area code echoed in a reason. Predates this PR | Medium | Those separators (up to three between digits) added to the phone pattern. The echo check treats any punctuation as a separator |
+| The minimal cleanup dropped every buffered `llm.call` row, not just the one that failed | Low | Each entry is written in a savepoint; only the failing ones are dropped and counted (`audit_entries_dropped`) |
+| `LLM_TIMEOUT_SECONDS=inf`, `nan` or `1e10` crashed the lease computation | Low | Must be finite and at most 3600 |
+| "Twice the worst case" overstated the lease, since the timeout is per HTTP phase | Low | Docstring and ADR reworded |
+| An email that runs past the 24-character echo window could leak a character | Low | Window widened to whole tokens |
+
+All findings from both passes were fixed in this PR, so there is no `[60 follow-up]` issue. Noted, not changed: `pii.mask` is quadratic on long digit runs (about 25 ms at the 5000-character draft cap, within the time budget). It predates this PR.
+
+**Tests:** 369 (up from 260), fake LLM and mock transports, no network. New tests:
+- two concurrent-triage tests on file-backed SQLite with `BEGIN IMMEDIATE`: the full run (5 rounds) and the bare claim
+- the provider-intent matrix, including all `.env.example` keys blank
+- null usage, both in unit tests and through the flow
+- every #57 wording
+- worst-case timing for number-word runs and each new rule, under 0.1 s each
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (260 tests at the end of 1.4)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (369 tests after #60)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head
 cd api && export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
-python -m app.cli.seed_demo             # stored=15 duplicates=0, then triaged=15 drafted=15 needs_human=0 failed=0
+python -m app.cli.seed_demo             # stored=15 duplicates=0, then triaged=15 drafted=15 needs_human=0 skipped=0 failed=0
 python -m app.cli.seed_demo             # stored=0 duplicates=15, triaged=0 (one more audit_log row)
 ```
 
