@@ -15,7 +15,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.1 Monorepo, Docker Compose, CI | #5 | #1 (scaffold in c13b896) | Done |
 | 1.2 Domain core | #6 | none (c13b896) | Done |
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
-| 1.4 LangGraph flow | #8 | PR_PLACEHOLDER | In Progress |
+| 1.4 LangGraph flow | #8 | #53 | In Progress |
 | 1.5 Review API | #9 | | Todo |
 | 1.6 PDF/scan extraction | #10 | | Todo |
 | 1.7 RAG knowledge base | #11 | | Todo |
@@ -114,7 +114,7 @@ Tooling in the same PR: the Stop hook calls `"$CLAUDE_PROJECT_DIR/scripts/check.
 
 **Tests:** 128.
 
-### 2026-12-07 — PR_PLACEHOLDER: LangGraph triage flow (task 1.4, #8)
+### 2026-12-07 — PR #53: LangGraph triage flow (task 1.4, #8)
 
 **What shipped**
 - LangGraph flow in `app/flow/`: classify → urgency → retrieve (contact memory + KB) → draft → guardrail → human_review, plus a `needs_human` exit.
