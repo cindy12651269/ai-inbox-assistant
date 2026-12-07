@@ -7,6 +7,13 @@ synthetic data.
 
 > Status: in progress. See [SPEC.md](SPEC.md) for what is done.
 
+## Project tracking
+
+- **Plan and history:** [`docs/`](docs/README.md): plan, architecture, per-stage dev logs, and decision records.
+- **Tasks:** every [`SPEC.md`](SPEC.md) task is a [GitHub issue](https://github.com/cindy12651269/ai-inbox-assistant/issues?q=is%3Aissue), and every PR closes one.
+- **Milestones:** one per stage, with due dates: [milestones](https://github.com/cindy12651269/ai-inbox-assistant/milestones).
+- **Boards:** one GitHub Project per stage (Todo / In Progress / Done): [Projects](https://github.com/cindy12651269/ai-inbox-assistant/projects).
+
 ## Modules
 
 ### Inbox & human review
