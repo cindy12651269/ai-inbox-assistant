@@ -292,3 +292,43 @@ def test_long_or_grouped_digit_runs_are_never_echoed(body):
 def test_ordinary_acknowledgement_is_still_clean():
     # "will get back to you" promises a reply, not an outcome; "one of" is not a price.
     assert check("Thanks! One of our team will get back to you.").flags == ()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Each is caught only by the rule it names (no "will", digit or other promise word).
+        "The technician arrives at noon.",  # noon
+        "Delivery is around midday.",  # midday
+        "It is done by midnight.",  # midnight
+        "Your deposit is returned in full.",  # in full
+        "It goes out end of business.",  # end of business
+        "Send it EOD.",  # EOD
+    ],
+)
+def test_each_new_time_or_promise_word_is_flagged_on_its_own(body):
+    assert Flag.COMMITMENT in check(body).flags
+
+
+def test_future_action_rule_is_flagged_on_its_own():
+    result = check("A technician will arrive.")
+    assert result.flags == (Flag.COMMITMENT,)
+    assert result.reasons == ("commitment: 'will arrive'",)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Ring us tomorrow at 4155550134.",
+        "Ring us tomorrow at 415 555 0134.",
+        "Pay $4155550134 now.",
+        "Pay $41555501 now.",
+        "Ring 415-555-0134 about the $250.",
+        "Write to bob@example.com about the $250.",
+    ],
+)
+def test_reasons_never_echo_a_phone_number_id_or_email(body):
+    result = check(body)
+    assert not result.auto_send_allowed
+    for reason in result.reasons:
+        assert "555" not in reason and "41555501" not in reason and "example.com" not in reason

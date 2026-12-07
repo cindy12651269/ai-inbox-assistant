@@ -117,8 +117,11 @@ _SPELLED_NUMBER = re.compile(
     r"|ninety|hundred|thousand|million|billion|dozen|half)\b",
     re.IGNORECASE,
 )
-# A price has at most this many digits; a longer run could be a card or account number.
-_MAX_ECHO_DIGITS = 12
+# Echo at most this many digits ("$9,999,999" or "$99,999.99"). It stays
+# below the 8 digits from which `pii.mask` treats a run as a phone number or ID.
+_MAX_ECHO_DIGITS = 7
+# Characters of context on each side that must also be PII-free before a match is echoed.
+_ECHO_WINDOW = 24
 _SEPARATORS = " \t,.'’-_/"
 # Any other digit at all (after NFKC, which turns "¹⁵⁰" into "150"; _has_number covers the rest).
 # Listing every way to write a price, total or date by phrase lost to new wordings in three
@@ -139,13 +142,18 @@ def _has_number(text: str) -> bool:
 
 
 def _echoable(text: str, m: re.Match[str]) -> bool:
-    """Whether a match may be shown in a reason: never a digit run longer than an amount.
+    """Whether a match may be shown in a reason: never a digit run longer than an amount, never
+    anything `pii.mask` would hide.
 
-    Refused if it has more than _MAX_ECHO_DIGITS digits, or if it touches more digits (directly or
+    Refused if it has more than _MAX_ECHO_DIGITS digits; if it touches more digits (directly or
     across one separator), i.e. it is a piece of a longer grouped number such as
-    "4111 1111 1111 1111" or "$4,111,111,111,111,111,111".
+    "4111 1111 1111 1111" or "$4,111,111,111,111,111,111"; or if masking the match with some
+    context around it changes anything ("tomorrow at 415-555-0134").
     """
     if sum(c.isdigit() for c in m.group(0)) > _MAX_ECHO_DIGITS:
+        return False
+    window = text[max(0, m.start() - _ECHO_WINDOW) : m.end() + _ECHO_WINDOW]
+    if mask(window) != window:
         return False
     before = text[max(0, m.start() - 2) : m.start()]
     after = text[m.end() : m.end() + 2]
@@ -190,7 +198,7 @@ def check_draft(
             shown = (
                 repr(promise.group(0))
                 if _echoable(text, promise)
-                else "a promise with a long number (not shown)"
+                else "a promise (not shown: long number or personal data nearby)"
             )
             reasons.append(f"commitment: {shown}")
         if when:
@@ -201,7 +209,9 @@ def check_draft(
         if _echoable(text, m):
             reasons.append(f"amount: {m.group(0).strip()!r}")
         else:
-            reasons.append("amount: contains a currency amount (not shown: too long to be a price)")
+            reasons.append(
+                "amount: contains a currency amount (not shown: long number or personal data nearby)"
+            )
     elif _has_number(body) or _has_number(text):
         flags.append(Flag.AMOUNT)
         reasons.append("amount: contains a number (possible price, total, quantity or date)")

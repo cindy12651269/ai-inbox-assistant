@@ -19,11 +19,10 @@ from app.flow.state import AuditBuffer, FlowDeps, MessageView, TriageState
 NEW, PROCESSING = "new", "processing"
 DRAFTED, NEEDS_HUMAN, SKIPPED, FAILED = "drafted", "needs_human", "skipped", "failed"
 
-# A run claims its message before the first LLM call. A claim older than this is treated as left
-# behind by a crashed run and may be taken over. It is far above one run's worst case (three LLM
-# calls at LLM_TIMEOUT_SECONDS=60 each), so a live run is never taken over in practice; if one
-# were, its write is refused (ClaimLostError) and the unique drafts.message_id still holds.
-CLAIM_LEASE = timedelta(minutes=10)
+# A run claims its message before the first LLM call. A claim older than `deps.claim_lease` is
+# treated as left behind by a crashed run and may be taken over. The lease is derived from
+# LLM_TIMEOUT_SECONDS (flow.state.claim_lease_for), so a live run is never taken over in practice;
+# if one were, its write is refused (ClaimLostError) and the unique drafts.message_id still holds.
 
 
 class ClaimLostError(RuntimeError):
@@ -41,15 +40,16 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _claimable(now: datetime):
+def _stale(now: datetime, lease: timedelta):
+    return and_(Message.triage_status == PROCESSING, Message.triage_claimed_at < now - lease)
+
+
+def _claimable(now: datetime, lease: timedelta):
     """`new`, or `processing` with a claim older than the lease."""
-    return or_(
-        Message.triage_status == NEW,
-        and_(Message.triage_status == PROCESSING, Message.triage_claimed_at < now - CLAIM_LEASE),
-    )
+    return or_(Message.triage_status == NEW, _stale(now, lease))
 
 
-def _claim(session: Session, message: Message, claimed_at: datetime, actor: str) -> bool:
+def _claim(session: Session, message: Message, claimed_at: datetime, deps: FlowDeps) -> bool:
     """Atomically move the message to `processing`, audit it and commit. False if another run
     holds it or it is already triaged (nothing is written then).
 
@@ -57,14 +57,14 @@ def _claim(session: Session, message: Message, claimed_at: datetime, actor: str)
     lets exactly one change the row; the other sees zero rows updated.
     """
     try:
-        return _try_claim(session, message, claimed_at, actor)
+        return _try_claim(session, message, claimed_at, deps)
     except Exception:
         session.rollback()  # never leave the caller's session in a failed transaction
         raise
 
 
-def _try_claim(session: Session, message: Message, claimed_at: datetime, actor: str) -> bool:
-    stale = and_(Message.triage_status == PROCESSING, Message.triage_claimed_at < claimed_at - CLAIM_LEASE)
+def _try_claim(session: Session, message: Message, claimed_at: datetime, deps: FlowDeps) -> bool:
+    stale = _stale(claimed_at, deps.claim_lease)
     for from_status, condition in ((NEW, Message.triage_status == NEW), (PROCESSING, stale)):
         result = session.execute(
             update(Message)
@@ -75,7 +75,7 @@ def _try_claim(session: Session, message: Message, claimed_at: datetime, actor: 
         if result.rowcount == 1:
             record(
                 session,
-                actor=actor,
+                actor=deps.actor,
                 action="triage.claim",
                 entity=f"message:{message.id}",
                 refs={
@@ -106,13 +106,23 @@ def _record_skip(session: Session, message: Message, actor: str) -> None:
                 "org_id": message.org_id,
                 "message_id": message.id,
                 "status": status,
-                "reason": "already_claimed" if status == PROCESSING else "already_triaged",
+                "reason": _skip_reason(status),
             },
         )
         session.commit()
     except Exception:
         session.rollback()
         raise
+
+
+def _skip_reason(status: str | None) -> str:
+    """Why the claim failed, from the status read just after it. Read in a later transaction, so
+    the other run may already have released the message back to `new`."""
+    if status == PROCESSING:
+        return "already_claimed"
+    if status in (DRAFTED, NEEDS_HUMAN):
+        return "already_triaged"
+    return "lost_claim_race"
 
 
 def _set_status(session: Session, message_id: uuid.UUID, claimed_at: datetime, status: str) -> bool:
@@ -207,7 +217,7 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
     The run first claims the message (`new` -> `processing`, committed) so that two concurrent
     runs never both call the LLM. If the claim fails (another run holds it, or it is already
     triaged), a `triage.skipped` audit row is committed and SKIPPED is returned without any LLM
-    call. A `processing` claim older than CLAIM_LEASE (a crashed run) is taken over.
+    call. A `processing` claim older than `deps.claim_lease` (a crashed run) is taken over.
 
     On success the draft (or the needs_human status), the message status and every audit row
     commit together.
@@ -223,7 +233,7 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
     if message is None:
         raise LookupError("message not found")
     claimed_at = _now()
-    if not _claim(session, message, claimed_at, deps.actor):
+    if not _claim(session, message, claimed_at, deps):
         _record_skip(session, message, deps.actor)
         return TriageResult(message.id, SKIPPED)
 
@@ -236,45 +246,75 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
         session.commit()
         return result
     except Exception as exc:
-        cleanup = "rollback"
-        try:
-            # Same pattern as ingest: a failing rollback or audit write never hides the original
-            # error, and no audit write is attempted on a session in an unknown state.
-            session.rollback()
-            cleanup = "release of the claim"
-            released = _set_status(session, view.id, claimed_at, NEW)  # False: taken over
-            cleanup = "audit write of triage.failed"
-            _write_buffered(session, audit)
-            record(
-                session,
-                actor=deps.actor,
-                action="triage.failed",
-                entity=f"message:{view.id}",
-                refs={
-                    "org_id": view.org_id,
-                    "message_id": view.id,
-                    "error": type(exc).__name__,
-                    "from_status": PROCESSING,
-                    "to_status": NEW if released else None,
-                },
-            )
-            session.commit()
-        except Exception as cleanup_exc:
-            exc.add_note(f"{cleanup} after the error also failed: {type(cleanup_exc).__name__}")
-            if cleanup != "rollback":
-                try:
-                    session.rollback()
-                except Exception as rollback_exc:
-                    exc.add_note(f"rollback after that also failed: {type(rollback_exc).__name__}")
-            raise exc from cleanup_exc
+        _clean_up_failed_run(session, view, audit, deps, claimed_at, exc)
         raise
+
+
+def _failed_row(view: MessageView, deps: FlowDeps, exc: Exception, released: bool, **extra) -> dict:
+    return {
+        "actor": deps.actor,
+        "action": "triage.failed",
+        "entity": f"message:{view.id}",
+        "refs": {
+            "org_id": view.org_id,
+            "message_id": view.id,
+            "error": type(exc).__name__,
+            "from_status": PROCESSING,
+            "to_status": NEW if released else None,  # None: another run took the message over
+            **extra,
+        },
+    }
+
+
+def _clean_up_failed_run(
+    session: Session,
+    view: MessageView,
+    audit: AuditBuffer,
+    deps: FlowDeps,
+    claimed_at: datetime,
+    exc: Exception,
+) -> None:
+    """After a failed run: roll back, release the claim, keep the audit trail. Never raises; any
+    cleanup failure is attached to `exc` as a note (same pattern as ingest).
+
+    If the full cleanup fails (e.g. one buffered entry cannot be written), a minimal one is tried:
+    the release plus a `triage.failed` row marked `audit_incomplete`, so the message is never left
+    claimed until the lease runs out and the failure is still on record.
+    """
+    try:
+        session.rollback()
+    except Exception as rollback_exc:
+        # Session state unknown: no audit write is attempted on it.
+        exc.add_note(f"rollback after the error also failed: {type(rollback_exc).__name__}")
+        return
+    try:
+        released = _set_status(session, view.id, claimed_at, NEW)
+        _write_buffered(session, audit)
+        record(session, **_failed_row(view, deps, exc, released))
+        session.commit()
+        return
+    except Exception as cleanup_exc:
+        exc.add_note(
+            f"audit write of triage.failed after the error also failed: {type(cleanup_exc).__name__}"
+        )
+    try:
+        session.rollback()
+        released = _set_status(session, view.id, claimed_at, NEW)
+        record(session, **_failed_row(view, deps, exc, released, audit_incomplete=True))
+        session.commit()
+    except Exception as minimal_exc:
+        exc.add_note(f"minimal cleanup also failed: {type(minimal_exc).__name__}")
+        try:
+            session.rollback()
+        except Exception as rollback_exc:
+            exc.add_note(f"rollback after that also failed: {type(rollback_exc).__name__}")
 
 
 def triage_new(
     session: Session, deps: FlowDeps, *, org_id: str, limit: int | None = None
 ) -> list[TriageResult]:
     """Triage every `new` message of an org, oldest first, plus any whose claim is older than
-    CLAIM_LEASE (left behind by a crashed run).
+    `deps.claim_lease` (left behind by a crashed run).
 
     A message whose run raises is reported as FAILED (its `triage.failed` audit row is already
     committed) and the loop moves on, so one message that always fails cannot block the rest.
@@ -284,7 +324,7 @@ def triage_new(
         raise ValueError("org_id must be a lowercase slug or a UUID")
     query = (
         select(Message.id)
-        .where(Message.org_id == org_id, _claimable(_now()))
+        .where(Message.org_id == org_id, _claimable(_now(), deps.claim_lease))
         .order_by(Message.received_at, Message.id)
         .limit(limit)
     )

@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any, TypedDict
 
 from app.domain.guardrail import GuardrailResult
 from app.domain.triage import Classification, DraftReply, Urgency
 from app.llm.base import LLMProvider
 from app.retrieval.base import ContactMemory, KnowledgeBase, MemoryItem, Passage
+
+DEFAULT_LLM_TIMEOUT_S = 60.0
+LLM_CALLS_PER_RUN = 3  # classify, urgency, draft
+MIN_CLAIM_LEASE = timedelta(minutes=10)
+
+
+def claim_lease_for(llm_timeout_s: float) -> timedelta:
+    """A claim lease well above one run's worst case: twice every LLM call timing out, plus a
+    minute for retrieval and the database, and never under 10 minutes. Derived from the timeout
+    so that raising LLM_TIMEOUT_SECONDS (a slow local model) never lets a live run be taken over.
+    """
+    worst_case = timedelta(seconds=2 * LLM_CALLS_PER_RUN * llm_timeout_s + 60)
+    return max(MIN_CLAIM_LEASE, worst_case)
 
 
 @dataclass(frozen=True)
@@ -31,6 +45,8 @@ class FlowDeps:
     kb_k: int = 3
     memory_k: int = 5
     actor: str = "agent:triage"
+    # How old a `processing` claim must be before another run may take it over (ADR 0006).
+    claim_lease: timedelta = field(default_factory=lambda: claim_lease_for(DEFAULT_LLM_TIMEOUT_S))
 
 
 @dataclass

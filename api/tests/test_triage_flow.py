@@ -447,11 +447,13 @@ def test_message_claimed_by_another_run_is_skipped_with_an_audit_row_and_no_llm_
 
 
 def test_claim_left_by_a_crashed_run_is_taken_over_after_the_lease(session):
-    from app.services.triage import CLAIM_LEASE, _now
+    from app.services.triage import _now
+
+    lease = _deps(ScriptedLLM()).claim_lease
 
     fresh = _add_message(session, 1, triage_status="processing", triage_claimed_at=_now())
     stale = _add_message(
-        session, 2, triage_status="processing", triage_claimed_at=_now() - CLAIM_LEASE - timedelta(seconds=1)
+        session, 2, triage_status="processing", triage_claimed_at=_now() - lease - timedelta(seconds=1)
     )
     results = triage_new(session, _deps(ScriptedLLM()), org_id="acme")
 
@@ -507,3 +509,115 @@ def test_cli_reports_a_config_error_in_one_line():
         deps_or_exit(Settings.from_env({"OLLAMA_MODEL": "llama-secret"}))
     assert str(exit_.value).startswith("error: OLLAMA_MODEL is set but LLM_PROVIDER is not")
     assert "llama-secret" not in str(exit_.value)
+
+
+def test_claim_is_atomic_even_when_both_runs_saw_the_message_as_new(file_engine):
+    """Both sessions load the message as `new` first, then race the claim itself: only the
+    conditional UPDATE can tell them apart, so a check-then-act claim would fail this test."""
+    import threading
+
+    from app.services.triage import _claim, _now
+
+    with new_session(file_engine) as setup:
+        mid = _add_message(setup).id
+    sessions = [new_session(file_engine) for _ in range(2)]
+    loaded = []
+    for s in sessions:
+        m = s.get(Message, mid)
+        s.commit()  # ends the read; expire_on_commit=False keeps the stale "new" in memory
+        assert m.triage_status == "new"
+        loaded.append(m)
+
+    barrier = threading.Barrier(2)
+    won: list[bool] = []
+
+    def race(s, m):
+        barrier.wait()
+        won.append(_claim(s, m, _now(), _deps(ScriptedLLM())))
+
+    threads = [threading.Thread(target=race, args=pair) for pair in zip(sessions, loaded, strict=True)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    for s in sessions:
+        s.close()
+
+    assert sorted(won) == [False, True]
+    with new_session(file_engine) as check:
+        assert [r.action for r in _audit(check)] == ["triage.claim"]
+
+
+def test_claim_lease_grows_with_the_llm_timeout():
+    from app.config import Settings
+    from app.flow.state import LLM_CALLS_PER_RUN, MIN_CLAIM_LEASE, claim_lease_for
+
+    assert claim_lease_for(60) == MIN_CLAIM_LEASE
+    for timeout in (60, 300, 900):
+        # Twice the worst case of one run, so a slow but live run is never taken over.
+        assert claim_lease_for(timeout) >= timedelta(seconds=2 * LLM_CALLS_PER_RUN * timeout)
+    deps = default_deps(Settings.from_env({"LLM_TIMEOUT_SECONDS": "300"}))
+    assert deps.claim_lease == claim_lease_for(300) > MIN_CLAIM_LEASE
+
+
+def test_slow_live_run_is_not_taken_over_under_a_long_timeout(session):
+    from app.flow.state import claim_lease_for
+    from app.services.triage import _now
+
+    # 11 minutes into a run with LLM_TIMEOUT_SECONDS=300: a fixed 10-minute lease would take it.
+    m = _add_message(session, triage_status="processing", triage_claimed_at=_now() - timedelta(minutes=11))
+    deps = FlowDeps(
+        llm=ScriptedLLM(),
+        kb=StaticKnowledgeBase(PASSAGES),
+        memory=EmptyContactMemory(),
+        claim_lease=claim_lease_for(300),
+    )
+    assert triage_new(session, deps, org_id="acme") == []
+    assert triage_message(session, m.id, deps).outcome == "skipped"
+    assert deps.llm.calls == []
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        ("processing", "already_claimed"),
+        ("drafted", "already_triaged"),
+        ("needs_human", "already_triaged"),
+        ("new", "lost_claim_race"),
+    ],
+)
+def test_skip_reason_matches_the_status_seen_after_the_claim(status, reason):
+    from app.services.triage import _skip_reason
+
+    assert _skip_reason(status) == reason
+
+
+class FailingRecord:
+    """Make `record` raise for buffered entries of one action, to break the full cleanup."""
+
+    def __init__(self, action):
+        from app.services import triage as svc
+
+        self.action, self.real = action, svc.record
+
+    def __call__(self, session, **kwargs):
+        if kwargs.get("action") == self.action:
+            raise ValueError("unwritable audit entry")
+        return self.real(session, **kwargs)
+
+
+def test_unwritable_audit_entry_still_releases_the_claim_and_records_the_failure(file_engine, monkeypatch):
+    from app.services import triage as svc
+
+    with new_session(file_engine) as setup:
+        mid = _add_message(setup).id
+    monkeypatch.setattr(svc, "record", FailingRecord("triage.retrieve"))
+    with new_session(file_engine) as session, pytest.raises(ValueError) as info:
+        triage_message(session, mid, _deps(ScriptedLLM()))
+    assert any("audit write of triage.failed" in n for n in info.value.__notes__)
+    with new_session(file_engine) as check:
+        m = check.get(Message, mid)
+        assert (m.triage_status, m.triage_claimed_at) == ("new", None)  # not stuck until the lease
+        assert _drafts(check) == []
+        [failed] = [r for r in _audit(check) if r.action == "triage.failed"]
+        assert failed.payload["audit_incomplete"] is True and failed.payload["to_status"] == "new"

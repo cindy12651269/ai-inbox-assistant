@@ -22,11 +22,15 @@ Nothing auto-sends yet. #57 still marks the guardrail gaps as "must be done befo
 - `triage_message` first claims the message: one `UPDATE messages SET triage_status='processing', triage_claimed_at=:now WHERE id=:id AND triage_status='new'`, committed with a `triage.claim` audit row, before any LLM call. Of two concurrent runs, the database lets only one change the row.
   - On Postgres (READ COMMITTED), the second UPDATE waits for the first and then re-checks the WHERE clause, so it sees zero rows.
   - The run that loses commits a `triage.skipped` audit row (`already_claimed` or `already_triaged`) and returns `skipped` without calling the LLM.
-- **Lease.** A crash (not an exception) would leave the message `processing` forever. The new column `messages.triage_claimed_at` (migration `0003`) records when it was claimed. A `processing` claim older than `CLAIM_LEASE` (10 min) may be taken over: `triage_new` selects these too, and the claim audit row records `stale_claim_taken_over`. Ten minutes is far above one run's worst case (three calls at the 60 s timeout).
+- **Lease.** A crash (not an exception) would leave the message `processing` forever. The new column `messages.triage_claimed_at` (migration `0003`) records when it was claimed. A `processing` claim older than the lease may be taken over: `triage_new` selects these too, and the claim audit row records `stale_claim_taken_over`.
+  - The lease is `FlowDeps.claim_lease`, set from `LLM_TIMEOUT_SECONDS` by `claim_lease_for`: twice the worst case of three timed-out calls, plus a minute, and never under 10 minutes. 60 s gives 10 min, 300 s gives 31 min.
+  - A fixed lease would let a slow but live run (a local model with a raised timeout) be taken over, and then both runs would call the LLM.
 - **Writes check the claim.** Storing the outcome (`drafted` / `needs_human`) and releasing on failure (`processing → new`) both use `WHERE triage_status='processing' AND triage_claimed_at=:mine`.
   - If a run was taken over, its write updates nothing. It raises `ClaimLostError`, goes through the normal failure path (its `llm.call` rows and `triage.failed` are kept) and leaves the new owner alone.
   - The unique draft key is still the last line of defence.
 - **Status audit.** Every status change is audited: `triage.claim` (`new|processing → processing`), `draft.create` / `triage.needs_human` (`processing → …`), and `triage.failed` (`processing → new`, or no change if the claim was lost).
+  - `triage.skipped` gives the status read just after the failed claim. The reason is `already_claimed` (`processing`), `already_triaged` (`drafted` / `needs_human`), or `lost_claim_race` (already back to `new`, because the winner failed and released it).
+- **Failure cleanup never leaves the claim held.** If the full cleanup (release, buffered `llm.call` rows, `triage.failed`) cannot be written, for example because one buffered entry is refused, a minimal cleanup is committed: the release plus a `triage.failed` marked `audit_incomplete`. Otherwise the message would sit in `processing` until the lease ran out, with no record of the failure.
 
 ### Provider must be explicit when a model is configured
 
@@ -54,13 +58,20 @@ No existing rule was removed or narrowed. New rules:
   - Time words: noon, midday, midnight, fortnight, end/close of business, EOD/COB, shortly, ASAP.
   - "in full".
   - "will get back to you" is deliberately not a commitment: it promises a reply, not an outcome.
-- **Whole amounts in reasons.** Currency patterns capture the whole number ("$250", "$1,250.00"). A match is shown only if it has at most 12 digits and touches no further digits, directly or across one separator. Otherwise the reason says only that an amount is present. This keeps a card-like "4111 1111 1111 1111 dollars" or "$4,111,111,111,111,111" out of reasons and the audit trail.
+- **Whole amounts in reasons.** Currency patterns capture the whole number ("$250", "$1,250.00"). A match (amount or promise phrase) is shown only if all three hold:
+  - it has at most 7 digits, below the 8 from which `pii.mask` sees a phone number or ID;
+  - it touches no further digits, directly or across one separator;
+  - masking it with 24 characters of context on each side changes nothing.
+
+  Otherwise the reason says only that an amount or promise is present. This keeps "tomorrow at 4155550134", "$4155550134", "4111 1111 1111 1111 dollars" and "$4,111,111,111,111,111" out of reasons. Reasons are stored unmasked on the draft, so this matters.
 - **Bounded repeats.** The spelled-out-number pattern repeats at most 8 times (it was `*`), and a worst-case timing test covers number-word runs and every new rule.
 
 ## Consequences
 
 - Even fewer drafts will be eligible for auto-send: every quote and invoice, every draft without a source, and most drafts with a future-tense action. That is intended; a needless flag costs one review.
 - A second LLM check for commitments (suggested in #57) is not built. It belongs with the auto-send rule, which does not exist yet.
-- The SQLite race test uses `BEGIN IMMEDIATE`, so writers wait as they would on a Postgres row lock. With plain `BEGIN`, SQLite can fail a racing write with "database is locked" instead of waiting.
+- Race tests use file-backed SQLite with `BEGIN IMMEDIATE`, so writers wait instead of failing with "database is locked".
+  - That also serializes the whole `triage_message` call, so a second test loads the message as `new` in both sessions and races `_claim` itself. Only the conditional UPDATE can pick one winner there; a check-then-act claim would fail.
+  - Postgres (READ COMMITTED) re-checks the WHERE clause after the row lock, which is what production relies on.
 - `pii.mask` is quadratic on long digit/separator runs: about 25 ms at the 5000-character `DraftReply` cap, within the guardrail time budget. It predates this change and is not part of it.
 - Retry-then-human stays in 1.11 (#15). A failed run still leaves the message `new` for the next run.
