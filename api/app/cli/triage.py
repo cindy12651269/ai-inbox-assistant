@@ -1,0 +1,42 @@
+"""Run the triage flow on every new stored message: classify, score urgency, draft, guardrail.
+
+Usage: python -m app.cli.triage [--org ORG_ID] [--limit N]
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+
+from app.config import Settings
+from app.db.session import make_engine, make_sessionmaker
+from app.flow.defaults import default_deps
+from app.llm.factory import describe
+from app.services.triage import TriageResult, triage_new
+
+
+def summary(results: list[TriageResult]) -> str:
+    counts = Counter(r.outcome for r in results)
+    return (
+        f"triaged={len(results)} drafted={counts['drafted']} needs_human={counts['needs_human']} "
+        f"failed={counts['failed']}"
+    )
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--org", default=None, help="org id (default: DEFAULT_ORG_ID)")
+    parser.add_argument("--limit", type=int, default=None, help="at most N messages")
+    args = parser.parse_args(argv)
+
+    settings = Settings.from_env()
+    factory = make_sessionmaker(make_engine(settings.require_database_url()))
+    deps = default_deps(settings)
+    print(describe(deps.llm))
+    with factory() as session:
+        results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)
+    print(summary(results))
+
+
+if __name__ == "__main__":
+    main()

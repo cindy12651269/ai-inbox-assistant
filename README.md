@@ -54,8 +54,30 @@ cd api && pip install -e ".[dev]" && pytest -q
 cd api
 export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
 alembic upgrade head
-python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider; re-running dedups
+python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider, then triage; re-running dedups
+python -m app.cli.triage        # triage any messages still `new` (seed_demo and fetch already do this)
 ```
+
+New messages go through the LangGraph triage flow (classify → urgency → retrieve memory + KB →
+draft → guardrail → human review) and end as **pending drafts** with a full `audit_log` trail. Pass
+`--no-triage` to `seed_demo` or `fetch` to store messages only.
+
+### LLM provider
+
+Pick the model with environment variables (exported in your shell or injected by Docker Compose;
+the code never reads `.env` itself). Each CLI prints the LLM it uses before triaging.
+
+| `LLM_PROVIDER` | Also needs | Notes |
+|---|---|---|
+| unset or `baseline` | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
+| `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Completions with strict JSON-schema structured outputs. Optional `OPENAI_BASE_URL`. Set `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK` (USD per million tokens) to record cost; without them cost is stored as unknown (null), not zero. |
+| `ollama` | `OLLAMA_MODEL` | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
+
+`LLM_TIMEOUT_SECONDS` (default 60) applies to both providers. A provider that is selected but
+missing settings is an error; it never falls back to the baseline silently. Every call writes an
+`llm.call` audit row with the model the provider reports, its token counts, cost and latency. Calls
+are never retried automatically (that is task 1.11), so each billed call has exactly one audit row.
+Tests mock all HTTP and block real network access.
 
 ### Gmail (OAuth test mode)
 
@@ -65,8 +87,8 @@ python -m app.cli.seed_demo     # 15 synthetic emails via FakeMailProvider; re-r
    (`set -a; source .env; set +a`). The code reads the environment only, never `.env` itself.
 3. `python -m app.cli.gmail_auth` opens the browser once and stores the token in
    `api/.secrets/gmail_token.json` (gitignored, mode 0600; override with `GMAIL_TOKEN_PATH`).
-4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider) and writes an
-   `audit_log` row for every fetch.
+4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider), writes an
+   `audit_log` row for every fetch, and triages the new messages into pending drafts.
 
 Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service.
 

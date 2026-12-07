@@ -15,7 +15,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.1 Monorepo, Docker Compose, CI | #5 | #1 (scaffold in c13b896) | Done |
 | 1.2 Domain core | #6 | none (c13b896) | Done |
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
-| 1.4 LangGraph flow | #8 | | Todo |
+| 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API | #9 | | Todo |
 | 1.6 PDF/scan extraction | #10 | | Todo |
 | 1.7 RAG knowledge base | #11 | | Todo |
@@ -30,7 +30,14 @@ Other Stage 1 issues:
 |---|---|---|
 | #48 [chore] Ignore Python packaging artifacts | #2 | Done |
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
-| #50 [docs] Project tracking | #51 | In Progress |
+| #50 [docs] Project tracking | #51 | Done |
+| #52 [1.4 follow-up] Claim a message before triage so concurrent runs don't both call the LLM | | Todo |
+| #54 [1.4 follow-up] Error when provider settings exist but `LLM_PROVIDER` is unset | | Todo |
+| #55 [1.4 follow-up] Record tokens and cost as unknown when an OpenAI response has no usage | | Todo |
+| #56 [1.4 follow-up] Flag drafts made with no retrieved passages | | Todo |
+| #57 [1.4 follow-up] Guardrail coverage to close before any auto-send rule exists | | Todo |
+| #58 [1.4 follow-up] Guardrail reasons: echo the whole currency amount, never echo long digit runs | | Todo |
+| #59 [1.4 follow-up] Guardrail: bound the number-word pattern and add a worst-case timing test | | Todo |
 
 ## Dev log
 
@@ -113,16 +120,125 @@ Tooling in the same PR: the Stop hook calls `"$CLAUDE_PROJECT_DIR/scripts/check.
 
 **Tests:** 128.
 
+### 2026-12-07 — PR #53: LangGraph triage flow (task 1.4, #8)
+
+**What shipped**
+- LangGraph flow in `app/flow/`: classify → urgency → retrieve (contact memory + KB) → draft → guardrail → human_review, plus a `needs_human` exit.
+- Strict Pydantic outputs (`app/domain/triage.py`): `Classification` (quote, complaint, invoice, scheduling, other, with confidence), `Urgency` (low, normal, high, urgent) and `DraftReply` (body plus `cited_passage_ids`). Unknown keys are rejected.
+- Guardrail (`app/domain/guardrail.py`, pure). It flags:
+  - commitments
+  - amounts
+  - sensitive data
+  - citations of passages that were not retrieved
+  - drafts that cite nothing although passages were retrieved
+
+  Flags and reasons are stored on the draft, and `auto_send_allowed` is true only with no flags.
+- `LLMProvider` protocol with three implementations, chosen by `LLM_PROVIDER`:
+  - `openai`: Chat Completions with strict JSON-schema structured outputs
+  - `ollama`: `/api/chat` with a JSON-schema `format`
+  - unset or `baseline`: `KeywordLLM` (`keyword-baseline-v1`), an **offline keyword baseline, not a model**, for the demo, tests and the eval baseline
+- `KnowledgeBase` and `ContactMemory` protocols with stubs, until tasks 1.7 and 1.8 land.
+- `drafts` table (one per message) and `messages.triage_status` (`new` / `drafted` / `needs_human`), in Alembic migration `0002`.
+- `services/triage.py`: `triage_message` and `triage_new`. CLI `python -m app.cli.triage`; `seed_demo` and `fetch` now triage new messages by default (`--no-triage` to skip).
+
+**Key design decisions** ([ADR 0005](../decisions/0005-triage-flow.md))
+- The LLM returns text, and the flow validates it. Invalid output ends at `needs_human` with no draft, and its audit row holds only the error locations and types, never the model's text.
+- Graph nodes do no database I/O. They buffer audit entries, and the service commits the draft, the message status and all audit rows together.
+- On an exception, the service rolls back, still writes the buffered `llm.call` rows plus `triage.failed`, and the message stays `new`.
+- The human-review pause is the persisted pending draft. LangGraph `interrupt` plus durable checkpoints wait for 2.6.
+
+**Audit trail per email** (all with actor `agent:triage`):
+- 3 `llm.call` rows, each with model, tokens, cost, latency, step and validity
+- `triage.retrieve`, with passage and memory ids
+- `draft.guardrail`, with flags
+- `draft.create`, with draft id, `new → drafted` and the cited passage ids
+
+On the seed inbox, all 15 emails reach a pending draft. The keyword baseline gets all 15 categories right only because its keywords were written against those emails.
+
+**LLM providers** (added before merge, at the user's request)
+- Settings: `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL`, optional `OPENAI_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL` and `LLM_TIMEOUT_SECONDS`. They come from the environment only; the code never reads `.env`.
+- No default model names, so nothing goes stale. A provider that is selected but missing settings raises `LLMConfigError`, naming the settings, never their values. It never falls back to the baseline.
+- `app/llm/schema.py` turns each Pydantic model into a closed schema for structured outputs: refs inlined, all properties required, no extra keys. The flow still validates the reply against the full model.
+- Audit rows take the model, token counts and latency from the real response.
+  - OpenAI cost is computed from `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK`. Without them, cost is null (unknown), never zero.
+  - Ollama cost is 0, because it runs on local hardware.
+- The OpenAI SDK's automatic retries are off (`max_retries=0`), so every billed call has exactly one `llm.call` row.
+- Tests run the real SDK and HTTP code against mock transports (`httpx2.MockTransport` for the OpenAI SDK, `httpx.MockTransport` for Ollama). An autouse fixture clears LLM environment variables and makes every socket connection fail.
+- This covers part of SPEC 2.12. The Claude adapter and the optional Azure OpenAI one remain there.
+- The adapters are verified only against mocked HTTP. No real API call has been made yet.
+
+**Retry stays in 1.11.** Retry once on timeout or invalid output, then send the message to a human, was proposed for this PR. It stays in task 1.11 (#15): `SPEC.md` defines it there, #8 lists it as out of scope, and one task per PR is the rule. The user agreed. Until then, invalid output goes straight to `needs_human`, and a timeout writes `triage.failed` and leaves the message `new`.
+
+**Issues the reviewer found, and the fixes**
+
+Pass 1 (read-only `reviewer` subagent, against SPEC 1.4 and the acceptance criteria in #8):
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Guardrail missed curly apostrophes (`We’ll`), "we're sending", "you'll receive", weekday and next-week promises, a currency symbol after the number, "percent" and spelled-out amounts | Medium | Patterns widened; 11 new guardrail cases |
+| An LLM call that raised left no `llm.call` row | Medium | It is audited with `valid=false`, the error type, the model and the latency before the error propagates |
+| `triage_new` stopped at the first failing message, so one message that always fails blocked the whole org | Medium | Failures are reported as `failed` and the loop moves on; the message stays `new` |
+| A retrieved passage or memory id that looks like PII (e.g. `doc-20261207`) made the audit write fail and lost the run's whole trail | Medium | Ids must pass `ids.is_valid_ref_id`; others are dropped and counted in `triage.retrieve` |
+| A draft could cite nothing while passages were retrieved | Medium | New `no_citation` guardrail flag |
+| Concurrent runs on one message both call the LLM (the unique constraint still stops a second draft) | Low | Follow-up #52 |
+
+Tests also stopped relying on the order of audit rows written in one transaction, because their timestamps can tie.
+
+Pass 2 (full PR diff, including the providers): no high-severity findings and no design changes.
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Guardrail missed dated commitments and bare amounts: "confirmed for 14 March at 10:00", "ships tomorrow", "9am", "balance is 1,250.00". A test even treated "booked for 2026-12-09" as clean | Medium | Dates (ISO, d/m, day and month names), clock times, confirmed/booked/scheduled/reserved and today/tomorrow/tonight raise `commitment`. Decimal amounts and "total/balance/fee/cost/due … number" raise `amount`. 10 new cases; that test now expects a flag |
+| Provider settings set but `LLM_PROVIDER` unset quietly uses the baseline | Low | Follow-up #54 |
+| An OpenAI response without `usage` is recorded as 0 tokens and $0 | Low | Follow-up #55 |
+| A draft made with no retrieved passages raises no flag | Low | Follow-up #56 |
+
+Pass 3 (after the pass-2 fix): no high-severity findings.
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Still missed "11 a.m.", a bare weekday, "the 14th", "this Friday afternoon", "within two days", "at 10" | Medium | All added to the date/time rule |
+| A bare amount was caught only after a few exact link words, so "the total was 315", "Total = 315" and "your quote is 450" were missed | Medium | Design simplified: **any digit in a draft now raises `amount`**. Three rounds kept finding new ways to write a price, so a growing phrase list was replaced by a rule that wording can't get around |
+| Spelled-out amounts missed 13–19 and "million" | Medium | Words added |
+| A date reason was hidden when a promise phrase also matched; date matches were echoed (a date of birth could reach the audit trail); "1.250,00" and "1.5k" were missed | Low | Fixed in the same change: both reasons are kept, date and bare-number reasons are never echoed, and the any-digit rule covers the formats |
+
+While testing that change, a 5000-character body like "1,1,1,…" took 355 ms to check. A bounded repeat brings it to 8 ms, and a worst-case timing test now checks it.
+
+Pass 4: **no high or medium findings.** The lows were filed as follow-ups:
+
+| Finding | Follow-up |
+|---|---|
+| Spelled-out amounts with no digit and no currency ("it's three hundred"), commitments with no digit and no promise phrase ("arrive at noon"), and number characters `\d` misses ("¹⁵⁰"). Low only because nothing auto-sends yet | #57 |
+| The "$250" reason shows "$2"; a separator-grouped long number could be echoed into a reason | #58 |
+| The spelled-out amount pattern is quadratic on long word runs, with no timing test for that case | #59 |
+
+On the seed inbox the baseline's replies still raise no flags, because they contain no numbers, dates or promises.
+
+**Tests:** 260 (up from 128 at the end of 1.3), using a scripted fake LLM and mocked provider HTTP on SQLite, with no network. A new architecture test keeps provider SDKs out of `domain`, `flow`, `retrieval` and `services`. As a mutation check, sending invalid output on to the next step makes 6 flow tests fail.
+
+**Live Postgres check** (`docker compose up -d --build`, local `pgvector/pgvector:pg16`):
+
+| Step | Result |
+|---|---|
+| Before | Revision `0001`; 15 messages and 2 `audit_log` rows from the PR #4 check |
+| `alembic upgrade head` | `0001 → 0002`; all 15 existing messages backfilled to `triage_status = new` |
+| `seed_demo` (offline baseline) | `stored=0 duplicates=15`, then `triaged=15 drafted=15 needs_human=0 failed=0` |
+| Audit rows | `llm.call` 45 (all with model and latency), `triage.retrieve` 15, `draft.guardrail` 15, `draft.create` 15, plus 1 new `mail.fetch` (3 in total) |
+| Drafts | 15 `pending`, 12 with citations, no guardrail flags (the baseline's replies are generic) |
+| `alembic downgrade -1` | Back to `0001`; `drafts`, `triage_status` and its index removed; messages kept |
+| `alembic upgrade head` again | `0002 (head)`; `drafts` recreated, 15 messages at `new` |
+| Model vs live schema | `compare_metadata` drift: `[]` |
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (128 tests at the end of 1.3)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (260 tests at the end of 1.4)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head
 cd api && export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
-python -m app.cli.seed_demo             # stored=15 duplicates=0
-python -m app.cli.seed_demo             # stored=0 duplicates=15, one more audit_log row
+python -m app.cli.seed_demo             # stored=15 duplicates=0, then triaged=15 drafted=15 needs_human=0 failed=0
+python -m app.cli.seed_demo             # stored=0 duplicates=15, triaged=0 (one more audit_log row)
 ```
 
 Gmail itself needs an OAuth client in test mode; see the README. Tests never call Google.

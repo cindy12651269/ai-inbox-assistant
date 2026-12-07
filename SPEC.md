@@ -29,7 +29,7 @@ Every task has a GitHub issue (number in parentheses after each task below), a s
 - [x] 1.1 Monorepo, Docker Compose (FastAPI + Postgres/pgvector), CI (ruff + pytest) (#5)
 - [x] 1.2 Domain core: draft state machine, consent rules, PII masking, extraction validation (pure Python, tested) (#6)
 - [x] 1.3 Gmail OAuth (test mode) behind `MailProvider`; store messages (#7)
-- [ ] 1.4 LangGraph flow: classify → urgency → retrieve memory + KB → draft → guardrail → human review; structured outputs (#8)
+- [x] 1.4 LangGraph flow: classify → urgency → retrieve memory + KB → draft → guardrail → human review; structured outputs (#8)
 - [ ] 1.5 Review API: `pending → approved | edited | rejected`; send only after approval (#9)
 - [ ] 1.6 PDF/scan extraction: OCR (Tesseract, vision LLM, or Azure Document Intelligence free tier) → fields with confidence → validation rules → review queue; eval compares the OCR backends (#10)
 - [ ] 1.7 RAG knowledge base: pgvector + Postgres full-text (hybrid), cited sources (#11)

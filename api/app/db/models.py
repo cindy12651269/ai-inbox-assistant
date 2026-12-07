@@ -5,7 +5,19 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, Index, Integer, Numeric, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType
@@ -20,6 +32,7 @@ class Message(Base):
     __table_args__ = (
         UniqueConstraint("org_id", "provider", "provider_id", name="uq_messages_org_provider_id"),
         Index("ix_messages_org_received", "org_id", "received_at"),
+        Index("ix_messages_org_triage_status", "org_id", "triage_status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -32,6 +45,32 @@ class Message(Base):
     body: Mapped[str] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(16), default="email")
+    # new -> drafted (a pending draft exists) | needs_human (the flow stopped; see audit_log)
+    triage_status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class DraftRecord(Base):
+    """An AI draft awaiting human review. Status values come from `domain.drafts.DraftStatus`."""
+
+    __tablename__ = "drafts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    # One draft per message: rerunning the flow can never create a second one.
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(16))
+    category_confidence: Mapped[float] = mapped_column(Float)
+    urgency: Mapped[str] = mapped_column(String(16))
+    # [{"id": ..., "source": ...}] for every KB passage the draft cites.
+    citations: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list)
+    guardrail_flags: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    guardrail_reasons: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    auto_send_allowed: Mapped[bool] = mapped_column(Boolean)
+    model: Mapped[str] = mapped_column(String(128))
+    reviewed_by: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

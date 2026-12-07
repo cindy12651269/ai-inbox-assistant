@@ -44,3 +44,19 @@ def test_api_modules_never_call_send():
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "send"
     ]
     assert calls == []
+
+
+NETWORK_SDKS = ("openai", "anthropic", "httpx", "requests", "googleapiclient")
+# The flow reaches models only through `app.llm.base.LLMProvider`; provider SDKs live in `app/llm/`.
+SDK_FREE_PACKAGES = ("domain", "flow", "retrieval", "services")
+
+
+def test_flow_and_domain_never_import_network_sdks():
+    offenders = [
+        f"{rel}: {m}"
+        for rel, tree in _modules()
+        if rel.parts[0] in SDK_FREE_PACKAGES
+        for m in _imports(tree)
+        if m.split(".")[0] in NETWORK_SDKS
+    ]
+    assert offenders == []
