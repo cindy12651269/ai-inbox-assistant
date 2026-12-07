@@ -30,7 +30,7 @@ Other Stage 1 issues:
 |---|---|---|
 | #48 [chore] Ignore Python packaging artifacts | #2 | Done |
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
-| #50 [docs] Project tracking | this PR | In Progress |
+| #50 [docs] Project tracking | #51 | In Progress |
 
 ## Dev log
 
