@@ -33,6 +33,11 @@ def test_clean_draft_has_no_flags_and_may_be_auto_sent():
         "See you on 3/14.",
         "Your visit on 2026-12-09 is booked for 2 people.",
         "The visit is set for May 3rd.",
+        "The technician arrives Tuesday between 9 and 11 a.m.",
+        "Our engineer will be with you on the 14th.",
+        "We can come this Friday afternoon.",
+        "Expect the part within two days.",
+        "See you at 10",
     ],
 )
 def test_commitments_are_flagged(body):
@@ -57,6 +62,16 @@ def test_commitments_are_flagged(body):
         "The fee is 40.",
         "Total: 315",
         "The amount due is 99 for this visit.",
+        "The total was 315.",
+        "Your balance stands at 1250.",
+        "It will cost you 300.",
+        "You owe us 120.",
+        "Total = 315",
+        "Your quote is 450.",
+        "That comes to fourteen dollars.",
+        "We can take seventeen percent off.",
+        "That is 1.250,00.",
+        "Roughly 1.5k for the job.",
     ],
 )
 def test_amounts_are_flagged(body):
@@ -104,11 +119,39 @@ def test_several_flags_each_get_a_reason():
     assert len(result.reasons) == 4
 
 
-def test_plain_counts_and_modal_may_are_not_flagged():
-    assert check_draft("We may need 2 photos of the 3 items to look into it.", [], []).flags == ()
+def test_modal_may_and_ordinary_words_are_not_flagged():
+    assert check_draft("We may need a photo of the items to look into it.", [], []).flags == ()
 
 
-def test_a_date_is_a_commitment_but_not_an_amount():
-    result = check_draft("Your visit on 2026-12-09 is booked for 2 people.", [], [])
-    assert result.flags == (Flag.COMMITMENT,)
-    assert "date or time" in result.reasons[0]
+def test_any_number_is_flagged_for_review_without_echoing_it():
+    result = check_draft("Please send photos of the 3 items.", [], [])
+    assert result.flags == (Flag.AMOUNT,)
+    assert "3" not in result.reasons[0]
+
+
+def test_date_of_birth_is_not_echoed_in_reasons():
+    result = check_draft("We have 03/14/1985 on file.", [], [])
+    assert all("1985" not in r for r in result.reasons)
+
+
+def test_promise_and_date_both_give_reasons_under_one_flag():
+    result = check_draft("We'll replace it on 14 March.", [], [])
+    assert result.flags.count(Flag.COMMITMENT) == 1
+    commitment_reasons = [r for r in result.reasons if r.startswith("commitment:")]
+    assert len(commitment_reasons) == 2  # the promise phrase and the date
+    assert any("date, time or day" in r for r in result.reasons)
+
+
+def test_a_date_is_a_commitment():
+    result = check_draft("Your visit on 2026-12-09 is booked.", [], [])
+    assert Flag.COMMITMENT in result.flags
+    assert "date, time or day" in result.reasons[0]
+
+
+@pytest.mark.parametrize("body", ["1," * 2500, "9 " * 2500, "in " * 1666, "the 1" * 1000, "$" * 5000])
+def test_worst_case_bodies_stay_fast(body):
+    import time
+
+    started = time.perf_counter()
+    check_draft(body[:5000], [], [])  # DraftReply caps the body at 5000 characters
+    assert time.perf_counter() - started < 0.1

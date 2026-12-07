@@ -44,36 +44,46 @@ _MONTH = (
     r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
     r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 )
+_WEEKDAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+_NUMBER_WORDS = (
+    r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen"
+    r"|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty"
+    r"|ninety|hundred|thousand|million|billion|dozen|a few|a couple of|several)"
+)
 # A date or time in a reply is a promise about when something happens.
 _WHEN = re.compile(
     r"\b(?:"
     r"\d{4}-\d{2}-\d{2}"  # ISO date
-    r"|\d{1,2}/\d{1,2}(?:/\d{2,4})?"  # 14/03, 3/14/2027
+    r"|\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?"  # 14/03, 3/14/2027, 09.12.2026
     rf"|\d{{1,2}}(?:st|nd|rd|th)?\s(?:of\s)?{_MONTH}"  # 14 March, 3rd of May
     rf"|{_MONTH}\.?\s\d{{1,2}}(?:st|nd|rd|th)?"  # March 14, May 3rd ("we may" never matches)
+    r"|the\s\d{1,2}(?:st|nd|rd|th)"  # the 14th
     r"|\d{1,2}:\d{2}"  # 10:00
-    r"|\d{1,2}\s?(?:am|pm)"  # 9am, 3 pm
+    r"|\d{1,2}\s?[ap]\.?m\.?"  # 9am, 3 pm, 11 a.m.
+    r"|(?:at|between|from|around|after|before)\s\d{1,2}"  # at 10, between 9 and 11
+    rf"|{_WEEKDAY}s?"  # any weekday
+    r"|(?:this|next|coming)\s(?:morning|afternoon|evening|week|weekend|month)"
+    rf"|(?:in|within)\s(?:\d+|{_NUMBER_WORDS})\s(?:minutes?|hours?|days?|weeks?|months?)"
     r"|(?:re)?scheduled|booked|confirmed|reserved"
     r"|today|tomorrow|tonight"
-    r")\b",
+    r")(?!\w)",
     re.IGNORECASE,
 )
-_NUMBER_WORDS = (
-    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty"
-    r"|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)"
-)
+# Amounts with an explicit currency or unit: echoed in the reason so the reviewer sees them.
 _AMOUNT = re.compile(
     r"(?:[$€£¥]\s?\d)"
     r"|(?:\d\s?[$€£¥])"
-    r"|(?:\b\d[\d,]*(?:\.\d+)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks|cents?|percent)\b)"
-    rf"|(?:\b{_NUMBER_WORDS}(?:[\s-]{_NUMBER_WORDS})*\s(?:dollars?|euros?|pounds?|percent)\b)"
+    # Bounded repeat: an unbounded one rescans long digit runs ("1,1,1,...") from every start.
+    r"|(?:\b\d[\d,.]{0,20}\s?(?:usd|eur|gbp|dollars?|euros?|pounds?|bucks|cents?|percent|k)\b)"
+    rf"|(?:\b{_NUMBER_WORDS}(?:[\s-]{_NUMBER_WORDS})*\s(?:dollars?|euros?|pounds?|bucks|cents?|percent)\b)"
     r"|(?:\b(?:usd|eur|gbp)\s?\d)"
-    r"|(?:\b\d+(?:\.\d+)?\s?%)"
-    r"|(?:\b\d[\d,]*\.\d{2}\b)"  # 1,250.00 without a currency
-    r"|(?:\b(?:total|balance|price|fee|fees|cost|costs|charge|charges|amount|due|owe|owed|pay)"
-    r"\b[\s:]*(?:is\s|of\s|will be\s|comes to\s)?\d)",
+    r"|(?:\b\d+(?:[.,]\d+)?\s?%)",
     re.IGNORECASE,
 )
+# Any other digit at all. Listing every way to write a price, total or date by phrase lost to
+# new wordings in three review rounds ("the total was 315", "1.250,00", "1.5k"), so a bare
+# number is treated as a possible amount. Not echoed: it could be a date of birth.
+_ANY_DIGIT = re.compile(r"\d")
 _SENSITIVE_WORDS = re.compile(
     r"\b(?:password|passcode|pin code|social security|ssn|credit card|card number|cvv|iban"
     r"|account number|routing number|date of birth|passport)\b",
@@ -95,21 +105,27 @@ def check_draft(body: str, cited_ids: Iterable[str], retrieved_ids: Iterable[str
     """Flag commitments, amounts, sensitive data, and citations of passages that were not retrieved
     (or no citation at all when passages were retrieved).
 
-    Reasons name the rule and the matched phrase for commitments and amounts. Sensitive data is
-    never echoed: the reason only says what kind it is.
+    Any digit in the draft raises AMOUNT: a human reviews every number. Reasons echo the matched
+    phrase only for promise words and currency amounts. Dates, bare numbers and sensitive data are
+    never echoed; the reason only says what kind it is.
     """
     flags: list[Flag] = []
     reasons: list[str] = []
 
-    if m := _COMMITMENT.search(body):
+    promise, when = _COMMITMENT.search(body), _WHEN.search(body)
+    if promise or when:
         flags.append(Flag.COMMITMENT)
-        reasons.append(f"commitment: {m.group(0)!r}")
-    elif m := _WHEN.search(body):
-        flags.append(Flag.COMMITMENT)
-        reasons.append(f"commitment (date or time): {m.group(0)!r}")
+        if promise:
+            reasons.append(f"commitment: {promise.group(0)!r}")
+        if when:
+            # The matched text is not echoed: a date can be personal (a date of birth).
+            reasons.append("commitment: mentions a date, time or day")
     if m := _AMOUNT.search(body):
         flags.append(Flag.AMOUNT)
         reasons.append(f"amount: {m.group(0).strip()!r}")
+    elif _ANY_DIGIT.search(body):
+        flags.append(Flag.AMOUNT)
+        reasons.append("amount: contains a number (possible price, total, quantity or date)")
     if mask(body) != body:
         flags.append(Flag.SENSITIVE_DATA)
         reasons.append("sensitive data: contains an email address, phone number or ID number")

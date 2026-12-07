@@ -15,7 +15,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.1 Monorepo, Docker Compose, CI | #5 | #1 (scaffold in c13b896) | Done |
 | 1.2 Domain core | #6 | none (c13b896) | Done |
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
-| 1.4 LangGraph flow | #8 | #53 | In Progress |
+| 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API | #9 | | Todo |
 | 1.6 PDF/scan extraction | #10 | | Todo |
 | 1.7 RAG knowledge base | #11 | | Todo |
@@ -32,6 +32,9 @@ Other Stage 1 issues:
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
 | #52 [1.4 follow-up] Claim a message before triage so concurrent runs don't both call the LLM | | Todo |
+| #54 [1.4 follow-up] Error when provider settings exist but `LLM_PROVIDER` is unset | | Todo |
+| #55 [1.4 follow-up] Record tokens and cost as unknown when an OpenAI response has no usage | | Todo |
+| #56 [1.4 follow-up] Flag drafts made with no retrieved passages | | Todo |
 
 ## Dev log
 
@@ -127,7 +130,10 @@ Tooling in the same PR: the Stop hook calls `"$CLAUDE_PROJECT_DIR/scripts/check.
   - drafts that cite nothing although passages were retrieved
 
   Flags and reasons are stored on the draft, and `auto_send_allowed` is true only with no flags.
-- `LLMClient` protocol and `KeywordLLM` (`keyword-baseline-v1`): an offline model that answers in the same JSON, so the demo and tests need no API key.
+- `LLMProvider` protocol with three implementations, chosen by `LLM_PROVIDER`:
+  - `openai`: Chat Completions with strict JSON-schema structured outputs
+  - `ollama`: `/api/chat` with a JSON-schema `format`
+  - unset or `baseline`: `KeywordLLM` (`keyword-baseline-v1`), an **offline keyword baseline, not a model**, for the demo, tests and the eval baseline
 - `KnowledgeBase` and `ContactMemory` protocols with stubs, until tasks 1.7 and 1.8 land.
 - `drafts` table (one per message) and `messages.triage_status` (`new` / `drafted` / `needs_human`), in Alembic migration `0002`.
 - `services/triage.py`: `triage_message` and `triage_new`. CLI `python -m app.cli.triage`; `seed_demo` and `fetch` now triage new messages by default (`--no-triage` to skip).
@@ -146,7 +152,23 @@ Tooling in the same PR: the Stop hook calls `"$CLAUDE_PROJECT_DIR/scripts/check.
 
 On the seed inbox, all 15 emails reach a pending draft. The keyword baseline gets all 15 categories right only because its keywords were written against those emails.
 
-**Issues the reviewer found, and the fixes** (one pass of the read-only `reviewer` subagent against SPEC 1.4 and the acceptance criteria in #8)
+**LLM providers** (added before merge, at the user's request)
+- Settings: `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL`, optional `OPENAI_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL` and `LLM_TIMEOUT_SECONDS`. They come from the environment only; the code never reads `.env`.
+- No default model names, so nothing goes stale. A provider that is selected but missing settings raises `LLMConfigError`, naming the settings, never their values. It never falls back to the baseline.
+- `app/llm/schema.py` turns each Pydantic model into a closed schema for structured outputs: refs inlined, all properties required, no extra keys. The flow still validates the reply against the full model.
+- Audit rows take the model, token counts and latency from the real response.
+  - OpenAI cost is computed from `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK`. Without them, cost is null (unknown), never zero.
+  - Ollama cost is 0, because it runs on local hardware.
+- The OpenAI SDK's automatic retries are off (`max_retries=0`), so every billed call has exactly one `llm.call` row.
+- Tests run the real SDK and HTTP code against mock transports (`httpx2.MockTransport` for the OpenAI SDK, `httpx.MockTransport` for Ollama). An autouse fixture clears LLM environment variables and makes every socket connection fail.
+- This covers part of SPEC 2.12. The Claude adapter and the optional Azure OpenAI one remain there.
+- The adapters are verified only against mocked HTTP. No real API call has been made yet.
+
+**Retry stays in 1.11.** Retry once on timeout or invalid output, then send the message to a human, was proposed for this PR. It stays in task 1.11 (#15): `SPEC.md` defines it there, #8 lists it as out of scope, and one task per PR is the rule. The user agreed. Until then, invalid output goes straight to `needs_human`, and a timeout writes `triage.failed` and leaves the message `new`.
+
+**Issues the reviewer found, and the fixes**
+
+Pass 1 (read-only `reviewer` subagent, against SPEC 1.4 and the acceptance criteria in #8):
 
 | Finding | Severity | Fix |
 |---|---|---|
@@ -159,9 +181,31 @@ On the seed inbox, all 15 emails reach a pending draft. The keyword baseline get
 
 Tests also stopped relying on the order of audit rows written in one transaction, because their timestamps can tie.
 
-**Tests:** 196, with a scripted fake LLM on SQLite and no network. A new architecture test keeps provider SDKs out of `domain`, `flow`, `retrieval` and `services`. As a mutation check, sending invalid output on to the next step makes 6 flow tests fail.
+Pass 2 (full PR diff, including the providers): no high-severity findings and no design changes.
 
-**Not verified yet:** migration `0002` on live Postgres. Docker was not running when this PR was opened.
+| Finding | Severity | Fix |
+|---|---|---|
+| Guardrail missed dated commitments and bare amounts: "confirmed for 14 March at 10:00", "ships tomorrow", "9am", "balance is 1,250.00". A test even treated "booked for 2026-12-09" as clean | Medium | Dates (ISO, d/m, day and month names), clock times, confirmed/booked/scheduled/reserved and today/tomorrow/tonight raise `commitment`. Decimal amounts and "total/balance/fee/cost/due … number" raise `amount`. 10 new cases; that test now expects a flag |
+| Provider settings set but `LLM_PROVIDER` unset quietly uses the baseline | Low | Follow-up #54 |
+| An OpenAI response without `usage` is recorded as 0 tokens and $0 | Low | Follow-up #55 |
+| A draft made with no retrieved passages raises no flag | Low | Follow-up #56 |
+
+ROUND3_PLACEHOLDER
+
+**Tests:** TESTCOUNT_PLACEHOLDER, using a scripted fake LLM and mocked provider HTTP on SQLite, with no network. A new architecture test keeps provider SDKs out of `domain`, `flow`, `retrieval` and `services`. As a mutation check, sending invalid output on to the next step makes 6 flow tests fail.
+
+**Live Postgres check** (`docker compose up -d --build`, local `pgvector/pgvector:pg16`):
+
+| Step | Result |
+|---|---|
+| Before | Revision `0001`; 15 messages and 2 `audit_log` rows from the PR #4 check |
+| `alembic upgrade head` | `0001 → 0002`; all 15 existing messages backfilled to `triage_status = new` |
+| `seed_demo` (offline baseline) | `stored=0 duplicates=15`, then `triaged=15 drafted=15 needs_human=0 failed=0` |
+| Audit rows | `llm.call` 45 (all with model and latency), `triage.retrieve` 15, `draft.guardrail` 15, `draft.create` 15, plus 1 new `mail.fetch` (3 in total) |
+| Drafts | 15 `pending`, 12 with citations, no guardrail flags (the baseline's replies are generic) |
+| `alembic downgrade -1` | Back to `0001`; `drafts`, `triage_status` and its index removed; messages kept |
+| `alembic upgrade head` again | `0002 (head)`; `drafts` recreated, 15 messages at `new` |
+| Model vs live schema | `compare_metadata` drift: `[]` |
 
 ## How to verify locally
 
