@@ -62,6 +62,43 @@ New messages go through the LangGraph triage flow (classify → urgency → retr
 draft → guardrail → human review) and end as **pending drafts** with a full `audit_log` trail. Pass
 `--no-triage` to `seed_demo` or `fetch` to store messages only.
 
+### Review and send (task 1.5)
+
+The review API lists pending drafts, shows each one with its email, guardrail flags and cited
+passages, and approves, edits or rejects them. **Approval never sends.** Only
+`POST /drafts/{id}/send` does, after it checks consent. See
+[ADR 0007](docs/decisions/0007-review-api-and-send-layer.md).
+
+```bash
+cd api
+export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
+export DEV_REVIEWER_HEADER_ENABLED=true   # dev-only identity, temporary until task 2.2
+export MAIL_PROVIDER=fake                 # default; `gmail` sends for real (needs gmail.send)
+uvicorn app.main:app --reload
+
+H='-H X-Dev-Reviewer:ana -H X-Dev-Org:demo -H Content-Type:application/json'
+curl $H 'localhost:8000/drafts?status=pending'
+curl $H localhost:8000/drafts/<id>
+curl $H -X POST localhost:8000/drafts/<id>/approve -d '{"expected_version": 1, "acknowledged_flags": ["restricted_category"]}'
+curl $H -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 2}'
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DEV_REVIEWER_HEADER_ENABLED` | unset (off) | Accept `X-Dev-Reviewer` / `X-Dev-Org`. Anything but `true` means 401 on every endpoint, and so does `APP_ENV=production`. |
+| `APP_ENV` | `development` | `production` disables the dev identity whatever the flag says. |
+| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` sends through the Gmail API. |
+| `SEND_LEASE_SECONDS` | 600 | After this long, a `sending` draft may be reconciled, and a `send_unknown` one resolved as not sent. |
+
+**What the send endpoint returns:**
+- 200: sent.
+- 202: deferred (quiet hours or frequency limit; send again after `retry_at`).
+- 409: blocked (no contact, no consent or opted out), or the draft changed.
+- 502: the provider refused (`send_failed`, retryable), or the outcome is unknown (`send_unknown`). An unknown outcome is settled by `POST /drafts/{id}/reconcile` (or `python -m app.cli.reconcile_sends`), or by a human with `POST /drafts/{id}/resolve-send`. Nothing is ever resent blindly.
+
+`seed_demo` creates one contact per demo sender with email consent, except
+`newsletter@example.net` (no consent) and `procurement@northwind.example.org` (opted out).
+
 ### LLM provider
 
 Pick the model with environment variables (exported in your shell or injected by Docker Compose;
@@ -90,6 +127,8 @@ Tests mock all HTTP and block real network access.
    (`set -a; source .env; set +a`). The code reads the environment only, never `.env` itself.
 3. `python -m app.cli.gmail_auth` opens the browser once and stores the token in
    `api/.secrets/gmail_token.json` (gitignored, mode 0600; override with `GMAIL_TOKEN_PATH`).
+   It asks for `gmail.readonly` and `gmail.send`. `python -m app.cli.gmail_auth --check` prints
+   only the scopes Google granted; if `gmail.send` is missing, run `gmail_auth` again.
 4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider), writes an
    `audit_log` row for every fetch, and triages the new messages into pending drafts.
 

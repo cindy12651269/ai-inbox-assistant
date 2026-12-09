@@ -18,6 +18,8 @@ from app.domain.pii import mask
 
 # Identifier columns are never truncated: a cut id could merge two different messages or threads.
 _ID_FIELDS = ("provider_id", "thread_id")
+# Optional header ids: kept whole if they fit, else dropped (None), never truncated.
+_OPTIONAL_ID_FIELDS = ("rfc_message_id",)
 # Free-text String columns copied from InboundMessage, truncated to the model's column limit.
 _TEXT_FIELDS = ("sender", "subject")
 # Rejected ids go into the audit row so the message can be found; keep each one short.
@@ -49,6 +51,13 @@ def _clean(value: str, limit: int | None) -> str:
     return value[:limit] if limit is not None else value
 
 
+def _message_id_header(value: str | None) -> str | None:
+    """Keep a Message-ID only if it fits whole: a cut id would thread the reply wrongly."""
+    if not value or "\x00" in value or len(value) > (column_limit("rfc_message_id") or 0):
+        return None
+    return value
+
+
 def _ids_fit(m: InboundMessage) -> bool:
     return all(
         "\x00" not in getattr(m, f) and len(getattr(m, f)) <= (column_limit(f) or 0) for f in _ID_FIELDS
@@ -65,6 +74,7 @@ def _to_row(org_id: str, provider: str, m: InboundMessage) -> Message:
         body=_clean(m.body, None),
         received_at=_utc(m.received_at),
         source="email",
+        rfc_message_id=_message_id_header(m.rfc_message_id),
         **text,
     )
 

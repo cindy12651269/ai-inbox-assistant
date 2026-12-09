@@ -17,6 +17,7 @@ from app.flow.graph import build_graph
 from app.flow.state import AuditBuffer, FlowDeps, MessageView, TriageState
 
 NEW, PROCESSING = "new", "processing"
+CITATION_TEXT_MAX = 2000
 DRAFTED, NEEDS_HUMAN, SKIPPED, FAILED = "drafted", "needs_human", "skipped", "failed"
 
 # A run claims its message before the first LLM call. A claim older than `deps.claim_lease` is
@@ -168,13 +169,22 @@ def _persist(
     reply, guard = state["draft"], state["guardrail"]
     by_id = {p.id: p for p in state["passages"]}
     # Only passages that were really retrieved become citations; others are a guardrail flag.
-    citations = [{"id": pid, "source": by_id[pid].source} for pid in reply.cited_passage_ids if pid in by_id]
+    # The passage text is snapshotted (capped) so the reviewer sees what the draft relied on.
+    citations = [
+        {"id": pid, "source": by_id[pid].source, "text": by_id[pid].text[:CITATION_TEXT_MAX]}
+        for pid in reply.cited_passage_ids
+        if pid in by_id
+    ]
     draft = DraftRecord(
         id=state["draft_id"],
         org_id=message.org_id,
         message_id=message.id,
         status=DraftStatus.PENDING.value,
         body=reply.body,
+        original_body=reply.body,
+        retrieved_passage_ids=list(by_id),
+        flag_acks=[],
+        version=1,
         category=state["classification"].category.value,
         category_confidence=state["classification"].confidence,
         urgency=state["urgency"].level.value,

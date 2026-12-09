@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog
 from app.domain.ids import is_safe_ref
-from app.domain.pii import mask, mask_obj
+from app.domain.pii import LOG_TEXT_MAX, mask_for_log, mask_obj
 
 RefScalar = str | int | float | bool | datetime | uuid.UUID | None
+ACTOR_MAX = 200  # fits the 255-character column with the truncation marker
 _REF_TYPES = (str, int, float, bool, datetime, uuid.UUID, type(None))
 
 
@@ -61,13 +62,15 @@ def record(
       it is UUID-shaped. On a key clash, `refs` wins.
     - `entity` is an internal reference such as ``message:<uuid>`` and is stored as-is.
     - `actor` is masked, because it can be a person's email address.
+    - Every free-text string (payload values and keys, actor) is cut to a bounded length before
+      masking, so a huge input can neither slow `mask` down nor overflow a column (ADR 0007).
     """
     serialized_refs = {key: _serialize_ref(key, value) for key, value in (refs or {}).items()}
     row = AuditLog(
-        actor=mask(actor),
+        actor=mask_for_log(actor, ACTOR_MAX),
         action=action,
         entity=entity,
-        payload={**mask_obj(payload or {}), **serialized_refs},
+        payload={**mask_obj(payload or {}, LOG_TEXT_MAX), **serialized_refs},
         model=model,
         tokens=tokens,
         cost_usd=Decimal(str(cost_usd)) if cost_usd is not None else None,

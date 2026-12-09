@@ -11,6 +11,7 @@ from app.mail.fake import FakeMailProvider
 from app.mail.fixtures import SEED_EMAILS
 from app.services.ingest import (
     _ID_FIELDS,
+    _OPTIONAL_ID_FIELDS,
     _TEXT_FIELDS,
     REJECTED_ID_MAX,
     column_limit,
@@ -213,7 +214,9 @@ def _string_columns_fed_from_inbound() -> set[str]:
 
 def test_every_limited_column_is_either_truncated_or_validated():
     # A new String(n) column copied from InboundMessage must be handled, or Postgres rejects long values.
-    assert _string_columns_fed_from_inbound() == set(_TEXT_FIELDS) | set(_ID_FIELDS)
+    assert _string_columns_fed_from_inbound() == set(_TEXT_FIELDS) | set(_ID_FIELDS) | set(
+        _OPTIONAL_ID_FIELDS
+    )
 
 
 def test_oversized_text_is_truncated_to_model_limits_and_nul_stripped(session):

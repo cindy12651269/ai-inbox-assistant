@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -21,6 +22,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType
+from app.domain.drafts import DraftStatus
+
+DRAFT_STATUSES = tuple(s.value for s in DraftStatus)
+DRAFT_STATUS_CHECK = "status IN (" + ", ".join(f"'{s}'" for s in DRAFT_STATUSES) + ")"
 
 
 def _now() -> datetime:
@@ -45,6 +50,8 @@ class Message(Base):
     body: Mapped[str] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(16), default="email")
+    # The RFC 5322 Message-ID header, for In-Reply-To / References on the reply. Null if unknown.
+    rfc_message_id: Mapped[str | None] = mapped_column(String(512))
     # new -> processing (claimed by one run) -> drafted (a pending draft exists) | needs_human
     # (the flow stopped; see audit_log). A failed run puts it back to new.
     triage_status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
@@ -54,9 +61,14 @@ class Message(Base):
 
 
 class DraftRecord(Base):
-    """An AI draft awaiting human review. Status values come from `domain.drafts.DraftStatus`."""
+    """An AI draft and its review and send state. Status values come from `domain.drafts.DraftStatus`;
+    every change goes through `domain.drafts.transition` (ADR 0007)."""
 
     __tablename__ = "drafts"
+    __table_args__ = (
+        CheckConstraint(DRAFT_STATUS_CHECK, name="status_valid"),
+        Index("ix_drafts_org_status_created", "org_id", "status", "created_at", "id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64), index=True)
@@ -64,17 +76,58 @@ class DraftRecord(Base):
     message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"), unique=True)
     status: Mapped[str] = mapped_column(String(16), index=True)
     body: Mapped[str] = mapped_column(Text)
+    # The AI's text as first drafted; `body` holds the reviewer's edit, if any.
+    original_body: Mapped[str] = mapped_column(Text)
     category: Mapped[str] = mapped_column(String(16))
     category_confidence: Mapped[float] = mapped_column(Float)
     urgency: Mapped[str] = mapped_column(String(16))
-    # [{"id": ..., "source": ...}] for every KB passage the draft cites.
+    # [{"id": ..., "source": ..., "text": ...}] for every KB passage the draft cites.
     citations: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list)
+    # Every passage retrieved for the draft (cited or not), so the guardrail can be re-run on edit.
+    retrieved_passage_ids: Mapped[list[str]] = mapped_column(JSONType, default=list)
     guardrail_flags: Mapped[list[str]] = mapped_column(JSONType, default=list)
     guardrail_reasons: Mapped[list[str]] = mapped_column(JSONType, default=list)
     auto_send_allowed: Mapped[bool] = mapped_column(Boolean)
     model: Mapped[str] = mapped_column(String(128))
     reviewed_by: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    # Optimistic lock: every change is `UPDATE ... WHERE version = :expected` and bumps it.
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Approval binds to content: SHA-256 of the approved body. The send layer refuses a mismatch.
+    approved_body_hash: Mapped[str | None] = mapped_column(String(64))
+    approved_by: Mapped[str | None] = mapped_column(String(255))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # [{"flag": ..., "by": ..., "at": ..., "body_hash": ...}]: who acknowledged which guardrail flag.
+    flag_acks: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list)
+    rejection_reason: Mapped[str | None] = mapped_column(String(1000))
+
+    # Send state. `outbound_message_id` is the one Message-ID used on every attempt (ADR 0007).
+    outbound_message_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    send_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    send_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    send_not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    provider_message_id: Mapped[str | None] = mapped_column(String(255))
+    send_error: Mapped[str | None] = mapped_column(String(512))
+
+
+class Contact(Base):
+    """Who may be contacted on which channel. The send layer's consent source until 2.8 / 2.9.
+
+    No row for a recipient means no consent: sending to them is blocked.
+    """
+
+    __tablename__ = "contacts"
+    __table_args__ = (UniqueConstraint("org_id", "email", name="uq_contacts_org_email"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    email: Mapped[str] = mapped_column(String(512))  # stored lowercased
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
+    consents: Mapped[list[str]] = mapped_column(JSONType, default=list)  # domain.consent.Channel values
+    opted_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class AuditLog(Base):

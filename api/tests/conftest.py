@@ -21,7 +21,8 @@ def _sqlite_engine(url: str = "sqlite+pysqlite:///:memory:", begin: str = "BEGIN
     from sqlalchemy import create_engine
 
     if url.endswith(":memory:"):
-        engine = create_engine(url, poolclass=StaticPool)
+        # The API tests' TestClient runs handlers in another thread on the same connection.
+        engine = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
     else:
         engine = create_engine(url, connect_args={"timeout": 30})
 

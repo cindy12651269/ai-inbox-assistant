@@ -1,5 +1,8 @@
-"""The Alembic migration must build exactly the schema the models describe."""
+"""Alembic migrations: no drift from the models, every revision round-trips, 0004 backfills and
+refuses to downgrade over send state the old schema does not allow."""
 
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -10,12 +13,14 @@ from alembic import command  # noqa: E402
 from alembic.autogenerate import compare_metadata  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from alembic.migration import MigrationContext  # noqa: E402
-from sqlalchemy import create_engine, inspect  # noqa: E402
+from alembic.script import ScriptDirectory  # noqa: E402
+from sqlalchemy import create_engine, inspect, text  # noqa: E402
 
 from app.db import models  # noqa: E402,F401
 from app.db.base import Base  # noqa: E402
 
 API_DIR = Path(__file__).resolve().parent.parent
+TABLES = {"messages", "audit_log", "drafts", "contacts"}
 
 
 def _config(url: str) -> Config:
@@ -23,6 +28,18 @@ def _config(url: str) -> Config:
     cfg.set_main_option("sqlalchemy.url", url)
     cfg.attributes["configure_logger"] = False
     return cfg
+
+
+def _revisions(cfg: Config) -> list[tuple[str, str]]:
+    """(revision, down_revision or 'base'), oldest first."""
+    script = ScriptDirectory.from_config(cfg)
+    revs = list(reversed(list(script.walk_revisions())))
+    return [(r.revision, r.down_revision or "base") for r in revs]
+
+
+def _schema(engine) -> dict:
+    insp = inspect(engine)
+    return {t: sorted(c["name"] for c in insp.get_columns(t)) for t in sorted(insp.get_table_names())}
 
 
 def test_upgrade_matches_models_and_downgrades(tmp_path):
@@ -34,8 +51,121 @@ def test_upgrade_matches_models_and_downgrades(tmp_path):
     with engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
     assert diff == []
-    assert {"messages", "audit_log", "drafts"} <= set(inspect(engine).get_table_names())
+    assert TABLES <= set(inspect(engine).get_table_names())
 
     command.downgrade(cfg, "base")
-    assert not {"messages", "audit_log", "drafts"} & set(inspect(engine).get_table_names())
+    assert not TABLES & set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
+def test_every_revision_round_trips(tmp_path):
+    url = f"sqlite:///{tmp_path / 'r.db'}"
+    cfg = _config(url)
+    engine = create_engine(url)
+    for rev, down in _revisions(cfg):
+        command.upgrade(cfg, rev)
+        after_up = _schema(engine)
+        command.downgrade(cfg, down)
+        command.upgrade(cfg, rev)
+        assert _schema(engine) == after_up, rev
+    engine.dispose()
+
+
+def _seed_0003(engine) -> uuid.UUID:
+    mid, did = uuid.uuid4(), uuid.uuid4()
+    now = datetime(2026, 12, 7, tzinfo=UTC)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO messages (id, org_id, provider, provider_id, thread_id, sender, subject, body,"
+                " received_at, source, created_at, triage_status) VALUES (:id, 'acme', 'fake', 'p1', 't1',"
+                " 'a@example.com', 's', 'b', :now, 'email', :now, 'drafted')"
+            ),
+            {"id": mid.hex, "now": now.isoformat(" ")},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO drafts (id, org_id, message_id, status, body, category, category_confidence,"
+                " urgency, citations, guardrail_flags, guardrail_reasons, auto_send_allowed, model,"
+                " created_at) VALUES (:id, 'acme', :mid, 'pending', 'Hello there', 'other', 0.9, 'low',"
+                " :cit, '[]', '[]', 1, 'm', :now)"
+            ),
+            {
+                "id": did.hex,
+                "mid": mid.hex,
+                "now": now.isoformat(" "),
+                "cit": '[{"id": "kb-1", "source": "faq"}]',
+            },
+        )
+    return did
+
+
+def test_0004_backfills_existing_drafts(tmp_path):
+    url = f"sqlite:///{tmp_path / 'b.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0003")
+    engine = create_engine(url)
+    did = _seed_0003(engine)
+    command.upgrade(cfg, "0004")
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT original_body, retrieved_passage_ids, version, flag_acks, send_attempts"
+                " FROM drafts WHERE id = :id"
+            ),
+            {"id": did.hex},
+        ).one()
+    assert row.original_body == "Hello there"
+    assert row.retrieved_passage_ids == '["kb-1"]' and row.flag_acks == "[]"
+    assert (row.version, row.send_attempts) == (1, 0)
+    engine.dispose()
+
+
+def test_status_check_constraint_rejects_unknown_states(tmp_path):
+    url = f"sqlite:///{tmp_path / 'c.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0003")
+    engine = create_engine(url)
+    did = _seed_0003(engine)
+    command.upgrade(cfg, "head")
+    with pytest.raises(Exception, match="(?i)check"):
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE drafts SET status = 'bogus' WHERE id = :id"), {"id": did.hex})
+    engine.dispose()
+
+
+@pytest.mark.parametrize("state", ["sending", "send_failed", "send_unknown"])
+def test_0004_downgrade_refuses_new_send_states_and_changes_nothing(tmp_path, state):
+    url = f"sqlite:///{tmp_path / 'd.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0003")
+    engine = create_engine(url)
+    did = _seed_0003(engine)
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE drafts SET status = :s WHERE id = :id"), {"s": state, "id": did.hex})
+    before = _schema(engine)
+
+    with pytest.raises(RuntimeError, match=f"cannot downgrade 0004.*{state}=1"):
+        command.downgrade(cfg, "0003")
+
+    assert _schema(engine) == before  # nothing dropped
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT status FROM drafts")).scalar_one() == state  # never remapped
+        version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert version == "0004"
+    engine.dispose()
+
+
+def test_0004_downgrade_allowed_once_send_state_is_settled(tmp_path):
+    url = f"sqlite:///{tmp_path / 'e.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0003")
+    engine = create_engine(url)
+    did = _seed_0003(engine)
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE drafts SET status = 'sent' WHERE id = :id"), {"id": did.hex})
+    command.downgrade(cfg, "0003")
+    assert "contacts" not in inspect(engine).get_table_names()
     engine.dispose()

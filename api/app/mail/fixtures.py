@@ -35,6 +35,7 @@ def _m(
         body=body,
         received_at=when,
         attachments=tuple(att),
+        rfc_message_id=f"<fake-{n:03d}@mail.example.com>",
     )
 
 

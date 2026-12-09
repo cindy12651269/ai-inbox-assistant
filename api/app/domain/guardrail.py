@@ -20,6 +20,10 @@ from enum import StrEnum
 from app.domain.pii import mask
 from app.domain.triage import Category
 
+# The longest body the guardrail scans: the DraftReply cap and the review API's edit cap. The rules
+# (and `pii.mask`) are super-linear on adversarial input, so the length is bounded (ADR 0007).
+MAX_BODY_CHARS = 5000
+
 
 class Flag(StrEnum):
     COMMITMENT = "commitment"
@@ -195,6 +199,8 @@ def check_draft(
     amount. Dates, bare numbers and sensitive data are never echoed; the reason says what kind
     it is.
     """
+    if len(body) > MAX_BODY_CHARS:
+        raise ValueError(f"draft body is longer than {MAX_BODY_CHARS} characters")
     flags: list[Flag] = []
     reasons: list[str] = []
     text = unicodedata.normalize("NFKC", body)

@@ -94,7 +94,10 @@ def test_new_email_reaches_pending_draft_with_full_audit_trail(session, message)
     assert draft.id == result.draft_id
     assert (draft.status, draft.category, draft.urgency) == ("pending", "complaint", "high")
     assert draft.org_id == "acme" and draft.model == "scripted-1"
-    assert draft.citations == [{"id": "kb-damaged-orders", "source": "Returns policy"}]
+    assert [{k: c[k] for k in ("id", "source")} for c in draft.citations] == [
+        {"id": "kb-damaged-orders", "source": "Returns policy"}
+    ]
+    assert draft.citations[0]["text"]  # the cited passage is snapshotted for the reviewer
     assert draft.auto_send_allowed and draft.guardrail_flags == []
     assert session.get(Message, message.id).triage_status == "drafted"
     assert [c.task for c in llm.calls] == ["classify", "urgency", "draft"]
@@ -200,7 +203,10 @@ def test_citing_an_unretrieved_passage_is_flagged_and_not_stored_as_citation(ses
     draft_text = json.dumps({"body": "We are on it.", "cited_passage_ids": ["kb-damaged-orders", "kb-x"]})
     triage_message(session, message.id, _deps(ScriptedLLM(draft=draft_text)))
     [draft] = _drafts(session)
-    assert draft.citations == [{"id": "kb-damaged-orders", "source": "Returns policy"}]
+    assert [{k: c[k] for k in ("id", "source")} for c in draft.citations] == [
+        {"id": "kb-damaged-orders", "source": "Returns policy"}
+    ]
+    assert draft.citations[0]["text"]  # the cited passage is snapshotted for the reviewer
     assert draft.guardrail_flags == ["unknown_citation"]
     assert not draft.auto_send_allowed
 

@@ -14,6 +14,13 @@ _PHONE = re.compile(r"(?<![\w*])\+?\d(?:[\s().\-\u2010-\u2015\u2212/\u00b7\u2022
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _LONG_ID = re.compile(r"\b[A-Za-z]?\d{8,}\b")
 
+# `mask` is super-linear on some inputs (the email and phone patterns rescan from every start), so
+# free text is cut to a bounded length before it is masked for a log or an audit row (ADR 0007).
+LOG_TEXT_MAX = 2000
+# A cut must not leave half a phone number or ID that is too short to be masked: trailing digits,
+# separators and a partial word at the cut are dropped too.
+_TRAILING_FRAGMENT = re.compile(r"[\w@.+%\-]*[\d\s().\-\u2010-\u2015\u2212/\u00b7\u2022+]*$")
+
 
 def _mask_phone(match: re.Match[str]) -> str:
     raw = match.group(0)
@@ -33,15 +40,36 @@ def mask(text: str) -> str:
     return text
 
 
-def mask_obj(value: Any) -> Any:
+def truncate_for_log(text: str, limit: int = LOG_TEXT_MAX) -> str:
+    """Cut ``text`` to at most ``limit`` characters plus a short marker, never inside a token.
+
+    The partial token at the cut and any run of digits and separators before it are dropped, so
+    "call 415 555 0134" cut after "415 555" does not leave six unmasked digits.
+    """
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    if not text[limit].isspace():
+        head = _TRAILING_FRAGMENT.sub("", head)
+    head = re.sub(r"[\d\s().\-\u2010-\u2015\u2212/\u00b7\u2022+]+$", "", head)
+    return f"{head}…[+{len(text) - len(head)} chars]"
+
+
+def mask_for_log(text: str, limit: int = LOG_TEXT_MAX) -> str:
+    """Truncate (bounded time), then mask. Use for any free text headed for a log or audit row."""
+    return mask(truncate_for_log(text, limit))
+
+
+def mask_obj(value: Any, limit: int | None = None) -> Any:
     """Recursively mask every string (dict keys included) inside dicts, lists and tuples.
 
-    Non-string scalars (numbers, bools, None) pass through unchanged.
+    With ``limit``, every string is first cut with `truncate_for_log`. Non-string scalars
+    (numbers, bools, None) pass through unchanged.
     """
     if isinstance(value, str):
-        return mask(value)
+        return mask(value) if limit is None else mask_for_log(value, limit)
     if isinstance(value, dict):
-        return {mask_obj(k): mask_obj(v) for k, v in value.items()}
+        return {mask_obj(k, limit): mask_obj(v, limit) for k, v in value.items()}
     if isinstance(value, list | tuple):
-        return [mask_obj(v) for v in value]
+        return [mask_obj(v, limit) for v in value]
     return value
