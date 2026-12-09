@@ -16,12 +16,16 @@ from email.utils import parseaddr
 from typing import Any
 
 from app.config import Settings
-from app.domain.mail import InboundMessage, OutboundMessage
+from app.domain.mail import InboundMessage, OutboundMessage, SendRejected
+from app.domain.sending import http_status_is_definite_refusal
 
-SCOPES = (
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.send",
-)
+READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+SCOPES = (READONLY_SCOPE, SEND_SCOPE)
+# Every Gmail HTTP call times out after this; the send lease (config.MIN_SEND_LEASE_S) outlasts it.
+GMAIL_HTTP_TIMEOUT_S = 60
+# A Message-ID header longer than this is not stored (RFC 5322 caps a line at 998 characters).
+MAX_MESSAGE_ID = 512
 
 _TAG = re.compile(r"<[^>]+>")
 _SCRIPT_STYLE = re.compile(r"<(script|style)\b.*?</\1>", re.IGNORECASE | re.DOTALL)
@@ -46,7 +50,9 @@ def authorize_interactive(settings: Settings) -> None:
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     flow = InstalledAppFlow.from_client_config(_client_config(settings), scopes=list(SCOPES))
-    creds = flow.run_local_server(port=0)
+    # prompt=consent: Google re-issues the refresh token with every scope, including gmail.send
+    # for a token first granted read-only.
+    creds = flow.run_local_server(port=0, prompt="consent")
     _write_token(settings, creds.to_json())
 
 
@@ -121,6 +127,7 @@ def parse_gmail_message(
     else:
         body = raw.get("snippet", "")
 
+    message_id_header = headers.get("message-id", "").strip()
     received_at = datetime.fromtimestamp(int(raw["internalDate"]) / 1000, tz=UTC)
     _name, sender_addr = parseaddr(headers.get("from", ""))
     return InboundMessage(
@@ -131,6 +138,9 @@ def parse_gmail_message(
         body=body,
         received_at=received_at,
         attachments=tuple(attachments),
+        rfc_message_id=message_id_header
+        if message_id_header and len(message_id_header) <= MAX_MESSAGE_ID and "\x00" not in message_id_header
+        else None,
     )
 
 
@@ -141,9 +151,13 @@ def build_raw_message(message: OutboundMessage, *, sender: str = "me") -> str:
     if sender != "me":
         mime["From"] = sender
     mime["Subject"] = message.subject
+    if message.message_id:
+        mime["Message-ID"] = message.message_id
     if message.in_reply_to:
         mime["In-Reply-To"] = message.in_reply_to
-        mime["References"] = message.in_reply_to
+    references = message.references or message.in_reply_to
+    if references:
+        mime["References"] = references
     mime.set_content(message.body)
     return base64.urlsafe_b64encode(mime.as_bytes()).decode("ascii")
 
@@ -164,7 +178,7 @@ class GmailProvider:
         self._user_id = user_id
 
     @classmethod
-    def from_token(cls, settings: Settings) -> GmailProvider:
+    def from_token(cls, settings: Settings, *, require_send: bool = False) -> GmailProvider:
         from google.auth.transport.requests import Request
         from google.oauth2.credentials import Credentials
         from googleapiclient.discovery import build
@@ -172,14 +186,22 @@ class GmailProvider:
         path = settings.gmail_token_path
         if not path.exists():
             raise RuntimeError(f"No Gmail token at {path}; run `python -m app.cli.gmail_auth` first")
-        creds = Credentials.from_authorized_user_file(str(path), scopes=list(SCOPES))
+        creds = Credentials.from_authorized_user_file(str(path))
         if not creds.valid:
             if creds.expired and creds.refresh_token:
                 creds.refresh(Request())
                 _write_token(settings, creds.to_json())
             else:
                 raise RuntimeError("Gmail token is invalid; run `python -m app.cli.gmail_auth` again")
-        service = build("gmail", "v1", credentials=creds, cache_discovery=False)
+        if require_send and not has_send_scope(creds):
+            raise RuntimeError(
+                "The Gmail token was not granted gmail.send; run `python -m app.cli.gmail_auth` again"
+            )
+        import google_auth_httplib2
+        import httplib2
+
+        http = google_auth_httplib2.AuthorizedHttp(creds, http=httplib2.Http(timeout=GMAIL_HTTP_TIMEOUT_S))
+        service = build("gmail", "v1", http=http, cache_discovery=False)
         return cls(service)
 
     def _list_ids(self, query: str) -> list[str]:
@@ -212,14 +234,64 @@ class GmailProvider:
 
         return fetch
 
-    def send(self, message: OutboundMessage, *, thread_id: str | None = None) -> str:
-        """Send and return Gmail's message id.
+    def send(self, message: OutboundMessage) -> str:
+        """Send in the message's thread and return Gmail's message id.
 
-        Only the send layer (task 1.5) may call this: it checks consent and draft approval first.
-        No endpoint calls it directly (enforced by tests/test_architecture.py).
+        Only the send layer (`app/send/`) may call this; it checks approval and consent first
+        (enforced by tests/test_architecture.py). Raises SendRejected only when Gmail definitely
+        refused the message (HTTP 4xx other than 408); timeouts, 5xx and connection errors
+        propagate as they are, because the message may have left.
         """
         body: dict[str, Any] = {"raw": build_raw_message(message)}
-        if thread_id:
-            body["threadId"] = thread_id
-        resp = self._service.users().messages().send(userId=self._user_id, body=body).execute()
+        if message.thread_id:
+            body["threadId"] = message.thread_id
+        try:
+            resp = self._service.users().messages().send(userId=self._user_id, body=body).execute()
+        except Exception as exc:
+            status = _http_status(exc)
+            if http_status_is_definite_refusal(status):
+                raise SendRejected(f"gmail refused the message: HTTP {status}") from exc
+            raise
         return resp["id"]
+
+    def find_sent(self, message_id: str) -> str | None:
+        """Gmail's id of a sent message with this Message-ID header (`rfc822msgid:` search).
+
+        Gmail may rewrite a custom Message-ID on send; this must be verified on a real send
+        (ADR 0007). If it is rewritten, the search misses and the draft stays for a human.
+        """
+        query = f"rfc822msgid:{message_id.strip('<>')} in:sent"
+        ids = self._list_ids(query)
+        return ids[0] if ids else None
+
+
+def _http_status(exc: Exception) -> int | None:
+    """The HTTP status of a googleapiclient HttpError, read without importing the library."""
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    try:
+        return int(status) if status is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def has_send_scope(creds: Any) -> bool:
+    """Whether the credentials were granted gmail.send. Uses the scopes Google reported on the last
+    token refresh when known, else the scopes stored with the token."""
+    granted = getattr(creds, "granted_scopes", None) or getattr(creds, "scopes", None) or ()
+    return SEND_SCOPE in set(granted)
+
+
+def granted_scope_names(settings: Settings) -> list[str]:
+    """Refresh the stored token and return the scope names Google granted. Never returns or prints
+    the token itself."""
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+
+    path = settings.gmail_token_path
+    if not path.exists():
+        raise RuntimeError(f"No Gmail token at {path}; run `python -m app.cli.gmail_auth` first")
+    creds = Credentials.from_authorized_user_file(str(path))
+    if creds.refresh_token:
+        creds.refresh(Request())  # the refresh response says which scopes were really granted
+        _write_token(settings, creds.to_json())
+    return sorted(set(getattr(creds, "granted_scopes", None) or creds.scopes or ()))

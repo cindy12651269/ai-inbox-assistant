@@ -21,3 +21,22 @@ def test_from_env_values():
 
 def test_default_token_path_is_gitignored_dir():
     assert DEFAULT_TOKEN_PATH.parent.name == ".secrets"
+
+
+def test_dev_identity_fails_closed():
+    import pytest
+
+    assert not Settings.from_env({}).dev_identity_allowed
+    assert not Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "1"}).dev_identity_allowed
+    assert Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "true"}).dev_identity_allowed
+    assert Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "TRUE"}).dev_identity_allowed
+    prod = {"DEV_REVIEWER_HEADER_ENABLED": "true", "APP_ENV": "Production"}
+    assert not Settings.from_env(prod).dev_identity_allowed
+
+    assert Settings.from_env({}).mail_provider == "fake"
+    assert Settings.from_env({"MAIL_PROVIDER": "gmail"}).mail_provider == "gmail"
+    with pytest.raises(ValueError):
+        Settings.from_env({"MAIL_PROVIDER": "smtp"})
+    assert Settings.from_env({}).send_lease_s == 600.0
+    with pytest.raises(ValueError, match="at least"):
+        Settings.from_env({"SEND_LEASE_SECONDS": "30"})  # shorter than a provider call may take

@@ -4,6 +4,8 @@ import base64
 import email
 from datetime import UTC, datetime
 
+import pytest
+
 from app.domain.mail import OutboundMessage
 from app.mail.gmail import GmailProvider, build_raw_message, parse_gmail_message
 
@@ -160,10 +162,15 @@ def test_fetch_new_empty_inbox():
 def test_send_builds_raw_mime_with_thread():
     stub = _StubMessages([], {})
     out = OutboundMessage(
-        to="kim.n@example.com", subject="Re: slots", body="Tuesday 10:00", in_reply_to="<x@y>"
+        to="kim.n@example.com",
+        subject="Re: slots",
+        body="Tuesday 10:00",
+        in_reply_to="<x@y>",
+        thread_id="t-9",
+        message_id="<draft-1@ai-inbox.invalid>",
     )
 
-    msg_id = GmailProvider(_StubService(stub)).send(out, thread_id="t-9")
+    msg_id = GmailProvider(_StubService(stub)).send(out)
 
     assert msg_id == "sent-1"
     body = stub.sent[0]
@@ -171,8 +178,74 @@ def test_send_builds_raw_mime_with_thread():
     parsed = email.message_from_bytes(base64.urlsafe_b64decode(body["raw"]))
     assert parsed["To"] == "kim.n@example.com"
     assert parsed["Subject"] == "Re: slots"
-    assert parsed["In-Reply-To"] == "<x@y>"
+    assert parsed["In-Reply-To"] == "<x@y>" and parsed["References"] == "<x@y>"
+    assert parsed["Message-ID"] == "<draft-1@ai-inbox.invalid>"
     assert parsed.get_payload().strip() == "Tuesday 10:00"
+
+
+class _HttpError(Exception):
+    """Shaped like googleapiclient.errors.HttpError: the status is on `.resp.status`."""
+
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+        self.resp = type("Resp", (), {"status": status})()
+
+
+class _FailingMessages(_StubMessages):
+    def __init__(self, exc):
+        super().__init__([], {})
+        self.exc = exc
+
+    def send(self, *, userId, body):
+        raise self.exc
+
+
+@pytest.mark.parametrize("status", [400, 403, 429])
+def test_send_maps_definite_4xx_to_send_rejected(status):
+    from app.domain.mail import SendRejected
+
+    provider = GmailProvider(_StubService(_FailingMessages(_HttpError(status))))
+    with pytest.raises(SendRejected):
+        provider.send(OutboundMessage(to="a@example.com", subject="S", body="B"))
+
+
+@pytest.mark.parametrize(
+    "exc", [_HttpError(408), _HttpError(500), _HttpError(503), TimeoutError(), OSError()]
+)
+def test_send_keeps_ambiguous_errors_ambiguous(exc):
+    from app.domain.mail import SendRejected
+
+    provider = GmailProvider(_StubService(_FailingMessages(exc)))
+    with pytest.raises(Exception) as info:
+        provider.send(OutboundMessage(to="a@example.com", subject="S", body="B"))
+    assert not isinstance(info.value, SendRejected)
+
+
+def test_find_sent_searches_by_message_id_in_sent():
+    stub = _StubMessages([{"messages": [{"id": "g-1"}]}, {}], {})
+    provider = GmailProvider(_StubService(stub))
+    assert provider.find_sent("<draft-1@ai-inbox.invalid>") == "g-1"
+    assert stub.list_calls[0]["q"] == "rfc822msgid:draft-1@ai-inbox.invalid in:sent"
+    assert provider.find_sent("<draft-2@ai-inbox.invalid>") is None
+
+
+def test_parse_keeps_the_message_id_header():
+    payload = {
+        "mimeType": "text/plain",
+        "headers": HEADERS + [{"name": "Message-ID", "value": "<abc@mail.example.com>"}],
+        "body": {"data": _b64("hi")},
+    }
+    assert parse_gmail_message(_raw(payload)).rfc_message_id == "<abc@mail.example.com>"
+    assert parse_gmail_message(_raw({**payload, "headers": HEADERS})).rfc_message_id is None
+
+
+def test_send_scope_detection():
+    from app.mail.gmail import READONLY_SCOPE, SEND_SCOPE, has_send_scope
+
+    creds = type("C", (), {"granted_scopes": [READONLY_SCOPE], "scopes": [READONLY_SCOPE, SEND_SCOPE]})()
+    assert not has_send_scope(creds)  # what Google granted wins over what was asked
+    creds.granted_scopes = None
+    assert has_send_scope(creds)
 
 
 def test_build_raw_message_without_reply_headers():

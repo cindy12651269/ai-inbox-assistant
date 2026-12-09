@@ -16,7 +16,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.2 Domain core | #6 | none (c13b896) | Done |
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
 | 1.4 LangGraph flow | #8 | #53 | Done |
-| 1.5 Review API | #9 | | Todo |
+| 1.5 Review API and send layer | #9 | #65 | Done |
 | 1.6 PDF/scan extraction | #10 | | Todo |
 | 1.7 RAG knowledge base | #11 | | Todo |
 | 1.8 Long-term contact memory | #12 | | Todo |
@@ -32,6 +32,7 @@ Other Stage 1 issues:
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
+| #66 [1.5 follow-up] Send layer hardening | | Todo |
 
 ## Dev log
 
@@ -275,10 +276,85 @@ All findings from both passes were fixed in this PR, so there is no `[60 follow-
 - every #57 wording
 - worst-case timing for number-word runs and each new rule, under 0.1 s each
 
+### 2026-12-09 — PR #65: Review API and send layer (task 1.5, #9)
+
+**What shipped**
+- **Draft state machine** (`domain/drafts.py`, pure):
+  - States: `pending → approved | edited | rejected`, `→ sending → sent | send_failed | send_unknown`.
+  - `send_failed` (a definite refusal) may be retried by a reviewer. `send_unknown` (ambiguous) never can be directly.
+  - Only `reviewer:*` actors may approve, edit, reject, claim a send or resolve one as not sent.
+  - Approval stores a SHA-256 of the body, and a claim refuses a mismatch.
+  - Every allowed and forbidden (state, action) pair is tested.
+- **Review API** (`app/api/drafts.py`):
+  - List by status: org-scoped, keyset-paginated.
+  - Get one draft with its email, guardrail flags and reasons, cited passages and acks.
+  - Approve, edit-and-approve, reject with a reason, send, reconcile, resolve-send.
+- **Guardrail acknowledgement.**
+  - Approving a flagged draft needs every flag acknowledged.
+  - An edit re-runs the guardrail; the 422 lists the flags, new ones included.
+  - Who acknowledged what, against which body hash, is stored and audited.
+- **Optimistic locking** (`drafts.version`). Two reviewers: one wins, the other gets 409. A repeated approve or edit is a 200 no-op.
+- **Dev identity.** `X-Dev-Reviewer` and `X-Dev-Org` are required on every endpoint. 401 unless `DEV_REVIEWER_HEADER_ENABLED=true` and `APP_ENV` is not production. Temporary until 2.2.
+- **Org scoping.** Every query filters `org_id`; another org's draft is 404.
+- **Send layer** (`app/send/`, the only caller of `provider.send`, enforced by the architecture test):
+  - Consent is checked at send time, with the recipient's contact row locked. Missing or revoked consent, or an opt-out, blocks. Quiet hours and frequency limits defer, with the status unchanged.
+  - The claim is atomic (a conditional UPDATE) and committed before the provider call.
+  - One stable `Message-ID` per draft across attempts, and `find_sent` before any re-claim.
+  - Reconcile never resends. `resolve-send(not_sent)` is allowed only after the lease and a `find_sent` miss.
+  - A success that arrives after reconcile is still stored.
+  - The recipient always comes from the original message. Replies go in the original thread.
+- **Data.**
+  - `contacts` table: the consent source, seeded by `seed_demo` with one sender without consent and one opted out.
+  - `messages.rfc_message_id`.
+  - Migration `0004` with a status CHECK constraint and backfill. Its downgrade refuses while drafts are `sending`, `send_failed` or `send_unknown`.
+- **Gmail.**
+  - `send` and `find_sent` (`rfc822msgid:`). HTTP 4xx other than 408 becomes `SendRejected`; 408, 5xx and timeouts are ambiguous.
+  - 60 s HTTP timeout.
+  - `gmail_auth --check` prints only the granted scopes; consent uses `prompt=consent`.
+- **Bounded masking.** Free text in audit rows is cut to 2,000 chars before `pii.mask`, never mid-token or mid-number. Refs are refused over 255 chars. The guardrail refuses bodies over 5,000.
+
+**Key design decisions** ([ADR 0007](../decisions/0007-review-api-and-send-layer.md)): the states and retry rule, one Message-ID per draft with reconcile and resolve, the approval hash, optimistic locking, the per-recipient lock, the dev identity, contacts as the consent source, and the `pii.mask` input caps. It also records two remaining risks: search lag longer than the lease, and Gmail rewriting the Message-ID.
+
+**Property-based test.** A Hypothesis `RuleBasedStateMachine` runs random approve / edit / reject / send / retry / reconcile / resolve / consent / clock / provider-failure / crash / tamper steps, with a random search lag below the lease. It checks invariants A, B and C after every step. It catches each of four injected bugs:
+- no consent check
+- resolve at any time
+- `find_sent` that never finds anything
+- unknown outcomes treated as definite failures
+
+**Issues the reviewer found, and the fixes** (two passes of the read-only `reviewer` subagent):
+
+| Finding | Severity | Fix |
+|---|---|---|
+| A provider success that arrived after reconcile had marked the draft `send_unknown` was dropped. With search lag or a rewritten Message-ID, a later resolve and retry could send twice | Medium | The late success confirms the draft as `sent`. No transaction is held during the provider call. `SEND_LEASE_SECONDS` ≥ 300, and Gmail calls time out after 60 s |
+| Concurrent sends of two different drafts to one recipient could both pass the frequency check | Medium | The contact row is locked (`FOR UPDATE`) until the claim commits. The Postgres test passes 10/10 with the lock and fails 10/10 without it |
+| An all-digit provider message id made the audit write fail after a real send, so the draft could never be settled | Low | Provider ids go in the masked payload, not typed refs |
+| `drafts.send_error` stored raw exception text, which the API returned | Low | Masked and bounded before it is stored |
+| The late-success audit row named the wrong starting state and version | Low | The row records the real transition (`send_unknown → sent`) |
+
+Everything else the reviewer checked held, including (A), the flag acks, the version lock, the identity fail-closed, org isolation, recipient isolation, 408 handling and the downgrade refusal.
+
+**Live Postgres** (compose `db`, which was at 0002):
+
+| Step | Result |
+|---|---|
+| `alembic upgrade head` | 0002 → 0003 → 0004, no errors |
+| Round trip 0003 (`downgrade 0002`, `upgrade 0003`) | OK |
+| Round trip 0004 (`downgrade 0003`, `upgrade head`) | OK |
+| Schema drift (models vs Postgres) | none |
+| CHECK constraint | `ck_drafts_status_valid` with the 8 states |
+| Downgrade with a `sending` draft (scratch database) | refused: `cannot downgrade 0004: … (sending=1)`, schema and row unchanged |
+| `seed_demo` | `stored=0 duplicates=15`, `contacts=15`, `triaged=15 drafted=15` |
+| Concurrent claim races (`TEST_DATABASE_URL`) | 30/30 passed: 10 same-draft sends (one sent, one 409), 10 approve-vs-reject, 10 two-draft frequency races |
+| HTTP smoke test (uvicorn, fake provider) | consented: 200 `sent`; no consent: 409 `blocked`; opted out: 409 `blocked`; contact in local night: 202 `deferred`; second send: 409 |
+
+The 15 demo messages were stored before 0004, so they have no `rfc_message_id`. Their replies thread by `threadId` only.
+
+**Tests:** 707 collected: 677 run, plus 30 Postgres-only tests that are skipped without `TEST_DATABASE_URL`. The suite includes the per-revision migration round trip and worst-case `pii.mask` timing (under 200 ms each; measured about 25 ms).
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (369 tests after #60)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (677 + 30 Postgres-only after 1.5)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head

@@ -14,9 +14,14 @@ def is_uuid(value: str) -> bool:
     return bool(_UUID.fullmatch(value))
 
 
+# Refs are identifiers, never free text: anything longer is refused before it reaches `mask`.
+MAX_REF_LEN = 255
+
+
 def is_safe_ref(value: str) -> bool:
-    """True if `value` can be stored unmasked: a UUID, or text the PII masker leaves unchanged."""
-    return is_uuid(value) or mask(value) == value
+    """True if `value` can be stored unmasked: a UUID, or text of at most MAX_REF_LEN characters
+    that the PII masker leaves unchanged."""
+    return is_uuid(value) or (len(value) <= MAX_REF_LEN and mask(value) == value)
 
 
 def is_valid_ref_id(value: object) -> bool:

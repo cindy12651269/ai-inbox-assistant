@@ -13,3 +13,4 @@ build/
 dist/
 .secrets/
 *token*.json
+.hypothesis/

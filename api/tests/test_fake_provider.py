@@ -38,3 +38,33 @@ def test_send_records_without_network():
     msg_id = p.send(OutboundMessage(to="x@example.com", subject="Hi", body="Hello"))
     assert msg_id == "fake-sent-1"
     assert p.sent[0].to == "x@example.com"
+
+
+def test_failure_modes_and_search_lag():
+    from datetime import UTC, timedelta
+
+    import pytest
+
+    from app.domain.mail import SendRejected
+    from app.mail.fake import SimulatedCrash
+
+    now = [datetime(2026, 12, 9, 10, 0, tzinfo=UTC)]
+    p = FakeMailProvider(messages=[], clock=lambda: now[0], search_lag=timedelta(minutes=5))
+    out = OutboundMessage(to="x@example.com", subject="Hi", body="Hello", message_id="<m1@x>")
+
+    p.fail_next = "rejected"
+    with pytest.raises(SendRejected):
+        p.send(out)
+    p.fail_next = "timeout_not_sent"
+    with pytest.raises(TimeoutError):
+        p.send(out)
+    assert p.sent == []
+
+    p.fail_next = "crash_after_send"
+    with pytest.raises(SimulatedCrash):
+        p.send(out)
+    assert len(p.sent) == 1 and not isinstance(SimulatedCrash(), Exception)
+    assert p.find_sent("<m1@x>") is None  # not indexed yet
+    now[0] += timedelta(minutes=5)
+    assert p.find_sent("<m1@x>") == "fake-sent-1"
+    assert p.find_sent("<other@x>") is None
