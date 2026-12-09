@@ -20,3 +20,5 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+        env:
+          HYPOTHESIS_PROFILE: ci

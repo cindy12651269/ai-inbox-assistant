@@ -331,8 +331,8 @@ class SendMachine(RuleBasedStateMachine):
             assert len(earlier) < POLICY.max_sends
 
 
+# max_examples comes from the active profile (tests/conftest.py: dev 25, ci 100).
 SendMachine.TestCase.settings = settings(
-    max_examples=100,
     stateful_step_count=30,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
