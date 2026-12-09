@@ -1,8 +1,18 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 pytest.importorskip("sqlalchemy")
+
+# Hypothesis profiles: a quick default for local runs and the Stop hook, a thorough one for CI.
+# Select with HYPOTHESIS_PROFILE=ci (the CI workflow does).
+from hypothesis import settings as _hyp_settings  # noqa: E402
+
+_hyp_settings.register_profile("dev", max_examples=25)
+_hyp_settings.register_profile("ci", max_examples=100)
+_hyp_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
 
 from sqlalchemy import event  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
