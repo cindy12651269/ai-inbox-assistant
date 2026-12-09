@@ -16,7 +16,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.2 Domain core | #6 | none (c13b896) | Done |
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
 | 1.4 LangGraph flow | #8 | #53 | Done |
-| 1.5 Review API and send layer | #9 | PR_PLACEHOLDER | Done |
+| 1.5 Review API and send layer | #9 | #65 | Done |
 | 1.6 PDF/scan extraction | #10 | | Todo |
 | 1.7 RAG knowledge base | #11 | | Todo |
 | 1.8 Long-term contact memory | #12 | | Todo |
@@ -32,6 +32,7 @@ Other Stage 1 issues:
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
+| #66 [1.5 follow-up] Send layer hardening | | Todo |
 
 ## Dev log
 
@@ -275,7 +276,7 @@ All findings from both passes were fixed in this PR, so there is no `[60 follow-
 - every #57 wording
 - worst-case timing for number-word runs and each new rule, under 0.1 s each
 
-### 2026-12-09 — PR_PLACEHOLDER: Review API and send layer (task 1.5, #9)
+### 2026-12-09 — PR #65: Review API and send layer (task 1.5, #9)
 
 **What shipped**
 - **Draft state machine** (`domain/drafts.py`, pure):
