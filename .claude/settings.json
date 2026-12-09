@@ -1,6 +1,17 @@
 {
   "attribution": false,
   "permissions": {
+    "allow": [
+      "Bash(./scripts/check.sh)",
+      "Bash(cd api && pytest:*)",
+      "Bash(cd api && ruff:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",

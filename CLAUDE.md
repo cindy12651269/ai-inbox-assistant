@@ -13,6 +13,7 @@ Portfolio monorepo. `SPEC.md` is the definition of done: implement one task per 
 - Branch `task/<id>-<slug>`; PR body includes `Closes #<issue>` (use `.github/pull_request_template.md`).
 - Same PR: tick `SPEC.md`, update `docs/stages/stage-N-*.md` (task table + dev log), add an ADR in `docs/decisions/` for any design decision.
 - Low-severity reviewer findings go into ONE `type:follow-up` issue per task, as a checklist titled `[<task id> follow-up] <theme>`. If it already exists, add items to it; never open one issue per finding.
+- Risk tiers: tasks touching sending, auth, billing, data deletion or migrations need the plan reviewed by Cindy before approval; other tasks proceed after a brief plan.
 
 ## Conventions
 - Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2. Pure business rules live in `api/app/domain/` with no I/O.
