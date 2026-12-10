@@ -1,12 +1,14 @@
 """OCR abstraction: a document's bytes in, its text out as pages of lines of words (ADR 0008).
 
-Tesseract comes first (`app/ocr/tesseract.py`). Other backends implement the same protocol, so the
-same field parser runs on each of them and an eval can compare them fairly.
+Backends: Tesseract (`app/ocr/tesseract.py`) and a vision LLM (`app/ocr/vision.py`). The same field
+parser runs on each of them, so the eval compares them fairly.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
@@ -28,6 +30,9 @@ class OcrPage:
 class OcrResult:
     engine: str  # name and version, stored with the extraction
     pages: tuple[OcrPage, ...]
+    # The backend doubts a line. The parser sees confidence only inside the values it finds, so a
+    # doubtful title, or a label it could not match, would go unnoticed without this.
+    doubtful: bool = False
 
 
 class Unreadable(StrEnum):
@@ -36,6 +41,7 @@ class Unreadable(StrEnum):
     TOO_MANY_PAGES = "too_many_pages"
     IMAGE_TOO_LARGE = "image_too_large"
     TIMEOUT = "timeout"
+    INVALID_MODEL_OUTPUT = "invalid_model_output"  # the vision model's reply failed validation
 
 
 class DocumentUnreadable(Exception):
@@ -50,9 +56,41 @@ class OcrUnavailable(RuntimeError):
     """The backend itself is not usable (e.g. a missing program). No document is at fault."""
 
 
+@dataclass(frozen=True)
+class ModelCall:
+    """One model call, for the audit trail and the eval. It never carries any text of the document."""
+
+    model: str
+    page: int  # from 1
+    latency_ms: int
+    valid: bool
+    # None when the provider did not report them: unknown is never a made-up zero.
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: Decimal | None = None
+    error: str | None = None  # an exception type or a reason code, never a message
+
+    @property
+    def total_tokens(self) -> int | None:
+        if self.input_tokens is None or self.output_tokens is None:
+            return None
+        return self.input_tokens + self.output_tokens
+
+
+OnCall = Callable[[ModelCall], None]
+
+
+def ignore_call(call: ModelCall) -> None:
+    """Default `on_call`."""
+
+
 class OcrBackend(Protocol):
     name: str
 
-    def read(self, content: bytes, content_type: str) -> OcrResult:
-        """Read every page. Raise DocumentUnreadable or OcrUnavailable as described there."""
+    def read(self, content: bytes, content_type: str, on_call: OnCall = ignore_call) -> OcrResult:
+        """Read every page. Raise DocumentUnreadable or OcrUnavailable as described there.
+
+        `on_call` gets every model call as soon as it ends, failed ones too, so that a call that was
+        billed is recorded even when a later page raises.
+        """
         ...

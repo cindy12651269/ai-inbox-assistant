@@ -17,7 +17,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
 | 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API and send layer | #9 | #65 | Done |
-| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70 | In progress |
+| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70, #72 | Done |
 | 1.7 RAG knowledge base | #11 | | Todo |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
@@ -34,6 +34,7 @@ Other Stage 1 issues:
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 | #66 [1.5 follow-up] Send layer hardening | | Todo |
 | #68 [1.6a follow-up] Document extraction hardening | | Todo |
+| #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Todo |
 
 ## Dev log
 
@@ -435,10 +436,42 @@ This completes 1.6a. Task 1.6 stays open for 1.6b: the vision LLM backend, the b
 
 **Tests:** 1046 collected: 993 run, plus 53 Postgres-only tests.
 
+### 2026-12-10 — PR #72: vision LLM OCR and the OCR eval (task 1.6b, #10)
+
+This completes task 1.6. Line items moved to #68.
+
+**What shipped**
+- **Vision backend** behind `OcrBackend`, for Ollama and OpenAI. The model copies the page as text; the parser of 1.6a reads the fields. It is opt-in: `extract --backend vision`.
+- **Doubt:** any line the model is not certain of sends the document to review.
+- **Audit:** one `llm.call` row per page, committed as soon as the call ends.
+- **Eval:** `python -m app.cli.eval_ocr` writes [`evals/ocr.md`](../../evals/ocr.md) and exits with 1 if a wrong value skipped review.
+- No migration.
+
+**Key design decisions** are in [ADR 0010](../decisions/0010-vision-ocr-and-eval.md).
+
+**Reviewer findings** (one pass of the read-only `reviewer` subagent; the fixes did not get a second pass)
+
+| Finding | Severity | Fix |
+|---|---|---|
+| A line marked uncertain could still end in a `validated` document: a title, an unreadable label, a second currency | High | Any uncertain line sends the document to review |
+| A column gap returned as spaces, or two lines in one entry, gave a wrong vendor with full confidence | Medium | Runs of spaces count as a gap; a line break is invalid output |
+| An OpenAI connect timeout marked every document as unreadable | Medium | The run stops and the documents wait |
+| A database error could print field values | Medium | `hide_parameters` on the engine |
+| Model calls were audited only after the whole document | Medium | One commit per call |
+| A NUL in a reply caused an endless, billed retry on Postgres | Medium | Control characters are invalid output |
+| The eval showed failed documents as `needs_review` | Low | Shown as failed; exit code 1 if nothing was read |
+| `evals/ocr.md` has no vision numbers yet | Low | Needs a run with Ollama; keeping old results is in #71 |
+
+**Eval with real Tesseract:** 34/35 items right, 0 wrong values skipped review, 0/5 documents auto-validated. The PR #69 entry lists two documents as `validated`. That did not reproduce: `main` and this branch both miss the title line on four PDFs (Tesseract 5.5.5, poppler 26.12.0). See #71.
+
+**Eval with `qwen3-vl:8b`** (Ollama 0.40.21): 35/35 items right, 0 wrong values skipped review, 3/5 documents auto-validated, about 30 s per document. The sample is 5 synthetic documents. OpenAI vision has only been tested with mocks.
+
+**Tests:** 1123 collected: 1070 run, plus 53 Postgres-only tests, which were not run.
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (993 + 53 Postgres-only after 1.6a PR 2)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (1070 + 53 Postgres-only after 1.6b)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head

@@ -1,8 +1,10 @@
 """Read stored documents with OCR and store their fields (task 1.6a, ADR 0008).
 
 The document is loaded and that transaction is ended before OCR starts, so no transaction is open
-while OCR runs. The result and its audit row commit together. The unique key on `document_id` lets
-only one extraction exist per document: a run that loses that race stores nothing.
+while OCR runs. Each model call of a vision backend is audited in its own commit as soon as it ends: it
+was made (and maybe billed) whatever happens next. The result and its audit row commit together. The
+unique key on `document_id` lets only one extraction exist per document: a run that loses that race
+stores nothing.
 
 Audit rows carry ids, codes and counts. Field values never enter them.
 """
@@ -19,10 +21,10 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Document, Extraction
-from app.domain.extraction import ExtractionStatus, Issue, status_for, validate_document
-from app.domain.fields import empty_document, parse_document
+from app.domain.extraction import ExtractionStatus, Issue, ValidationResult, status_for, validate_document
+from app.domain.fields import ParsedDocument, empty_document, parse_document
 from app.domain.ids import is_valid_org_id
-from app.domain.ocr import DocumentUnreadable, OcrBackend, OcrUnavailable
+from app.domain.ocr import DocumentUnreadable, ModelCall, OcrBackend, OcrUnavailable, OnCall, ignore_call
 
 ACTOR = "system:extraction"
 
@@ -33,6 +35,59 @@ class ExtractionSummary:
     needs_review: int = 0
     skipped: int = 0  # another run extracted it meanwhile
     failed: int = 0  # unexpected error; the next run tries again
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What one document gave: the parsed fields, the issues and the resulting status."""
+
+    parsed: ParsedDocument
+    engine: str
+    pages: int
+    issues: tuple[Issue, ...]
+    status: ExtractionStatus
+
+
+def read_document(
+    backend: OcrBackend, content: bytes, content_type: str, on_call: OnCall = ignore_call
+) -> Reading:
+    """OCR, field parsing and validation, with no database. The OCR eval uses it too, so it measures
+    what production does. OcrUnavailable and unexpected errors propagate."""
+    try:
+        result = backend.read(content, content_type, on_call)
+    except DocumentUnreadable as exc:
+        issue = Issue("document", exc.code.value)
+        return Reading(empty_document(), backend.name, 0, (issue,), ExtractionStatus.NEEDS_REVIEW)
+    parsed = parse_document(result.pages)
+    checked = validate_document(
+        parsed.doc_type, list(parsed.fields), doc_type_certain=parsed.doc_type_certain
+    )
+    if result.doubtful:
+        checked = ValidationResult((*checked.issues, Issue("text", "low_confidence")))
+    return Reading(parsed, result.engine, len(result.pages), checked.issues, status_for(checked))
+
+
+def record_model_call(session: Session, call: ModelCall, *, entity: str, org_id: str) -> None:
+    """One `llm.call` audit row. The caller commits."""
+    record(
+        session,
+        actor=ACTOR,
+        action="llm.call",
+        entity=entity,
+        model=call.model,
+        tokens=call.total_tokens,
+        cost_usd=call.cost_usd,
+        latency_ms=call.latency_ms,
+        refs={
+            "org_id": org_id,
+            "step": "vision_ocr",
+            "page": call.page,
+            "valid": call.valid,
+            "input_tokens": call.input_tokens,
+            "output_tokens": call.output_tokens,
+            **({"error": call.error} if call.error else {}),
+        },
+    )
 
 
 def _existing(session: Session, org_id: str, document_id: uuid.UUID) -> uuid.UUID | None:
@@ -61,19 +116,14 @@ def extract_document(
     if done:
         return None
 
+    def audit(call: ModelCall) -> None:
+        record_model_call(session, call, entity=f"document:{document_id}", org_id=org_id)
+        session.commit()
+
     started = time.monotonic()
-    pages = 0
-    try:
-        result = backend.read(row.content, row.content_type)
-        parsed, engine, pages = parse_document(result.pages), result.engine, len(result.pages)
-        issues = validate_document(
-            parsed.doc_type, list(parsed.fields), doc_type_certain=parsed.doc_type_certain
-        )
-        problems, status = list(issues.issues), status_for(issues)
-    except DocumentUnreadable as exc:
-        parsed, engine = empty_document(), backend.name
-        problems, status = [Issue("document", exc.code.value)], ExtractionStatus.NEEDS_REVIEW
+    reading = read_document(backend, row.content, row.content_type, audit)
     latency_ms = int((time.monotonic() - started) * 1000)
+    parsed, engine, status = reading.parsed, reading.engine, reading.status
 
     fields = [asdict(f) for f in parsed.fields]
     extraction = Extraction(
@@ -83,7 +133,7 @@ def extract_document(
         doc_type=parsed.doc_type.value,
         fields=fields,
         original_fields=fields,
-        issues=[asdict(i) for i in problems],
+        issues=[asdict(i) for i in reading.issues],
         ocr_engine=engine,
         version=1,
     )
@@ -108,8 +158,8 @@ def extract_document(
             "document_id": document_id,
             "status": status.value,
             "doc_type": parsed.doc_type.value,
-            "pages": pages,
-            "issues": [f"{i.field}:{i.problem}" for i in problems],
+            "pages": reading.pages,
+            "issues": [f"{i.field}:{i.problem}" for i in reading.issues],
         },
         model=engine,
         latency_ms=latency_ms,

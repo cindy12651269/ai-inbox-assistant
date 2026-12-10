@@ -102,8 +102,8 @@ def test_one_failing_document_does_not_block_the_others(session):
     store(session, 2, content=PDF + b"2")
 
     class FailsOnce(FakeOcrBackend):
-        def read(self, content, content_type):
-            result = super().read(content, content_type)
+        def read(self, content, content_type, *args):
+            result = super().read(content, content_type, *args)
             if len(self.reads) == 1:
                 raise RuntimeError("secret text from the document")
             return result
@@ -210,7 +210,7 @@ def test_any_image_decoding_error_is_a_corrupt_file(monkeypatch):
 
     from PIL import Image, ImageOps
 
-    from app.ocr.tesseract import _image
+    from app.ocr.images import _image
 
     def broken_exif(image):
         raise struct.error("unpack requires a buffer of 4 bytes")
@@ -219,7 +219,7 @@ def test_any_image_decoding_error_is_a_corrupt_file(monkeypatch):
     Image.new("L", (20, 20)).save(out, "JPEG")
     monkeypatch.setattr(ImageOps, "exif_transpose", broken_exif)
     with pytest.raises(DocumentUnreadable) as info:
-        _image(out.getvalue())
+        _image(out.getvalue(), 2400)
     assert info.value.code is Unreadable.CORRUPT
 
 
@@ -249,5 +249,5 @@ def test_real_tesseract_refuses_long_encrypted_and_huge_files(monkeypatch):
     assert code(pdf(1, encrypt=StandardEncryption("secret"))) is Unreadable.ENCRYPTED
     out = io.BytesIO()
     Image.new("L", (200, 200)).save(out, "PNG")
-    monkeypatch.setattr("app.ocr.tesseract.MAX_IMAGE_PIXELS", 100)
+    monkeypatch.setattr("app.ocr.images.MAX_IMAGE_PIXELS", 100)
     assert code(out.getvalue(), "image/png") is Unreadable.IMAGE_TOO_LARGE

@@ -1,0 +1,152 @@
+"""Compare the OCR backends on the synthetic PDFs, print a table for each and write evals/ocr.md.
+
+Usage: python -m app.cli.eval_ocr [--out PATH]
+
+Tesseract always runs if it is installed. A vision model runs only if LLM_PROVIDER chooses it
+(ollama needs OLLAMA_VISION_MODEL), and only with DATABASE_URL, because every model call writes an
+audit row. A backend that cannot run is listed as skipped. Exit code 1 if any wrong value skipped
+review, or if a backend that ran gave no result for any document.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from collections.abc import Callable, Sequence
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.db.models import AuditLog
+from app.db.session import make_engine, make_sessionmaker
+from app.domain.documents import PDF
+from app.domain.ocr import ModelCall, OcrBackend, OcrUnavailable
+from app.domain.ocr_eval import BackendReport, DocumentScore, failed_document, render_report, score_document
+from app.fixtures import document_bytes, gold
+from app.llm.base import LLMConfigError
+from app.ocr.tesseract import TesseractBackend
+from app.ocr.vision import make_vision_backend
+from app.services.extraction import read_document, record_model_call
+
+DEFAULT_OUT = Path(__file__).resolve().parents[3] / "evals" / "ocr.md"
+ORG_ID = "eval"
+
+# Called with the document name and each model call, as soon as the call ends.
+Audit = Callable[[str, ModelCall], None]
+
+
+def no_audit(name: str, call: ModelCall) -> None:
+    """For a backend that makes no model call."""
+
+
+def evaluate(label: str, backend: OcrBackend, audit: Audit = no_audit) -> BackendReport:
+    """Skipped only if the first document finds the backend unavailable. A later failure counts as
+    errors, so a wrong value that was already seen is never hidden behind "skipped"."""
+    scores: list[DocumentScore] = []
+    for name, expected in gold().items():
+        calls: list[ModelCall] = []
+
+        def on_call(call: ModelCall, name: str = name, calls: list[ModelCall] = calls) -> None:
+            calls.append(call)
+            audit(name, call)
+
+        started = time.monotonic()
+        try:
+            reading = read_document(backend, document_bytes(name), PDF, on_call)
+        except SQLAlchemyError:
+            raise  # the audit row was not written: stop, do not call the model again
+        except Exception as exc:
+            if isinstance(exc, OcrUnavailable) and not scores:
+                return BackendReport(label, skipped=str(exc))
+            # The type only: a message could quote the document.
+            scores.append(
+                failed_document(name, type(exc).__name__, latency_ms=_ms(started), calls=tuple(calls))
+            )
+            continue
+        scores.append(
+            score_document(
+                name,
+                reading.parsed,
+                reading.status,
+                reading.issues,
+                expected,
+                latency_ms=_ms(started),
+                calls=tuple(calls),
+            )
+        )
+    return BackendReport(label, tuple(scores))
+
+
+def _ms(started: float) -> int:
+    return int((time.monotonic() - started) * 1000)
+
+
+def _evaluate_vision(provider: str, settings: Settings) -> BackendReport:
+    label = f"Vision LLM ({provider})"
+    if settings.llm_provider != provider.lower():
+        return BackendReport(label, skipped=f"LLM_PROVIDER is not {provider.lower()}")
+    try:
+        backend = make_vision_backend(settings)
+    except LLMConfigError as exc:
+        return BackendReport(label, skipped=str(exc))
+    label = f"{label}: {backend.name.removeprefix('vision ')}"
+    if not settings.database_url:
+        return BackendReport(label, skipped="DATABASE_URL is not set (model calls must be audited)")
+    engine = make_engine(settings.database_url)
+    try:
+        with make_sessionmaker(engine)() as session:
+            try:
+                session.execute(select(AuditLog.id).limit(1))
+                session.rollback()
+            except SQLAlchemyError:
+                return BackendReport(
+                    label, skipped="the audit database is not reachable or not migrated (DATABASE_URL)"
+                )
+            return evaluate(label, backend, _auditor(session))
+    finally:
+        engine.dispose()
+
+
+def _auditor(session: Session) -> Audit:
+    def audit(name: str, call: ModelCall) -> None:
+        record_model_call(session, call, entity=f"eval:ocr/{name}", org_id=ORG_ID)
+        session.commit()
+
+    return audit
+
+
+def run(settings: Settings) -> list[BackendReport]:
+    return [
+        evaluate("Tesseract", TesseractBackend()),
+        _evaluate_vision("Ollama", settings),
+        _evaluate_vision("OpenAI", settings),
+    ]
+
+
+def finish(reports: Sequence[BackendReport], out: Path) -> int:
+    """Print and write the report, then return the exit code."""
+    text = render_report(reports, date=date.today().isoformat())
+    print(text)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+    print(f"written to {out}")
+    return 0 if all(r.passed for r in reports) else 1
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    args = parser.parse_args(argv)
+    if code := finish(run(Settings.from_env()), args.out):
+        sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

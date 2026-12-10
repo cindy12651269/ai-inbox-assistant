@@ -99,7 +99,7 @@ curl $H -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 2}'
 `seed_demo` creates one contact per demo sender with email consent, except
 `newsletter@example.net` (no consent) and `procurement@northwind.example.org` (opted out).
 
-### Documents (task 1.6a)
+### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
 number, dates, total and currency are extracted with a confidence. Anything doubtful is marked
@@ -112,6 +112,24 @@ python -m app.cli.seed_demo       # stores the demo invoices with their emails
 python -m app.cli.extract         # validated=… needs_review=… skipped=… failed=…
 python -m app.cli.make_documents  # only to rebuild the synthetic PDFs in app/fixtures/documents
 ```
+
+**Vision LLM instead of Tesseract (opt-in).** The model copies the page as text; the same parser then
+reads the fields. With `LLM_PROVIDER=openai` it uses `OPENAI_MODEL`; that path is tested with mocks only.
+See [ADR 0010](docs/decisions/0010-vision-ocr-and-eval.md).
+
+```bash
+brew install ollama && brew services start ollama
+ollama pull qwen3-vl:8b           # 6 GB; needs a current Ollama (tested on 0.40.21)
+export LLM_PROVIDER=ollama OLLAMA_VISION_MODEL=qwen3-vl:8b LLM_TIMEOUT_SECONDS=300
+python -m app.cli.eval_ocr        # compare the backends first: writes evals/ocr.md
+python -m app.cli.extract --backend vision
+```
+
+The committed [results](evals/ocr.md) come from only 5 synthetic documents. They show how the backends
+did on those five files, not how accurate they are in general.
+
+The eval needs `DATABASE_URL` for the vision model, because every model call is audited. It exits with
+1 if any wrong value skipped review.
 
 Emails stored before this feature have no files. To try it on an older database, use a new org:
 add `--org docs-demo` to both commands.
@@ -138,7 +156,7 @@ the code never reads `.env` itself). Each CLI prints the LLM it uses before tria
 |---|---|---|
 | `baseline`, or unset with no model setting | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
 | `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Completions with strict JSON-schema structured outputs. Optional `OPENAI_BASE_URL`. Set `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK` (USD per million tokens) to record cost; without them cost is stored as unknown (null), not zero. |
-| `ollama` | `OLLAMA_MODEL` | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
+| `ollama` | `OLLAMA_MODEL` (triage), `OLLAMA_VISION_MODEL` (vision OCR; no default) | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
 
 `LLM_TIMEOUT_SECONDS` (default 60) applies to both providers. A provider that is selected but
 missing settings is an error; it never falls back to the baseline silently. So is `OPENAI_MODEL` or
