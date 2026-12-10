@@ -59,7 +59,7 @@ def test_parse_multipart_prefers_plain_and_lists_attachments():
     }
     msg = parse_gmail_message(_raw(payload))
     assert msg.body == "plain body"
-    assert msg.attachments == ("INV-1.pdf",)
+    assert [(a.filename, a.content_type) for a in msg.attachments] == [("INV-1.pdf", "application/pdf")]
 
 
 def test_parse_html_only_strips_tags():
@@ -278,7 +278,7 @@ def test_parse_fetches_attachment_referenced_body():
     assert msg.body == long_text.strip()
 
 
-def test_parse_does_not_fetch_real_attachments():
+def test_parse_never_downloads_file_attachments():
     payload = {
         "mimeType": "multipart/mixed",
         "headers": HEADERS,
@@ -289,7 +289,7 @@ def test_parse_does_not_fetch_real_attachments():
     }
 
     def fetch(att_id):
-        raise AssertionError("file attachments must not be downloaded")
+        raise AssertionError("parsing must not download file attachments")
 
     assert parse_gmail_message(_raw(payload), fetch_attachment=fetch).body == "short"
 
@@ -307,3 +307,43 @@ def test_provider_fetches_referenced_body_via_attachments_api():
 
     assert msgs[0].body == long_text
     assert stub.attachment_calls == [{"userId": "me", "messageId": "big", "id": "att-1"}]
+
+
+def _file_part(body, *, filename="a.pdf", mime="application/pdf", disposition=None):
+    headers = [{"name": "Content-Disposition", "value": disposition}] if disposition else []
+    return {"mimeType": mime, "filename": filename, "body": body, "headers": headers}
+
+
+def _message_with(*parts):
+    return _raw({"mimeType": "multipart/mixed", "headers": HEADERS, "parts": list(parts)}, msg_id="m1")
+
+
+def test_attachment_load_downloads_through_the_attachments_api():
+    raw = _message_with(_file_part({"attachmentId": "a1", "size": 9}))
+    stub = _StubMessages([{"messages": [{"id": "m1"}]}], {"m1": raw}, {("m1", "a1"): _b64("%PDF-1.4\n")})
+    (msg,) = GmailProvider(_StubService(stub)).fetch_new(datetime(2026, 11, 1, tzinfo=UTC))
+    assert stub.attachment_calls == []  # described, not downloaded
+    (attachment,) = msg.attachments
+    assert attachment.size == 9 and not attachment.inline
+    assert attachment.load() == b"%PDF-1.4\n"
+    assert stub.attachment_calls == [{"userId": "me", "messageId": "m1", "id": "a1"}]
+
+
+def test_each_attachment_loads_its_own_bytes():
+    msg = parse_gmail_message(
+        _message_with(
+            _file_part({"data": _b64("%PDF-one")}),
+            _file_part({"data": _b64("%PDF-two")}),
+            _file_part({"data": "A"}),  # broken base64 for good: empty, not an error on every fetch
+        )
+    )
+    assert [a.load() for a in msg.attachments] == [b"%PDF-one", b"%PDF-two", b""]
+
+
+def test_inline_disposition_is_kept():
+    msg = parse_gmail_message(
+        _message_with(
+            _file_part({"data": ""}, filename="logo.png", mime="image/png", disposition="inline; filename=x")
+        )
+    )
+    assert msg.attachments[0].inline

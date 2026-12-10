@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -23,9 +24,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType
 from app.domain.drafts import DraftStatus
+from app.domain.extraction import ExtractionStatus
 
 DRAFT_STATUSES = tuple(s.value for s in DraftStatus)
 DRAFT_STATUS_CHECK = "status IN (" + ", ".join(f"'{s}'" for s in DRAFT_STATUSES) + ")"
+EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in ExtractionStatus) + ")"
 
 
 def _now() -> datetime:
@@ -128,6 +131,69 @@ class Contact(Base):
     consents: Mapped[list[str]] = mapped_column(JSONType, default=list)  # domain.consent.Channel values
     opted_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Document(Base):
+    """A stored file. The same bytes are stored once per org, however many messages carry them;
+    another org never shares the row (ADR 0008)."""
+
+    __tablename__ = "documents"
+    __table_args__ = (UniqueConstraint("org_id", "sha256", name="uq_documents_org_sha256"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    content_type: Mapped[str] = mapped_column(String(64))  # from the bytes, not the sender
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    # Deferred: listing documents must not load every file.
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class MessageAttachment(Base):
+    """Which message carried which document, under which file name."""
+
+    __tablename__ = "message_attachments"
+    __table_args__ = (
+        UniqueConstraint("message_id", "document_id", name="uq_message_attachments_message_document"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"))
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), index=True)
+    # The sender's file name: may contain a person's name, so it is never logged or audited.
+    filename: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Extraction(Base):
+    """The fields read from a document, and their review state (ADR 0008)."""
+
+    __tablename__ = "extractions"
+    __table_args__ = (
+        CheckConstraint(EXTRACTION_STATUS_CHECK, name="status_valid"),
+        Index("ix_extractions_org_status_created", "org_id", "status", "created_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    # One extraction per document: a concurrent or repeated run can never create a second one.
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(16))
+    doc_type: Mapped[str] = mapped_column(String(16))
+    # [{"name", "value", "confidence", "page"}] for every field in domain.extraction.FIELD_NAMES.
+    fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    # As first extracted; `fields` holds the reviewer's corrections, if any.
+    original_fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    issues: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list)  # [{"field", "problem"}]
+    ocr_engine: Mapped[str] = mapped_column(String(128))
+    # Optimistic lock, as on drafts.
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    reviewed_by: Mapped[str | None] = mapped_column(String(255))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejection_reason: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class AuditLog(Base):

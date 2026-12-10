@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from app.domain.mail import InboundMessage
+from app.domain.mail import InboundAttachment, InboundMessage
+from app.fixtures import DOCUMENTS_DIR, document_bytes
 
 CATEGORIES = ("quote", "complaint", "invoice", "scheduling", "other")
 
@@ -24,6 +25,17 @@ def _at(day: int, hour: int) -> datetime:
     return datetime(2026, 11, day, hour, 0, tzinfo=UTC)
 
 
+def _attachment(name: str) -> InboundAttachment:
+    """A file from `app/fixtures/documents`. A name with no file there loads as empty, and ingest
+    rejects it, like a broken attachment on a real mail."""
+    known = (DOCUMENTS_DIR / name).is_file()
+    return InboundAttachment(
+        filename=name,
+        content_type="application/pdf" if name.endswith(".pdf") else "image/jpeg",
+        load=lambda: document_bytes(name) if known else b"",
+    )
+
+
 def _m(
     n: int, thread: int, sender: str, subject: str, body: str, when: datetime, *att: str
 ) -> InboundMessage:
@@ -34,7 +46,7 @@ def _m(
         subject=subject,
         body=body,
         received_at=when,
-        attachments=tuple(att),
+        attachments=tuple(_attachment(name) for name in att),
         rfc_message_id=f"<fake-{n:03d}@mail.example.com>",
     )
 
@@ -64,7 +76,8 @@ SEED_EMAILS: tuple[SeedEmail, ...] = (
         "Attached is invoice INV-2026-1107 for $1,240.00, due within 30 days.",
         _at(9, 10), "INV-2026-1107.pdf")),
     SeedEmail("invoice", _m(8, 8, "accounts@example.org", "Overdue invoice reminder",
-        "Invoice INV-2026-0981 ($560.00) is now 15 days overdue. Please arrange payment.", _at(10, 9))),
+        "Invoice INV-2026-0981 ($560.00) is now 15 days overdue. Please arrange payment.",
+        _at(10, 9), "INV-2026-0981.pdf")),
     SeedEmail("invoice", _m(9, 9, "lisa.wong@example.com", "Can I get an invoice for my order?",
         "I need a proper invoice with our tax ID 12345678 for last week's purchase.", _at(11, 13))),
     # scheduling

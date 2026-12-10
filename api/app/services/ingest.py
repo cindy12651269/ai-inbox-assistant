@@ -1,4 +1,4 @@
-"""Fetch new mail from a provider, store it with dedup, and audit every fetch."""
+"""Fetch new mail from a provider, store it and its attachments with dedup, and audit every fetch."""
 
 from __future__ import annotations
 
@@ -11,10 +11,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import Message
+from app.db.models import Message, MessageAttachment
 from app.domain.ids import is_safe_ref, is_valid_org_id
 from app.domain.mail import InboundMessage, MailProvider
 from app.domain.pii import mask
+from app.services.documents import Downloaded, download, store_documents
 
 # Identifier columns are never truncated: a cut id could merge two different messages or threads.
 _ID_FIELDS = ("provider_id", "thread_id")
@@ -34,6 +35,9 @@ class IngestResult:
     rejected: int
     message_ids: tuple[str, ...]
     rejected_provider_ids: tuple[str, ...] = ()
+    documents_stored: int = 0
+    documents_reused: int = 0  # bytes the org already had
+    attachment_rejections: tuple[str, ...] = ()  # domain.documents.Rejection codes
 
 
 def column_limit(field: str) -> int | None:
@@ -104,7 +108,12 @@ def fetch_and_store(
     since: datetime,
     actor: str = "system",
 ) -> IngestResult:
-    """Fetch messages newer than `since`, insert the ones not stored yet, and write one audit row.
+    """Fetch messages newer than `since`, insert the ones not stored yet with their attachments, and
+    write one audit row.
+
+    No network call happens inside a database transaction (ADR 0008): the new messages are found
+    first and that read is committed, then every attachment is downloaded and checked, then one
+    transaction stores documents, messages, links and the audit row together.
 
     Commits the session. If fetching or storing fails, nothing from the batch is kept, a
     `mail.fetch_failed` audit row (with the failing stage) is committed, and the error is re-raised.
@@ -128,7 +137,10 @@ def fetch_and_store(
         stage = "store"
         stored: list[Message] = []
         rejected: list[str] = []
+        new: list[tuple[InboundMessage, Downloaded]] = []
         seen = _existing_ids(session, org_id, provider.name, [m.provider_id for m in inbound])
+        session.commit()  # ends the read transaction before any download
+        stage = "attachments"
         for m in inbound:
             if not _ids_fit(m):
                 rejected.append(_rejected_ref(m.provider_id))
@@ -136,6 +148,10 @@ def fetch_and_store(
             if m.provider_id in seen:
                 continue
             seen.add(m.provider_id)
+            new.append((m, download(m)))
+        stage = "store"
+        documents = store_documents(session, org_id, {f.sha256: f for _, d in new for f in d.files})
+        for m, downloaded in new:
             row = _to_row(org_id, provider.name, m)
             try:
                 # Savepoint per row: a concurrent insert of the same id only skips that row.
@@ -148,6 +164,16 @@ def fetch_and_store(
                     raise
                 continue
             stored.append(row)
+            session.add_all(
+                MessageAttachment(
+                    org_id=org_id,
+                    message_id=row.id,
+                    document_id=documents[f.sha256].id,
+                    filename=f.filename,
+                )
+                for f in downloaded.files
+            )
+        session.flush()
     except Exception as exc:
         cleanup = "rollback"
         try:
@@ -177,6 +203,7 @@ def fetch_and_store(
             raise exc from cleanup_exc
         raise
 
+    new_document_ids = [d.id for d in documents.values() if d.created]
     result = IngestResult(
         fetched=len(inbound),
         stored=len(stored),
@@ -184,6 +211,9 @@ def fetch_and_store(
         rejected=len(rejected),
         message_ids=tuple(str(r.id) for r in stored),
         rejected_provider_ids=tuple(rejected),
+        documents_stored=len(new_document_ids),
+        documents_reused=len(documents) - len(new_document_ids),
+        attachment_rejections=tuple(r.value for _, d in new for r in d.rejections),
     )
     record(
         session,
@@ -198,6 +228,10 @@ def fetch_and_store(
             "rejected": result.rejected,
             "message_ids": [r.id for r in stored],
             "rejected_provider_ids": list(result.rejected_provider_ids),
+            # Codes and ids only: a file name can contain a person's name.
+            "document_ids": new_document_ids,
+            "documents_reused": result.documents_reused,
+            "attachment_rejections": list(result.attachment_rejections),
         },
         latency_ms=elapsed_ms(),
     )

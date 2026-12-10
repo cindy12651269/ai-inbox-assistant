@@ -73,6 +73,20 @@ def test_architecture_check_catches_a_send_call():
     assert len(list(_send_calls(tree))) == 2
 
 
+OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")
+
+
+def test_only_the_ocr_backends_and_the_generator_import_ocr_libraries():
+    offenders = [
+        f"{rel}: {m}"
+        for rel, tree in _modules()
+        if rel.parts[0] != "ocr" and str(rel) != "cli/make_documents.py"
+        for m in _imports(tree)
+        if m.split(".")[0] in OCR_LIBRARIES
+    ]
+    assert offenders == []
+
+
 NETWORK_SDKS = ("openai", "anthropic", "httpx", "requests", "googleapiclient")
 # The flow reaches models only through `app.llm.base.LLMProvider`; provider SDKs live in `app/llm/`.
 SDK_FREE_PACKAGES = ("domain", "flow", "retrieval", "services", "send", "api")

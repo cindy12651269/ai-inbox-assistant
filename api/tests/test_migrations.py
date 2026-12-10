@@ -20,7 +20,15 @@ from app.db import models  # noqa: E402,F401
 from app.db.base import Base  # noqa: E402
 
 API_DIR = Path(__file__).resolve().parent.parent
-TABLES = {"messages", "audit_log", "drafts", "contacts"}
+TABLES = {
+    "messages",
+    "audit_log",
+    "drafts",
+    "contacts",
+    "documents",
+    "message_attachments",
+    "extractions",
+}
 
 
 def _config(url: str) -> Config:
@@ -141,7 +149,7 @@ def test_0004_downgrade_refuses_new_send_states_and_changes_nothing(tmp_path, st
     command.upgrade(cfg, "0003")
     engine = create_engine(url)
     did = _seed_0003(engine)
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0004")
     with engine.begin() as conn:
         conn.execute(text("UPDATE drafts SET status = :s WHERE id = :id"), {"s": state, "id": did.hex})
     before = _schema(engine)
@@ -163,9 +171,55 @@ def test_0004_downgrade_allowed_once_send_state_is_settled(tmp_path):
     command.upgrade(cfg, "0003")
     engine = create_engine(url)
     did = _seed_0003(engine)
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0004")
     with engine.begin() as conn:
         conn.execute(text("UPDATE drafts SET status = 'sent' WHERE id = :id"), {"id": did.hex})
     command.downgrade(cfg, "0003")
     assert "contacts" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
+def test_0005_downgrade_drops_stored_files_and_keeps_messages_and_drafts(tmp_path):
+    url = f"sqlite:///{tmp_path / 'f.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0003")
+    engine = create_engine(url)
+    _seed_0003(engine)
+    command.upgrade(cfg, "0005")
+    doc, now = uuid.uuid4().hex, "2026-12-10 00:00:00"
+    with engine.begin() as conn:
+        mid = conn.execute(text("SELECT id FROM messages")).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO documents (id, org_id, sha256, content_type, size_bytes, content, created_at)"
+                " VALUES (:d, 'acme', 'abc', 'application/pdf', 4, x'25504446', :now)"
+            ),
+            {"d": doc, "now": now},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO message_attachments (id, org_id, message_id, document_id, filename, created_at)"
+                " VALUES (:i, 'acme', :m, :d, 'a.pdf', :now)"
+            ),
+            {"i": uuid.uuid4().hex, "m": mid, "d": doc, "now": now},
+        )
+        insert_extraction = text(
+            "INSERT INTO extractions (id, org_id, document_id, status, doc_type, fields, original_fields,"
+            " issues, ocr_engine, created_at)"
+            " VALUES (:i, 'acme', :d, :status, 'invoice', '[]', '[]', '[]', 'fake 1', :now)"
+        )
+        values = {"i": uuid.uuid4().hex, "d": doc, "now": now}
+        conn.execute(insert_extraction, {**values, "status": "corrected"})
+    with pytest.raises(Exception, match="(?i)check"), engine.begin() as conn:
+        conn.execute(text("UPDATE extractions SET status = 'bogus'"))
+
+    command.downgrade(cfg, "0004")  # unlike 0004, never refuses (ADR 0008)
+    assert not {"documents", "message_attachments", "extractions"} & set(inspect(engine).get_table_names())
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM messages")).scalar_one() == 1
+        assert conn.execute(text("SELECT count(*) FROM drafts")).scalar_one() == 1
+
+    command.upgrade(cfg, "0005")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM documents")).scalar_one() == 0
     engine.dispose()

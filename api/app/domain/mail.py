@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
+
+
+@dataclass(frozen=True)
+class InboundAttachment:
+    """A file on a message. `load` fetches its bytes and may use the network, so it is called only
+    for messages that are not stored yet, and never inside a database transaction (ADR 0008)."""
+
+    filename: str
+    content_type: str  # as declared by the sender; never trusted
+    load: Callable[[], bytes] = field(repr=False, compare=False)
+    size: int | None = None  # as declared by the provider, if known
+    inline: bool = False  # Content-Disposition: inline
 
 
 @dataclass(frozen=True)
@@ -15,7 +28,7 @@ class InboundMessage:
     subject: str
     body: str
     received_at: datetime
-    attachments: tuple[str, ...] = field(default_factory=tuple)
+    attachments: tuple[InboundAttachment, ...] = field(default_factory=tuple)
     # RFC 5322 Message-ID header of the message, if the provider gives one (threads replies).
     rfc_message_id: str | None = None
 

@@ -99,6 +99,23 @@ curl $H -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 2}'
 `seed_demo` creates one contact per demo sender with email consent, except
 `newsletter@example.net` (no consent) and `procurement@northwind.example.org` (opted out).
 
+### Documents (task 1.6a)
+
+PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
+number, dates, total and currency are extracted with a confidence. Anything doubtful is marked
+`needs_review`. See [ADR 0008](docs/decisions/0008-document-storage-and-ocr.md).
+
+```bash
+brew install tesseract poppler    # macOS; the Docker image already has both
+cd api
+python -m app.cli.seed_demo       # stores the demo invoices with their emails
+python -m app.cli.extract         # validated=… needs_review=… skipped=… failed=…
+python -m app.cli.make_documents  # only to rebuild the synthetic PDFs in app/fixtures/documents
+```
+
+Emails stored before this feature have no files. To try it on an older database, use a new org:
+add `--org docs-demo` to both commands.
+
 ### LLM provider
 
 Pick the model with environment variables (exported in your shell or injected by Docker Compose;
