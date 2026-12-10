@@ -119,11 +119,14 @@ See [ADR 0010](docs/decisions/0010-vision-ocr-and-eval.md).
 
 ```bash
 brew install ollama && brew services start ollama
-ollama pull qwen2.5vl:7b          # 6 GB
-export LLM_PROVIDER=ollama OLLAMA_VISION_MODEL=qwen2.5vl:7b LLM_TIMEOUT_SECONDS=300
+ollama pull qwen3-vl:8b           # 6 GB; needs a current Ollama (tested on 0.40.21)
+export LLM_PROVIDER=ollama OLLAMA_VISION_MODEL=qwen3-vl:8b LLM_TIMEOUT_SECONDS=300
 python -m app.cli.eval_ocr        # compare the backends first: writes evals/ocr.md
 python -m app.cli.extract --backend vision
 ```
+
+The committed [results](evals/ocr.md) come from only 5 synthetic documents. They show how the backends
+did on those five files, not how accurate they are in general.
 
 The eval needs `DATABASE_URL` for the vision model, because every model call is audited. It exits with
 1 if any wrong value skipped review.

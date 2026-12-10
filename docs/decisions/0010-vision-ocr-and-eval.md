@@ -35,6 +35,8 @@ Task 1.6 needs a vision LLM as a second OCR backend, and an eval that compares t
 
 `LLM_PROVIDER` chooses the provider. Ollama needs `OLLAMA_VISION_MODEL`, with no default, because a text-only `OLLAMA_MODEL` cannot read images. OpenAI uses `OPENAI_MODEL` and its prices, and is tested with mocks only.
 
+The documented Ollama model is `qwen3-vl:8b`, which needs a current Ollama (tested on 0.40.21).
+
 ### Audit
 
 One `llm.call` row per page: model, tokens, cost, latency, validity. No text and no field value. Each row is committed as soon as its call ends, so it survives a lost race, an error on a later page or a killed process. The engine sets `hide_parameters`, so a database error cannot print field values.

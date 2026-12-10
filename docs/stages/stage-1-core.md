@@ -464,7 +464,7 @@ This completes task 1.6. Line items moved to #68.
 
 **Eval with real Tesseract:** 34/35 items right, 0 wrong values skipped review, 0/5 documents auto-validated. The PR #69 entry lists two documents as `validated`. That did not reproduce: `main` and this branch both miss the title line on four PDFs (Tesseract 5.5.5, poppler 26.12.0). See #71.
 
-**Not done:** no real vision model has been run.
+**Eval with `qwen3-vl:8b`** (Ollama 0.40.21): 35/35 items right, 0 wrong values skipped review, 3/5 documents auto-validated, about 30 s per document. The sample is 5 synthetic documents. OpenAI vision has only been tested with mocks.
 
 **Tests:** 1123 collected: 1070 run, plus 53 Postgres-only tests, which were not run.
 
