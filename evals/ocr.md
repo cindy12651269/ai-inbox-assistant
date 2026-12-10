@@ -13,22 +13,40 @@ and their `gold.json`. Each document has 7 items:
 | **Wrong value that skipped review** (must be 0) | **0** |
 | Documents failed (no result) | 0/5 |
 | Wrong but not flagged, in a document sent to review | 0 |
-| Mean latency per document | 0.25 s |
+| Mean latency per document | 0.29 s |
 | Model calls | 0 |
 | Tokens | 0 |
 | Cost | $0 (no model) |
 
 | Document | Correct | Wrong items | Result | Issues | Latency |
 |---|---|---|---|---|---|
-| INV-2026-1107.pdf | 6/7 | document_number | needs_review | document_number:low_confidence, doc_type:low_confidence | 0.28 s |
-| INV-2026-0981.pdf | 7/7 | none | needs_review | document_number:low_confidence | 0.24 s |
-| Q-2026-0114.pdf | 7/7 | none | needs_review | doc_type:low_confidence | 0.24 s |
-| INV-2026-1152-no-total.pdf | 7/7 | none | needs_review | total:missing, doc_type:low_confidence | 0.25 s |
+| INV-2026-1107.pdf | 6/7 | document_number | needs_review | document_number:low_confidence, doc_type:low_confidence | 0.41 s |
+| INV-2026-0981.pdf | 7/7 | none | needs_review | document_number:low_confidence | 0.26 s |
+| Q-2026-0114.pdf | 7/7 | none | needs_review | doc_type:low_confidence | 0.28 s |
+| INV-2026-1152-no-total.pdf | 7/7 | none | needs_review | total:missing, doc_type:low_confidence | 0.26 s |
 | INV-2026-2087-eur.pdf | 7/7 | none | needs_review | doc_type:low_confidence | 0.24 s |
 
-## Vision LLM (Ollama)
+## Vision LLM (Ollama): qwen3-vl:8b
 
-Skipped: LLM_PROVIDER is not ollama
+| Metric | Result |
+|---|---|
+| Field accuracy | 35/35 (100.0%) |
+| Documents auto-validated | 3/5 |
+| **Wrong value that skipped review** (must be 0) | **0** |
+| Documents failed (no result) | 0/5 |
+| Wrong but not flagged, in a document sent to review | 0 |
+| Mean latency per document | 29.51 s |
+| Model calls | 5 |
+| Tokens | 14191 |
+| Cost | $0.000000 |
+
+| Document | Correct | Wrong items | Result | Issues | Latency |
+|---|---|---|---|---|---|
+| INV-2026-1107.pdf | 7/7 | none | needs_review | vendor:low_confidence, document_number:low_confidence, issue_date:low_confidence, due_date:low_confidence, total:low_confidence, currency:low_confidence, text:low_confidence | 78.37 s |
+| INV-2026-0981.pdf | 7/7 | none | validated | none | 16.29 s |
+| Q-2026-0114.pdf | 7/7 | none | validated | none | 16.22 s |
+| INV-2026-1152-no-total.pdf | 7/7 | none | needs_review | total:missing | 19.43 s |
+| INV-2026-2087-eur.pdf | 7/7 | none | validated | none | 17.23 s |
 
 ## Vision LLM (OpenAI)
 
