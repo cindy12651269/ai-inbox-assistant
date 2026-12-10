@@ -1,0 +1,183 @@
+"""Eval scoring with fake backends: above all, a confident wrong value must count as a safety failure."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from app.cli import eval_ocr
+from app.cli.eval_ocr import evaluate, finish
+from app.cli.make_documents import SPECS
+from app.config import Settings
+from app.db.base import Base
+from app.db.session import make_engine
+from app.domain.ocr import DocumentUnreadable, ModelCall, OcrResult, OcrUnavailable, Unreadable
+from app.domain.ocr_eval import ITEMS, BackendReport, render_backend
+from app.fixtures import document_bytes
+from app.ocr.fake import page
+from tests.conftest import new_session
+from tests.factories import audit_rows
+
+SPEC_OF = {document_bytes(s.filename): s for s in SPECS}
+N = len(SPECS)
+
+
+class Scripted:
+    """Reads each synthetic PDF perfectly, except for the given changes. A change is a function on the
+    lines, an exception, or a confidence."""
+
+    name = "scripted"
+
+    def __init__(self, changes=None, call=None):
+        self.changes, self.call = changes or {}, call
+
+    def read(self, content, content_type, on_call=None):
+        spec = SPEC_OF[content]
+        change = self.changes.get(spec.filename)
+        if self.call is not None:
+            on_call(self.call)
+        if isinstance(change, Exception):
+            raise change
+        lines = [spec.title, *(line for line in spec.lines if line)]
+        if callable(change):
+            lines = change(lines)
+        return OcrResult("scripted", (page(1, *lines, confidence=change if type(change) is float else 0.97),))
+
+
+def swap(old, new):
+    return lambda lines: [line.replace(old, new) for line in lines]
+
+
+INV, SCAN, QUOTE, NO_TOTAL, EUR = (s.filename for s in SPECS)
+
+
+def test_a_perfect_reader():
+    report = evaluate("x", Scripted())
+    assert (report.correct, report.total) == (N * len(ITEMS), 35)
+    assert (report.validated, report.skipped_review, report.unflagged) == (4, 0, 0)
+    assert [d.name for d in report.documents if not d.validated] == [NO_TOTAL]
+
+
+def test_a_confident_wrong_value_is_a_safety_failure(tmp_path, capsys):
+    """The misread number looks normal, so the document is validated and no human sees it."""
+    report = evaluate("x", Scripted({INV: swap("INV-2026-1107", "INV-2026-1101")}))
+    (doc,) = [d for d in report.documents if d.name == INV]
+    assert doc.validated and doc.skipped_review == ("document_number",)
+    assert report.skipped_review == 1 and report.correct == 34
+    out = tmp_path / "new" / "ocr.md"
+    assert finish([BackendReport("ok", skipped="no tool"), report], out) == 1
+    assert "SAFETY FAILURE" in out.read_text() and out.read_text() in capsys.readouterr().out
+
+
+def test_a_wrong_value_that_goes_to_review_is_not(tmp_path):
+    def blurred(lines):
+        return swap("INV-2026-1107", "INV-2026-1 107")(lines)
+
+    report = evaluate("x", Scripted({INV: blurred}))
+    (doc,) = [d for d in report.documents if d.name == INV]
+    assert doc.wrong == ("document_number",) and doc.unflagged == () and not doc.validated
+    assert report.skipped_review == 0 and finish([report], tmp_path / "ocr.md") == 0
+
+
+def test_a_wrong_value_hidden_behind_another_issue_is_reported_apart():
+    report = evaluate("x", Scripted({NO_TOTAL: swap("INV-2026-1152", "INV-2026-1162")}))
+    assert (report.skipped_review, report.unflagged) == (0, 1)
+
+
+def test_a_missing_value_in_a_validated_quote_counts():
+    """A quote without a "valid until" raises no issue, so a line the OCR missed skips review."""
+    report = evaluate("x", Scripted({QUOTE: lambda lines: [x for x in lines if "Valid" not in x]}))
+    (doc,) = [d for d in report.documents if d.name == QUOTE]
+    assert doc.skipped_review == ("due_date",)
+
+
+def test_an_invented_total_counts():
+    report = evaluate("x", Scripted({NO_TOTAL: lambda lines: [*lines, "Total due: USD 900.00"]}))
+    (doc,) = [d for d in report.documents if d.name == NO_TOTAL]
+    assert doc.skipped_review == ("total",)
+
+
+def test_low_confidence_keeps_a_right_value_right():
+    report = evaluate("x", Scripted({EUR: 0.5}))
+    assert report.correct == 35 and report.validated == 3
+
+
+@pytest.mark.parametrize(
+    "error", [DocumentUnreadable(Unreadable.INVALID_MODEL_OUTPUT), RuntimeError("secret")]
+)
+def test_a_document_without_a_result_has_nothing_right(error):
+    """Not even the total that gold leaves empty."""
+    report = evaluate("x", Scripted({NO_TOTAL: error}))
+    assert (report.correct, report.skipped_review, report.unflagged) == (28, 0, 0)
+    assert "secret" not in render_backend(report)
+
+
+def test_unavailable_at_the_start_is_skipped_but_later_is_an_error():
+    report = evaluate("x", Scripted({INV: OcrUnavailable("install it")}))
+    assert report.skipped == "install it" and "Skipped: install it" in render_backend(report)
+    wrong_then_gone = {INV: swap("1107", "1101"), SCAN: OcrUnavailable("gone")}
+    report = evaluate("x", Scripted(wrong_then_gone))
+    assert report.skipped is None and report.skipped_review == 1
+    assert report.documents[1].issues == ("error:OcrUnavailable",)
+
+
+@pytest.mark.parametrize(
+    ("cost", "shown"), [(Decimal("0.001"), "$0.005000"), (Decimal(0), "$0.000000"), (None, "unknown")]
+)
+def test_cost_and_tokens_are_summed_and_unknown_is_never_zero(cost, shown):
+    tokens = None if cost is None else 100
+    report = evaluate("x", Scripted(call=ModelCall("m", 1, 10, True, tokens, tokens, cost)))
+    text = render_backend(report)
+    assert f"| Cost | {shown} |" in text
+    assert f"| Tokens | {'unknown' if cost is None else 1000} |" in text
+
+
+def test_a_backend_that_fails_every_document_does_not_pass(tmp_path):
+    report = evaluate("x", Scripted({s.filename: RuntimeError() for s in SPECS}))
+    text = render_backend(report)
+    assert "not measured" in text and "| failed |" in text and "needs_review" not in text
+    assert finish([report], tmp_path / "ocr.md") == 1
+
+
+# --- which backends run -------------------------------------------------------------------------------
+
+
+def reports(monkeypatch, **env):
+    monkeypatch.setattr(eval_ocr, "TesseractBackend", Scripted)
+    call = ModelCall("vl:7b", 1, 10, True, 100, 10, Decimal(0))
+    made = Scripted(call=call)
+    made.name = "vision vl:7b"
+    real = eval_ocr.make_vision_backend
+    # The real factory checks the settings first.
+    monkeypatch.setattr(eval_ocr, "make_vision_backend", lambda s: real(s) and made)
+    return eval_ocr.run(Settings.from_env(env))
+
+
+def test_without_settings_only_tesseract_runs(monkeypatch):
+    tesseract, ollama, openai = reports(monkeypatch)
+    assert tesseract.skipped is None and tesseract.correct == 35
+    assert ollama.skipped == "LLM_PROVIDER is not ollama" and openai.skipped == "LLM_PROVIDER is not openai"
+
+
+def test_a_vision_model_needs_its_name_and_an_audit_database(monkeypatch, tmp_path):
+    assert "OLLAMA_VISION_MODEL" in reports(monkeypatch, LLM_PROVIDER="ollama")[1].skipped
+    env = {"LLM_PROVIDER": "ollama", "OLLAMA_VISION_MODEL": "vl:7b"}
+    assert "DATABASE_URL" in reports(monkeypatch, **env)[1].skipped
+    empty = f"sqlite:///{tmp_path / 'empty.db'}"
+    assert "not migrated" in reports(monkeypatch, **env, DATABASE_URL=empty)[1].skipped
+
+
+def test_every_vision_call_is_audited(monkeypatch, tmp_path):
+    url = f"sqlite:///{tmp_path / 'audit.db'}"
+    engine = make_engine(url)
+    Base.metadata.create_all(engine)
+    env = {"LLM_PROVIDER": "ollama", "OLLAMA_VISION_MODEL": "vl:7b", "DATABASE_URL": url}
+    _, ollama, openai = reports(monkeypatch, **env)
+    assert ollama.backend == "Vision LLM (Ollama): vl:7b" and ollama.correct == 35
+    assert openai.skipped == "LLM_PROVIDER is not openai"
+    with new_session(engine) as session:
+        rows = audit_rows(session, "llm.call")
+        assert {r.entity for r in rows} == {f"eval:ocr/{s.filename}" for s in SPECS}
+        assert all((r.model, r.tokens, r.payload["org_id"]) == ("vl:7b", 110, "eval") for r in rows)
+    engine.dispose()

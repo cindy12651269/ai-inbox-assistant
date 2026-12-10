@@ -37,6 +37,7 @@ class Settings:
     openai_output_usd_per_mtok: Decimal | None = None
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str | None = None
+    ollama_vision_model: str | None = None  # for app.ocr.vision; no default
     # Review API identity. TEMPORARY until task 2.2 (Supabase Auth): the reviewer and org come from
     # the X-Dev-Reviewer / X-Dev-Org headers, accepted only when DEV_REVIEWER_HEADER_ENABLED=true
     # and APP_ENV is not production. Fails closed otherwise.
@@ -65,6 +66,7 @@ class Settings:
             openai_output_usd_per_mtok=_price(env, "OPENAI_OUTPUT_USD_PER_MTOK"),
             ollama_base_url=_env(env, "OLLAMA_BASE_URL") or "http://localhost:11434",
             ollama_model=_env(env, "OLLAMA_MODEL"),
+            ollama_vision_model=_env(env, "OLLAMA_VISION_MODEL"),
             app_env=(_env(env, "APP_ENV") or "development").lower(),
             dev_reviewer_header_enabled=(_env(env, "DEV_REVIEWER_HEADER_ENABLED") or "").lower() == "true",
             mail_provider=_choice(env, "MAIL_PROVIDER", ("fake", "gmail"), "fake"),

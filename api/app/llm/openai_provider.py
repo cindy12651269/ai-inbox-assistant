@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from decimal import Decimal
 from typing import Any
 
@@ -46,11 +47,20 @@ class OpenAIProvider:
         return (price_in * input_tokens + price_out * output_tokens) / _PER_MTOK
 
     def complete(self, request: LLMRequest) -> LLMResponse:
+        content: Any = request.prompt
+        if request.images:
+            urls = ["data:image/png;base64," + base64.b64encode(i).decode() for i in request.images]
+            content = [{"type": "text", "text": request.prompt}] + [
+                {"type": "image_url", "image_url": {"url": url, "detail": "high"}} for url in urls
+            ]
+        limit: dict[str, Any] = {}
+        if request.max_output_tokens is not None:
+            limit["max_completion_tokens"] = request.max_output_tokens
         completion = self._client.chat.completions.create(
             model=self.model,
             messages=[
                 {"role": "system", "content": request.system},
-                {"role": "user", "content": request.prompt},
+                {"role": "user", "content": content},
             ],
             response_format={
                 "type": "json_schema",
@@ -60,6 +70,7 @@ class OpenAIProvider:
                     "strict": True,
                 },
             },
+            **limit,
         )
         message = completion.choices[0].message
         usage = completion.usage

@@ -1,0 +1,35 @@
+# OCR backend eval
+
+Written by `python -m app.cli.eval_ocr` on 2026-12-10, over the synthetic PDFs in `api/app/fixtures/documents`
+and their `gold.json`. Each document has 7 items:
+6 fields and the document type. A missing value that gold has is wrong.
+
+## Tesseract
+
+| Metric | Result |
+|---|---|
+| Field accuracy | 34/35 (97.1%) |
+| Documents auto-validated | 0/5 |
+| **Wrong value that skipped review** (must be 0) | **0** |
+| Documents failed (no result) | 0/5 |
+| Wrong but not flagged, in a document sent to review | 0 |
+| Mean latency per document | 0.25 s |
+| Model calls | 0 |
+| Tokens | 0 |
+| Cost | $0 (no model) |
+
+| Document | Correct | Wrong items | Result | Issues | Latency |
+|---|---|---|---|---|---|
+| INV-2026-1107.pdf | 6/7 | document_number | needs_review | document_number:low_confidence, doc_type:low_confidence | 0.28 s |
+| INV-2026-0981.pdf | 7/7 | none | needs_review | document_number:low_confidence | 0.24 s |
+| Q-2026-0114.pdf | 7/7 | none | needs_review | doc_type:low_confidence | 0.24 s |
+| INV-2026-1152-no-total.pdf | 7/7 | none | needs_review | total:missing, doc_type:low_confidence | 0.25 s |
+| INV-2026-2087-eur.pdf | 7/7 | none | needs_review | doc_type:low_confidence | 0.24 s |
+
+## Vision LLM (Ollama)
+
+Skipped: LLM_PROVIDER is not ollama
+
+## Vision LLM (OpenAI)
+
+Skipped: LLM_PROVIDER is not openai

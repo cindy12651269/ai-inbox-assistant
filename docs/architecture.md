@@ -71,7 +71,7 @@ ai-inbox-assistant/
 │   ├── app/flow/      LangGraph triage graph, prompts, state
 │   ├── app/llm/       `LLMProvider` protocol, OpenAI and Ollama providers, offline keyword baseline
 │   ├── app/retrieval/ KB and contact-memory protocols, stubs until 1.7 and 1.8
-│   ├── app/ocr/       Tesseract and fake `OcrBackend`s
+│   ├── app/ocr/       Tesseract, vision LLM and fake `OcrBackend`s
 │   ├── app/fixtures/  synthetic PDFs and their gold answers
 │   ├── app/services/  ingestion, triage, documents, extraction, draft and extraction review
 │   ├── app/cli/       gmail_auth, fetch, seed_demo, triage, extract, make_documents

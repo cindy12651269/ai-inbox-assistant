@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import base64
 from decimal import Decimal
+from typing import Any
 
 import httpx
 
 from app.llm.base import LLMRequest, LLMResponse
 from app.llm.schema import provider_schema
+
+# One page image is about 2,500 tokens. Ollama's default context may be smaller than image + reply,
+# and what does not fit is dropped without an error.
+_IMAGE_CONTEXT_TOKENS = 16_384
 
 
 class OllamaProvider:
@@ -25,16 +31,23 @@ class OllamaProvider:
         self._client = httpx.Client(base_url=base_url, timeout=timeout_s, transport=transport)
 
     def complete(self, request: LLMRequest) -> LLMResponse:
+        options: dict[str, Any] = {"temperature": 0}
+        user: dict[str, Any] = {"role": "user", "content": request.prompt}
+        if request.images:
+            options["num_ctx"] = _IMAGE_CONTEXT_TOKENS
+            user["images"] = [base64.b64encode(i).decode() for i in request.images]
+        if request.max_output_tokens is not None:
+            options["num_predict"] = request.max_output_tokens
         response = self._client.post(
             "/api/chat",
             json={
                 "model": self.model,
                 "stream": False,
                 "format": provider_schema(request.schema),
-                "options": {"temperature": 0},
+                "options": options,
                 "messages": [
                     {"role": "system", "content": request.system},
-                    {"role": "user", "content": request.prompt},
+                    user,
                 ],
             },
         )

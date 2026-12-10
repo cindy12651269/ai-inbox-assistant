@@ -26,6 +26,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0007](decisions/0007-review-api-and-send-layer.md) | Review API and send layer |
 | [0008](decisions/0008-document-storage-and-ocr.md) | Document storage, OCR and field extraction |
 | [0009](decisions/0009-extraction-review.md) | Extraction review |
+| [0010](decisions/0010-vision-ocr-and-eval.md) | Vision LLM OCR and the OCR eval |
 
 ## How tracking works
 

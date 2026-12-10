@@ -19,10 +19,12 @@ from pydantic import BaseModel
 
 @dataclass(frozen=True)
 class LLMRequest:
-    task: str  # "classify", "urgency" or "draft"
+    task: str  # "classify", "urgency", "draft" or "vision_ocr"
     system: str
     prompt: str
     schema: type[BaseModel]  # the Pydantic model the reply must match
+    images: tuple[bytes, ...] = ()  # PNG; needs a vision model
+    max_output_tokens: int | None = None  # a reply cut off here is invalid JSON, so it is never trusted
 
 
 @dataclass(frozen=True)
