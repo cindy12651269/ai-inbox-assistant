@@ -25,6 +25,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0006](decisions/0006-triage-hardening.md) | Triage hardening |
 | [0007](decisions/0007-review-api-and-send-layer.md) | Review API and send layer |
 | [0008](decisions/0008-document-storage-and-ocr.md) | Document storage, OCR and field extraction |
+| [0009](decisions/0009-extraction-review.md) | Extraction review |
 
 ## How tracking works
 

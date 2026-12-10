@@ -73,7 +73,7 @@ ai-inbox-assistant/
 │   ├── app/retrieval/ KB and contact-memory protocols, stubs until 1.7 and 1.8
 │   ├── app/ocr/       Tesseract and fake `OcrBackend`s
 │   ├── app/fixtures/  synthetic PDFs and their gold answers
-│   ├── app/services/  ingestion, triage, documents, extraction
+│   ├── app/services/  ingestion, triage, documents, extraction, draft and extraction review
 │   ├── app/cli/       gmail_auth, fetch, seed_demo, triage, extract, make_documents
 │   └── migrations/    Alembic
 ├── web/          Next.js + Supabase Auth + Stripe
@@ -99,7 +99,7 @@ ai-inbox-assistant/
 | `drafts` | AI drafts (one per message): status, body, category, urgency, cited passages, guardrail flags and reasons, auto-send eligibility, model, reviewer | Created in 1.4; review in 1.5 |
 | `documents` | Stored PDF, PNG and JPEG files. Unique per `(org_id, sha256)` ([ADR 0008](decisions/0008-document-storage-and-ocr.md)) | Implemented (1.6a) |
 | `message_attachments` | Which message carried which document, and its file name | Implemented (1.6a) |
-| `extractions` | One per document: type, fields with confidence and page, issues, status (`validated` / `needs_review` / `approved` / `corrected` / `rejected`), version, reviewer | Implemented (1.6a); review endpoints next |
+| `extractions` | One per document: type, fields with confidence and page, issues, status (`validated` / `needs_review` / `approved` / `corrected` / `rejected`), version, reviewer ([ADR 0009](decisions/0009-extraction-review.md)) | Implemented (1.6a) |
 | `kb_chunks` | Knowledge base passages with embeddings (pgvector) | Planned (1.7) |
 | `memories` | Per-contact long-term memory: preferences, past decisions, human corrections, with source | Planned (1.8) |
 | `tasks` | To-dos and callback requests | Planned (1.9) |
