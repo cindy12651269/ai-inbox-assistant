@@ -116,6 +116,19 @@ python -m app.cli.make_documents  # only to rebuild the synthetic PDFs in app/fi
 Emails stored before this feature have no files. To try it on an older database, use a new org:
 add `--org docs-demo` to both commands.
 
+The review queue uses the same server and headers as the draft review above:
+
+```bash
+curl $H localhost:8000/extractions        # needs_review by default; ?status=validated and so on
+curl $H localhost:8000/extractions/<id>
+curl $H -X POST localhost:8000/extractions/<id>/approve -d '{"expected_version": 1}'
+curl $H -X POST localhost:8000/extractions/<id>/correct -d '{"expected_version": 1, "fields": {"total": "1240.00"}}'
+curl $H -X POST localhost:8000/extractions/<id>/reject -d '{"expected_version": 1, "reason": "not an invoice"}'
+```
+
+Approving as is works for low confidence. A blocking issue such as a missing total answers 422 until
+it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md).
+
 ### LLM provider
 
 Pick the model with environment variables (exported in your shell or injected by Docker Compose;

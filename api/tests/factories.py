@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AuditLog, Contact, DraftRecord, Message
+from app.db.models import AuditLog, Contact, Document, DraftRecord, Extraction, Message, MessageAttachment
 
 ORG = "acme"
 OTHER_ORG = "globex"
@@ -107,3 +107,66 @@ def audit_rows(session: Session, action: str | None = None) -> list[AuditLog]:
 def reload(session: Session, draft_id) -> DraftRecord:
     session.expire_all()
     return session.get(DraftRecord, draft_id)
+
+
+FIELD_VALUES = {
+    "vendor": "Acme Supplies",
+    "document_number": "INV-2026-1107",
+    "issue_date": "2026-11-09",
+    "due_date": "2026-12-09",
+    "total": "1240.00",
+    "currency": "USD",
+}
+
+
+def add_extraction(
+    session: Session,
+    *,
+    org_id: str = ORG,
+    status: str = "needs_review",
+    doc_type: str = "invoice",
+    values: dict[str, str | None] | None = None,
+    issues: Iterable[tuple[str, str]] = (("total", "low_confidence"),),
+    created_at: datetime | None = None,
+) -> Extraction:
+    """An extraction with its document and the message that carried it."""
+    n = uuid.uuid4().hex
+    message = Message(
+        org_id=org_id,
+        provider="fake",
+        provider_id=f"p-{n}",
+        thread_id=f"t-{n}",
+        sender=SENDER,
+        subject="Invoice",
+        body="Please find our invoice attached.",
+        received_at=NOW,
+    )
+    document = Document(
+        org_id=org_id, sha256=n * 2, content_type="application/pdf", size_bytes=4, content=b"%PDF"
+    )
+    session.add_all([message, document])
+    session.flush()
+    session.add(
+        MessageAttachment(
+            org_id=org_id, message_id=message.id, document_id=document.id, filename="invoice.pdf"
+        )
+    )
+    fields = [
+        {"name": k, "value": v, "confidence": 0.9 if v else 0.0, "page": 1 if v else None}
+        for k, v in {**FIELD_VALUES, **(values or {})}.items()
+    ]
+    extraction = Extraction(
+        org_id=org_id,
+        document_id=document.id,
+        status=status,
+        doc_type=doc_type,
+        fields=fields,
+        original_fields=fields,
+        issues=[{"field": f, "problem": p} for f, p in issues],
+        ocr_engine="fake 1",
+        version=1,
+        created_at=created_at or NOW,
+    )
+    session.add(extraction)
+    session.commit()
+    return extraction

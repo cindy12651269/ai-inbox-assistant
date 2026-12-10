@@ -6,8 +6,6 @@ another org's draft is 404. Approval never sends; only POST /drafts/{id}/send do
 
 from __future__ import annotations
 
-import base64
-import binascii
 import uuid
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -15,9 +13,10 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, select
 
 from app.api.deps import ClockDep, ProviderDep, ReviewerDep, SessionDep, SettingsDep
+from app.api.paging import MAX_PAGE, after, encode_cursor
 from app.db.models import DraftRecord, Message
 from app.domain.drafts import MAX_REJECTION_REASON, DraftStatus
 from app.domain.guardrail import MAX_BODY_CHARS
@@ -26,8 +25,6 @@ from app.services import review
 from app.services.review import utc
 
 router = APIRouter(prefix="/drafts", tags=["drafts"])
-
-MAX_PAGE = 100
 
 
 class _In(BaseModel):
@@ -171,19 +168,6 @@ def _detail_for(session, draft: DraftRecord) -> DraftDetail:
     return _detail(draft, review.load_message(session, draft))
 
 
-def _encode_cursor(created_at: datetime, draft_id: uuid.UUID) -> str:
-    raw = f"{utc(created_at).isoformat()}|{draft_id}".encode()
-    return base64.urlsafe_b64encode(raw).decode("ascii")
-
-
-def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        created, did = base64.urlsafe_b64decode(cursor.encode("ascii")).decode().split("|")
-        return utc(datetime.fromisoformat(created)), uuid.UUID(did)
-    except (ValueError, binascii.Error, UnicodeError) as exc:
-        raise HTTPException(422, "invalid cursor") from exc
-
-
 def _errors(fn):
     """Map service errors to HTTP status codes."""
     try:
@@ -224,13 +208,7 @@ def list_drafts(
     if status is not None:
         query = query.where(DraftRecord.status == status.value)
     if cursor:
-        created, did = _decode_cursor(cursor)
-        query = query.where(
-            or_(
-                DraftRecord.created_at > created,
-                and_(DraftRecord.created_at == created, DraftRecord.id > did),
-            )
-        )
+        query = query.where(after(DraftRecord, cursor))
     rows = session.execute(query.order_by(DraftRecord.created_at, DraftRecord.id).limit(limit + 1)).all()
     items = [
         DraftSummary(
@@ -247,7 +225,7 @@ def list_drafts(
         for d, subject in rows[:limit]
     ]
     next_cursor = (
-        _encode_cursor(rows[limit - 1][0].created_at, rows[limit - 1][0].id) if len(rows) > limit else None
+        encode_cursor(rows[limit - 1][0].created_at, rows[limit - 1][0].id) if len(rows) > limit else None
     )
     return DraftPage(items=items, next_cursor=next_cursor)
 
