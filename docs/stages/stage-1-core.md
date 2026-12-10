@@ -17,7 +17,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
 | 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API and send layer | #9 | #65 | Done |
-| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | PRNUM | In progress |
+| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69 | In progress |
 | 1.7 RAG knowledge base | #11 | | Todo |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
@@ -352,7 +352,7 @@ The 15 demo messages were stored before 0004, so they have no `rfc_message_id`. 
 
 **Tests:** 707 collected: 677 run, plus 30 Postgres-only tests that are skipped without `TEST_DATABASE_URL`. The suite includes the per-revision migration round trip and worst-case `pii.mask` timing (under 200 ms each; measured about 25 ms).
 
-### 2026-12-10 — PRNUM: PDF extraction core (task 1.6a, PR 1 of 2, #10)
+### 2026-12-10 — PR #69: PDF extraction core (task 1.6a, PR 1 of 2, #10)
 
 Task 1.6 stays open. Still to come: the review endpoints (1.6a, PR 2), then the vision LLM backend and the backend eval (1.6b). Issue #10 also lists **line items**; 1.6a leaves them out, so 1.6b has to add them or drop them from the issue.
 
