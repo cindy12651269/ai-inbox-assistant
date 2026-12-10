@@ -17,7 +17,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
 | 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API and send layer | #9 | #65 | Done |
-| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69 | In progress |
+| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70 | In progress |
 | 1.7 RAG knowledge base | #11 | | Todo |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
@@ -411,10 +411,34 @@ The Docker image was built before the parser fix; Tesseract 5.5.0 inside it read
 
 **Tests:** 877 collected: 837 run, plus 40 Postgres-only tests. In CI the real Tesseract tests are skipped as well.
 
+### 2026-12-10 — PR #70: extraction review endpoints (task 1.6a, PR 2 of 2, #10)
+
+This completes 1.6a. Task 1.6 stays open for 1.6b: the vision LLM backend, the backend eval, and the decision on line items.
+
+**What shipped**
+- **Endpoints:** `GET /extractions` (default `needs_review`, keyset paginated), `GET /extractions/{id}`, and POST `approve`, `correct` and `reject`. No migration.
+- **Same rules as draft review:** dev identity that fails closed, 404 across orgs, `expected_version` with 409, and repeats as no-ops.
+- **Approve** accepts low confidence; a blocking issue answers 422 until it is corrected. **Correct** can also set the document type, and validates the whole document again.
+- **Audit:** rows name the corrected fields, never a value. The reject reason is masked.
+- **Shared paging:** the cursor code moved to `api/paging.py`. A cursor with an out-of-range date now answers 422 on both lists.
+
+**Key design decisions** are in [ADR 0009](../decisions/0009-extraction-review.md).
+
+**Reviewer findings** (one pass of the read-only `reviewer` subagent; nothing high or medium)
+
+| Finding | Severity | Fix |
+|---|---|---|
+| A form that sends every field was refused if an unchanged OCR value held a non-printable character | Low | Unchanged values are compared before they are checked |
+| A second correction that omits a changed document type is answered as a repeat, not a conflict | Low | #68 |
+
+**Live Postgres** (scratch database): the 13 new race tests pass, and all 13 fail without the version and status check. The 40 older Postgres tests were not rerun.
+
+**Tests:** 1046 collected: 993 run, plus 53 Postgres-only tests.
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (837 + 40 Postgres-only after 1.6a PR 1)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (993 + 53 Postgres-only after 1.6a PR 2)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head
