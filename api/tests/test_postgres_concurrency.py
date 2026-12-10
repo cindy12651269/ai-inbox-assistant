@@ -16,6 +16,7 @@ from app.mail.fake import FakeMailProvider
 from app.services import review
 from tests.conftest import new_session
 from tests.factories import NOW, OTHER_REVIEWER, REVIEWER, add_draft, audit_rows, reload
+from tests.test_documents import race_same_files
 from tests.test_send_layer import approved, concurrent_sends
 
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -150,3 +151,8 @@ def test_concurrent_sends_of_two_drafts_respect_the_frequency_limit(pg_engine, r
         send.load_message = original
     assert errors == []
     assert sorted(outcomes) == ["deferred", "sent"] and len(provider.sent) == 1
+
+
+@pytest.mark.parametrize("round_", range(10))
+def test_concurrent_fetches_with_the_same_file_on_postgres(pg_engine, round_):
+    race_same_files(pg_engine)

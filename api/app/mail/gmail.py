@@ -7,6 +7,7 @@ module (and running the test suite) never loads them or touches the network.
 from __future__ import annotations
 
 import base64
+import binascii
 import html
 import re
 from collections.abc import Callable
@@ -16,7 +17,7 @@ from email.utils import parseaddr
 from typing import Any
 
 from app.config import Settings
-from app.domain.mail import InboundMessage, OutboundMessage, SendRejected
+from app.domain.mail import InboundAttachment, InboundMessage, OutboundMessage, SendRejected
 from app.domain.sending import http_status_is_definite_refusal
 
 READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -67,9 +68,35 @@ def _write_token(settings: Settings, token_json: str) -> None:
 # --- pure parsing helpers (tested without Google libraries) ---------------------------------
 
 
+def _b64bytes(data: str) -> bytes:
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+
+
 def _b64decode(data: str) -> str:
-    padded = data + "=" * (-len(data) % 4)
-    return base64.urlsafe_b64decode(padded).decode("utf-8", errors="replace")
+    return _b64bytes(data).decode("utf-8", errors="replace")
+
+
+def _attachment(part: dict[str, Any], fetch: Callable[[str], str] | None) -> InboundAttachment:
+    """Describe a file part. Nothing is downloaded until `load` is called."""
+    body = part.get("body") or {}
+
+    def load() -> bytes:
+        data = body.get("data")
+        if not data and body.get("attachmentId") and fetch is not None:
+            data = fetch(body["attachmentId"])
+        try:
+            return _b64bytes(data or "")
+        except binascii.Error:
+            return b""  # unreadable for good: rejected as empty instead of failing every fetch
+
+    headers = {h["name"].lower(): h["value"] for h in part.get("headers", []) or []}
+    return InboundAttachment(
+        filename=part["filename"],
+        content_type=part.get("mimeType", ""),
+        load=load,
+        size=body.get("size"),
+        inline=headers.get("content-disposition", "").strip().lower().startswith("inline"),
+    )
 
 
 def _walk_parts(part: dict[str, Any]):
@@ -92,20 +119,21 @@ def parse_gmail_message(
 
     Gmail returns large text parts as `body.attachmentId` without inline `data`. For those,
     `fetch_attachment(attachment_id)` must return the part's base64url data; without it the part
-    cannot be read and the body falls back to the next part (or the snippet).
+    cannot be read and the body falls back to the next part (or the snippet). File attachments are
+    only described here; their bytes are fetched when the caller asks (`InboundAttachment.load`).
     """
     payload = raw.get("payload", {})
     headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
 
     plain: str | None = None
     html_body: str | None = None
-    attachments: list[str] = []
+    attachments: list[InboundAttachment] = []
     for part in _walk_parts(payload):
         mime = part.get("mimeType", "")
         filename = part.get("filename") or ""
         part_body = part.get("body") or {}
         if filename:
-            attachments.append(filename)
+            attachments.append(_attachment(part, fetch_attachment))
             continue
         wanted = (mime == "text/plain" and plain is None) or (mime == "text/html" and html_body is None)
         if not wanted:

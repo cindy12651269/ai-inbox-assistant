@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> None:
     with factory() as session:
         result = fetch_and_store(session, provider, org_id=org_id, since=since)
         print(f"fetched={result.fetched} stored={result.stored} duplicates={result.duplicates}")
+        print(f"documents={result.documents_stored} (run `python -m app.cli.extract` to read them)")
         if deps is not None:
             print(describe(deps.llm, settings))
             print(summary(triage_new(session, deps, org_id=org_id)))

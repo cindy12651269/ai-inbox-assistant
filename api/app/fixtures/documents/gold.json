@@ -1,0 +1,57 @@
+{
+  "INV-2026-1107.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Acme Supplies",
+      "document_number": "INV-2026-1107",
+      "issue_date": "2026-11-09",
+      "due_date": "2026-12-09",
+      "total": "1240.00",
+      "currency": "USD"
+    }
+  },
+  "INV-2026-0981.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Harbor Cleaning Company",
+      "document_number": "INV-2026-0981",
+      "issue_date": "2026-10-26",
+      "due_date": "2026-10-26",
+      "total": "560.00",
+      "currency": "USD"
+    }
+  },
+  "Q-2026-0114.pdf": {
+    "doc_type": "quote",
+    "fields": {
+      "vendor": "Green Garden Design",
+      "document_number": "Q-2026-0114",
+      "issue_date": "2026-11-12",
+      "due_date": "2026-12-12",
+      "total": "3850.00",
+      "currency": "GBP"
+    }
+  },
+  "INV-2026-1152-no-total.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Bright Office Furniture",
+      "document_number": "INV-2026-1152",
+      "issue_date": "2026-11-18",
+      "due_date": "2026-12-18",
+      "total": null,
+      "currency": "USD"
+    }
+  },
+  "INV-2026-2087-eur.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Nordlicht Werkstatt",
+      "document_number": "INV-2026-2087",
+      "issue_date": "2026-11-20",
+      "due_date": "2026-12-04",
+      "total": "2315.50",
+      "currency": "EUR"
+    }
+  }
+}

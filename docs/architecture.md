@@ -71,8 +71,10 @@ ai-inbox-assistant/
 │   ├── app/flow/      LangGraph triage graph, prompts, state
 │   ├── app/llm/       `LLMProvider` protocol, OpenAI and Ollama providers, offline keyword baseline
 │   ├── app/retrieval/ KB and contact-memory protocols, stubs until 1.7 and 1.8
-│   ├── app/services/  ingestion, triage
-│   ├── app/cli/       gmail_auth, fetch, seed_demo, triage
+│   ├── app/ocr/       Tesseract and fake `OcrBackend`s
+│   ├── app/fixtures/  synthetic PDFs and their gold answers
+│   ├── app/services/  ingestion, triage, documents, extraction
+│   ├── app/cli/       gmail_auth, fetch, seed_demo, triage, extract, make_documents
 │   └── migrations/    Alembic
 ├── web/          Next.js + Supabase Auth + Stripe
 ├── gateway/      Node.js (TypeScript + Express) webhook gateway
@@ -95,7 +97,9 @@ ai-inbox-assistant/
 | `audit_log` | Actor, action, entity, model, tokens, cost, latency, payload (masked) + refs, timestamp | Implemented (1.3) |
 | `orgs` / `members` | Tenants and members; every table carries `org_id` with RLS | Planned (2.2) |
 | `drafts` | AI drafts (one per message): status, body, category, urgency, cited passages, guardrail flags and reasons, auto-send eligibility, model, reviewer | Created in 1.4; review in 1.5 |
-| `extractions` | Extracted document fields with confidence | Planned (1.6) |
+| `documents` | Stored PDF, PNG and JPEG files. Unique per `(org_id, sha256)` ([ADR 0008](decisions/0008-document-storage-and-ocr.md)) | Implemented (1.6a) |
+| `message_attachments` | Which message carried which document, and its file name | Implemented (1.6a) |
+| `extractions` | One per document: type, fields with confidence and page, issues, status (`validated` / `needs_review` / `approved` / `corrected` / `rejected`), version, reviewer | Implemented (1.6a); review endpoints next |
 | `kb_chunks` | Knowledge base passages with embeddings (pgvector) | Planned (1.7) |
 | `memories` | Per-contact long-term memory: preferences, past decisions, human corrections, with source | Planned (1.8) |
 | `tasks` | To-dos and callback requests | Planned (1.9) |

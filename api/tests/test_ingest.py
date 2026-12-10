@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import String, func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from app.db.models import AuditLog, Message
+from app.db.models import AuditLog, Document, Message
 from app.domain.mail import InboundMessage
 from app.mail.fake import FakeMailProvider
 from app.mail.fixtures import SEED_EMAILS
@@ -157,13 +157,13 @@ def test_naive_received_at_is_treated_as_utc(session):
 
 def test_storage_constraint_error_is_audited_not_counted_as_duplicate(session, monkeypatch):
     # An IntegrityError whose row does not exist afterwards (e.g. a CHECK or NOT NULL violation),
-    # raised by the first insert only, so the failure audit row can still be committed.
+    # raised by the first message insert only, so the failure audit row can still be committed.
     real_flush = session.flush
     calls = {"n": 0}
 
     def violating_flush(*args, **kwargs):
-        calls["n"] += 1
-        if calls["n"] == 1:
+        if calls["n"] == 0 and any(isinstance(row, Message) for row in session.new):
+            calls["n"] = 1
             raise IntegrityError("INSERT", {}, Exception("check constraint failed"))
         return real_flush(*args, **kwargs)
 
@@ -184,8 +184,9 @@ def test_storage_database_error_is_audited_and_batch_rolled_back(session, monkey
     calls = {"n": 0}
 
     def flaky_flush(*args, **kwargs):
-        calls["n"] += 1
-        if calls["n"] == 3:  # fail in the middle of the batch
+        calls["n"] += any(isinstance(row, Message) for row in session.new)
+        if calls["n"] == 3:  # the third message insert: two messages are already in
+            calls["n"] += 1  # only once, so the failure audit row can be written
             raise OperationalError("INSERT", {}, Exception("disk full"))
         return real_flush(*args, **kwargs)
 
@@ -198,6 +199,7 @@ def test_storage_database_error_is_audited_and_batch_rolled_back(session, monkey
     assert [a.action for a in audits] == ["mail.fetch_failed"]
     assert audits[0].payload["stage"] == "store"
     assert _count(session, Message) == 0
+    assert _count(session, Document) == 0
 
 
 # --- column limits and NUL ---------------------------------------------------------------------

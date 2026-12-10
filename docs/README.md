@@ -21,6 +21,10 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0002](decisions/0002-typed-audit-refs-and-pii-masking.md) | Typed audit refs alongside PII-masked payloads |
 | [0003](decisions/0003-python-3-12.md) | Python 3.12 for the backend |
 | [0004](decisions/0004-synthetic-data-only.md) | Synthetic data only |
+| [0005](decisions/0005-triage-flow.md) | Triage flow |
+| [0006](decisions/0006-triage-hardening.md) | Triage hardening |
+| [0007](decisions/0007-review-api-and-send-layer.md) | Review API and send layer |
+| [0008](decisions/0008-document-storage-and-ocr.md) | Document storage, OCR and field extraction |
 
 ## How tracking works
 

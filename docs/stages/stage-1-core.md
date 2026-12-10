@@ -17,7 +17,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.3 Gmail OAuth behind `MailProvider`; store messages | #7 | #3, #4 | Done |
 | 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API and send layer | #9 | #65 | Done |
-| 1.6 PDF/scan extraction | #10 | | Todo |
+| 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69 | In progress |
 | 1.7 RAG knowledge base | #11 | | Todo |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
@@ -33,6 +33,7 @@ Other Stage 1 issues:
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 | #66 [1.5 follow-up] Send layer hardening | | Todo |
+| #68 [1.6a follow-up] Document extraction hardening | | Todo |
 
 ## Dev log
 
@@ -351,10 +352,69 @@ The 15 demo messages were stored before 0004, so they have no `rfc_message_id`. 
 
 **Tests:** 707 collected: 677 run, plus 30 Postgres-only tests that are skipped without `TEST_DATABASE_URL`. The suite includes the per-revision migration round trip and worst-case `pii.mask` timing (under 200 ms each; measured about 25 ms).
 
+### 2026-12-10 — PR #69: PDF extraction core (task 1.6a, PR 1 of 2, #10)
+
+Task 1.6 stays open. Still to come: the review endpoints (1.6a, PR 2), then the vision LLM backend and the backend eval (1.6b). Issue #10 also lists **line items**; 1.6a leaves them out, so 1.6b has to add them or drop them from the issue.
+
+**What shipped**
+- **Storage:** PDF, PNG and JPEG attachments, at most 10 MB each and 10 per message, with the type decided by the file's bytes. The same bytes are stored once per org.
+- **Ingest:** attachments are downloaded and checked before the transaction that stores them opens. A refused file never blocks its message.
+- **OCR:** the `OcrBackend` protocol with a Tesseract backend and a fake one for tests.
+- **Extraction:** vendor, document number, issue date, due date, total and currency, each with a confidence and source page. Any issue gives `needs_review`, blocking or not; only an extraction with no issue is `validated`.
+- **Validation fixes:** `NaN` amounts crashed `validate()`, and `Infinity` amounts and `NaN` confidences passed it.
+- **CLIs:** `extract`, and `make_documents` for the five synthetic PDFs and `gold.json`, which 1.6b and 1.10 reuse.
+- **Migration 0005:** `documents`, `message_attachments`, `extractions`. Its downgrade drops stored files and reviews, unlike 0004, which refuses.
+
+**Key design decisions** are in [ADR 0008](../decisions/0008-document-storage-and-ocr.md).
+
+**Issues the reviewer found, and the fixes** (one pass of the read-only `reviewer` subagent; the fixes did not get a second pass)
+
+| Finding | Severity | Fix |
+|---|---|---|
+| `1.240.00` (a misread comma) was read as 124000 with full confidence | High | Only well-formed amounts are trusted |
+| A net or VAT amount was taken as the total when the real total had an unknown label | High | Capped when a larger amount or an unread total-like line exists |
+| Values that continue after a separator (`1 ,240.00`, `2026.1107`) were cut short | High | The value must end its line |
+| `From:` lines with a second column or a date gave a wrong vendor | High | Capped on digits, colons, document words and column gaps |
+| A credit note or receipt quoting an invoice number was validated as an invoice | High | A title line is required; other kinds of document are `unknown` |
+| A quote reference on an invoice was used as its number | Medium | Capped when the label does not fit the document type |
+| A discount's "valid until" date was used as an invoice due date | Medium | Capped on invoices |
+| A broken image could raise an error that was retried forever | Medium | Any image decoding error is `corrupt` and goes to review. Other permanent errors: #68 |
+| Real OCR tests are skipped in CI | Medium | Intended for 1.6a (no Tesseract in CI); decision in #68 |
+| A test of a failure "in the middle of the batch" failed before any message was stored | Low | It now fails on the third message |
+| Dotted dates, SQL parameters in errors, one unbounded poppler call | Low | #68 |
+
+The reviewer's wrong-value inputs are now 26 test cases. All 26 passed as certain before the fix, and none do now.
+
+**Live Postgres** (compose `db`, which was at 0004):
+
+| Step | Result |
+|---|---|
+| `upgrade head`, `downgrade 0004`, `upgrade head` | OK; 15 messages and 15 drafts unchanged |
+| Schema drift | none |
+| Concurrency tests (scratch database) | 40/40, including 10 rounds of two fetches storing the same two files |
+| Same test without `ON CONFLICT` | 0/10 pass |
+| `downgrade 0003` with a `sending` draft | Refused by 0004; the whole downgrade rolled back and the 0005 tables stayed |
+| `seed_demo --org docs-demo` | 15 messages, 2 documents, 2 refused attachments (seed names without a file) |
+| `cli.extract --org docs-demo`, twice | `needs_review=2`, then nothing left to do |
+
+**Real Tesseract on the five PDFs** (5.5.5, macOS):
+
+| PDF | Fields | Issues |
+|---|---|---|
+| INV-2026-1107 | Number misread, title line missed | `document_number:low_confidence`, `doc_type:low_confidence` |
+| INV-2026-0981 (scanned look) | All right | `document_number:low_confidence` |
+| Q-2026-0114 | All right | none, `validated` |
+| INV-2026-1152 (no total) | All right | `total:missing` |
+| INV-2026-2087 (EUR) | All right | none, `validated` |
+
+The Docker image was built before the parser fix; Tesseract 5.5.0 inside it read the quote correctly.
+
+**Tests:** 877 collected: 837 run, plus 40 Postgres-only tests. In CI the real Tesseract tests are skipped as well.
+
 ## How to verify locally
 
 ```bash
-./scripts/check.sh                      # ruff check, ruff format --check, pytest (677 + 30 Postgres-only after 1.5)
+./scripts/check.sh                      # ruff check, ruff format --check, pytest (837 + 40 Postgres-only after 1.6a PR 1)
 
 docker compose up -d --build
 docker compose exec api alembic upgrade head

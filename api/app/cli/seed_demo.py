@@ -62,6 +62,7 @@ def main(argv: list[str] | None = None) -> None:
             actor="seed_demo",
         )
         print(f"fetched={result.fetched} stored={result.stored} duplicates={result.duplicates}")
+        print(f"documents={result.documents_stored} (run `python -m app.cli.extract` to read them)")
         print(f"contacts={seed_contacts(session, org_id)['contacts']}")
         if deps is not None:
             print(describe(deps.llm, settings))
