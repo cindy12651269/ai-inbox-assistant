@@ -481,3 +481,11 @@ python -m app.cli.seed_demo             # stored=0 duplicates=15, triaged=0 (one
 ```
 
 Gmail itself needs an OAuth client in test mode; see the README. Tests never call Google.
+
+### 2026-12-11 — 1.6a follow-up, part 1: parser doubt rules, invalid Unicode, OCR in CI (#68)
+
+- Dotted dates, lost digits, truncated lines and over-long pages now send values to review ([ADR 0012](../decisions/0012-parser-doubt-rules.md)).
+- Text that is not valid Unicode gets a 422 instead of a 500; validation errors no longer repeat the input.
+- `pdftoppm` runs with a time limit and leaves no files behind.
+- CI installs Tesseract and poppler, so the real-OCR tests run there.
+- The "give up after 3 errors" item moved to 1.11 (#15).

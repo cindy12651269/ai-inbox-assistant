@@ -1,13 +1,16 @@
 """Turn a stored file into page images, for every OCR backend.
 
-Files come from strangers, so pages, pixels and time are all bounded. PDFs need poppler (`pdftoppm`).
-The Python libraries are imported lazily.
+Files come from strangers, so pages, pixels and time are all bounded. PDFs need poppler (`pdfinfo` and
+`pdftoppm`). The Python libraries are imported lazily.
 """
 
 from __future__ import annotations
 
 import io
+import subprocess
+import tempfile
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 from app.domain.documents import PDF
@@ -26,8 +29,8 @@ def page_images(content: bytes, content_type: str, longest_side: int) -> Iterato
 
 def _pdf_pages(content: bytes, longest_side: int) -> Iterator[Any]:
     """Render one page at a time, so only one page image is in memory."""
-    from pdf2image import convert_from_bytes, pdfinfo_from_bytes
     from pdf2image import exceptions as errors
+    from pdf2image import pdfinfo_from_bytes
 
     try:
         count = int(pdfinfo_from_bytes(content, timeout=PDF_TIMEOUT_S)["Pages"])
@@ -36,17 +39,7 @@ def _pdf_pages(content: bytes, longest_side: int) -> Iterator[Any]:
         if count < 1:
             raise DocumentUnreadable(Unreadable.CORRUPT)
         for n in range(1, count + 1):
-            images = convert_from_bytes(
-                content,
-                first_page=n,
-                last_page=n,
-                size=longest_side,
-                grayscale=True,
-                timeout=PDF_TIMEOUT_S,
-            )
-            if not images:
-                raise DocumentUnreadable(Unreadable.CORRUPT)
-            yield images[0]
+            yield _render_page(content, n, longest_side)
     except errors.PDFInfoNotInstalledError as exc:
         raise OcrUnavailable(INSTALL_POPPLER) from exc
     except errors.PDFPopplerTimeoutError as exc:
@@ -54,6 +47,34 @@ def _pdf_pages(content: bytes, longest_side: int) -> Iterator[Any]:
     except (errors.PDFPageCountError, errors.PDFSyntaxError) as exc:
         encrypted = "password" in str(exc).lower()
         raise DocumentUnreadable(Unreadable.ENCRYPTED if encrypted else Unreadable.CORRUPT) from exc
+
+
+def _render_page(content: bytes, number: int, longest_side: int) -> Any:
+    """One page through `pdftoppm`. Not pdf2image: its render runs `pdfinfo` again with no time limit.
+
+    `subprocess.run` kills the program on a timeout, and the directory is removed however this ends.
+    """
+    from PIL import Image
+
+    with tempfile.TemporaryDirectory(prefix="ocr-") as directory:
+        source, target = Path(directory, "in.pdf"), Path(directory, "page")
+        source.write_bytes(content)
+        page = str(number)
+        command = ["pdftoppm", "-f", page, "-l", page, "-scale-to", str(longest_side), "-gray", "-singlefile"]
+        try:
+            done = subprocess.run(
+                [*command, str(source), str(target)], capture_output=True, timeout=PDF_TIMEOUT_S
+            )
+        except FileNotFoundError as exc:
+            raise OcrUnavailable(INSTALL_POPPLER) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise DocumentUnreadable(Unreadable.TIMEOUT) from exc
+        output = target.with_suffix(".pgm")
+        if done.returncode != 0 or not output.exists():
+            raise DocumentUnreadable(Unreadable.CORRUPT)
+        with Image.open(output) as image:
+            image.load()
+            return image.copy()
 
 
 def _image(content: bytes, longest_side: int) -> Any:

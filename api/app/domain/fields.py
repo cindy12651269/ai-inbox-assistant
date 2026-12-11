@@ -7,7 +7,10 @@ because a wrong value that looks certain would skip review:
 
 - the label starts the line and the value ends it (nothing before or after);
 - the document gives no second, different value for the field;
-- the value has one reading: not a bare "$", 03/04/2026 or 1,240;
+- the value has one reading: not a bare "$", 03/04/2026 or 1,240. A dotted date such as 11.09.2026
+  is read day first, and trusted only in a document with a European signal (ADR 0012);
+- a total such as 1,24 may be 1,240 with a digit lost, unless the currency or the arithmetic says no;
+- nothing was cut off: no value from a truncated line, no total when a page had too many lines;
 - no other amount is larger than the total, and no total-like line was left unread;
 - the label fits the document type (a quote number on an invoice is doubtful).
 """
@@ -27,6 +30,8 @@ AMBIGUOUS = 0.6
 MAX_LINE_CHARS = 300
 MAX_LINES_PER_PAGE = 400
 MAX_VALUE_CHARS = 200
+# Currencies of places that write the day first. Not SEK: Swedish invoices mostly use ISO dates.
+DAY_FIRST_CURRENCIES = frozenset({"EUR", "CHF", "PLN", "CZK", "DKK", "NOK", "TRY"})
 
 _I = re.IGNORECASE
 _DOC = r"(?:invoice|quotation|quote|estimate)"
@@ -65,6 +70,12 @@ _TOTAL = re.compile(rf"(?i:(?<!sub )(?<!sub-)\btotal){_SEP}{_AMOUNT}")
 # Any of these words on a line with a digit may announce the real total under an unknown label.
 _TOTAL_LIKE = re.compile(r"(?<!sub )(?<!sub-)\b(?:total|payable|pay|paid|gross|balance|amount\s+due)\b", _I)
 _MONEY = re.compile(r"(?<![\d.,'/\-])\d[\d.,']{0,16}[.,]\d{2}(?![\d.,/\-])")
+_SUBTOTAL = re.compile(rf"(?i:\bsub[\s\-]?total){_SEP}{_AMOUNT}")
+_TAX = re.compile(
+    rf"(?i:^(?:sales\s+tax|tax|vat|gst))(?:\s*\(?\d{{1,2}}(?:[.,]\d{{1,2}})?\s?%\)?)?{_SEP}{_AMOUNT}"
+)
+# "1,24": what is left of "1,240" when OCR loses a digit.
+_SHORT_COMMA = re.compile(r"-?\d{1,3},\d{2}")
 _CURRENCY = re.compile(r"\b(?i:currency)\s*:?\s*([A-Z]{3})\b")
 _VENDOR = re.compile(r"^(?:from|vendor|seller|supplier|billed\s+by)\s*:\s*(.+)$", _I)
 _VENDOR_END = re.compile(r"\s+(?:bill(?:ed)?\s+to|ship\s+to|to|customer)\s*:.*$", _I)
@@ -76,10 +87,12 @@ class _Line:
     page: int
     text: str
     spans: tuple[tuple[int, int, float], ...]  # (start, end, confidence) of each word
+    truncated: bool = False  # words past MAX_LINE_CHARS were dropped
 
     def confidence(self, start: int, end: int) -> float:
         hits = [c for s, e, c in self.spans if s < end and e > start]
-        return min(hits, default=0.0)
+        # What was cut off may have changed the meaning of anything on the line.
+        return min(min(hits, default=0.0), AMBIGUOUS if self.truncated else 1.0)
 
     def is_whole(self, match: re.Match[str]) -> bool:
         """Whether the match is all there is on the line. Text before the label may change its
@@ -92,9 +105,10 @@ class _Found:
     value: str
     confidence: float
     page: int
+    cut: bool = False  # from a truncated line
 
     def capped(self, cap: float = AMBIGUOUS) -> _Found:
-        return _Found(self.value, min(self.confidence, cap), self.page)
+        return _Found(self.value, min(self.confidence, cap), self.page, self.cut)
 
 
 @dataclass(frozen=True)
@@ -105,27 +119,32 @@ class ParsedDocument:
 
 
 def _line(page: int, words: Iterable[OcrWord]) -> _Line:
-    text, spans = "", []
+    text, spans, truncated = "", [], False
     for word in words:
         start = len(text) + (1 if text else 0)
         if start + len(word.text) > MAX_LINE_CHARS:
+            truncated = True
             break
         # A tab marks a wide gap. Every pattern treats it as a space, but it shows in a vendor name.
         text += ("\t" if word.after_gap else " ") * bool(text) + word.text
         spans.append((start, len(text), word.confidence))
-    return _Line(page, text, tuple(spans))
+    return _Line(page, text, tuple(spans), truncated)
 
 
-def _date(raw: str) -> tuple[str, bool]:
-    """(ISO date, ambiguous). A date that does not exist keeps its raw text and fails validation."""
+def _date(raw: str, european: bool = False) -> tuple[str, bool]:
+    """(ISO date, ambiguous). A date that does not exist keeps its raw text and fails validation.
+
+    `european` says the document shows a European signal, which settles a dotted date."""
     text = raw.strip().lower()
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
         return text, False
     ambiguous = False
     if m := re.fullmatch(r"(\d{1,2})([./\-])(\d{1,2})[./\-](\d{4})", text):
         first, second, year = int(m[1]), int(m[3]), int(m[4])
-        if m[2] == "." or first > 12 or first == second:
+        if first > 12 or first == second:
             day, month = first, second
+        elif m[2] == ".":
+            day, month, ambiguous = first, second, second <= 12 and not european
         elif second > 12:
             day, month = second, first
         else:
@@ -182,7 +201,7 @@ def _matches(
     for line in lines:
         for m in pattern.finditer(line.text):
             value, ambiguous = parse(m[m.re.groups])
-            found = _Found(value, line.confidence(*m.span(m.re.groups)), line.page)
+            found = _Found(value, line.confidence(*m.span(m.re.groups)), line.page, line.truncated)
             out.append(found.capped() if ambiguous or not line.is_whole(m) else found)
     return out
 
@@ -203,8 +222,8 @@ def _number(lines: list[_Line], doc_type: DocType) -> _Found | None:
     return _pick(found)
 
 
-def _due(lines: list[_Line], doc_type: DocType) -> _Found | None:
-    due, until = _matches(lines, _DUE, _date), _matches(lines, _VALID_UNTIL, _date)
+def _due(lines: list[_Line], doc_type: DocType, parse: Callable[[str], tuple[str, bool]]) -> _Found | None:
+    due, until = _matches(lines, _DUE, parse), _matches(lines, _VALID_UNTIL, parse)
     # On an invoice, "valid until" is usually a discount; on a quote, "due" is not its validity.
     if doc_type is DocType.QUOTE:
         return _pick(until + [f.capped() for f in due])
@@ -215,6 +234,7 @@ def _totals(lines: list[_Line]) -> tuple[_Found | None, list[_Found]]:
     """The total, and the currency written next to each total."""
     totals: dict[bool, list[_Found]] = {True: [], False: []}
     currencies: list[_Found] = []
+    short_commas: set[str] = set()  # values printed like "1,24"
     unread = False
     for line in lines:
         specific = list(_TOTAL_DUE.finditer(line.text))
@@ -223,6 +243,8 @@ def _totals(lines: list[_Line]) -> tuple[_Found | None, list[_Found]]:
             unread = True
         for m in matches:
             value, ambiguous = _amount(m[2])
+            if _SHORT_COMMA.fullmatch(m[2]):
+                short_commas.add(value)
             found = _Found(value, line.confidence(*m.span(2)), line.page)
             whole = line.is_whole(m)
             totals[bool(specific)].append(found.capped() if ambiguous or not whole else found)
@@ -231,15 +253,60 @@ def _totals(lines: list[_Line]) -> tuple[_Found | None, list[_Found]]:
                 if code is None:
                     continue
                 currency, unclear = _SYMBOLS.get(code, (code, False))
-                seen = _Found(currency, line.confidence(*m.span(group)), line.page)
+                seen = _Found(currency, line.confidence(*m.span(group)), line.page, line.truncated)
                 currencies.append(seen.capped() if unclear or not whole else seen)
     total = _pick(totals[True] or totals[False], last=True)
     if total is None:
         return None, currencies
     differ = len({f.value for f in totals[True] + totals[False]}) > 1
-    if differ or unread or _larger_amount(lines, total.value):
+    lost_digit = (
+        total.value in short_commas
+        and not _only_day_first(lines, currencies)
+        and not _adds_up(lines, total.value)
+    )
+    if differ or unread or lost_digit or _larger_amount(lines, total.value):
         total = total.capped()
     return total, currencies
+
+
+def _printed_currencies(lines: list[_Line], beside_total: list[_Found]) -> set[str]:
+    labelled = _matches(lines, _CURRENCY, lambda raw: (raw, False))
+    return {f.value for f in labelled + beside_total if f.value in CURRENCIES}
+
+
+def _only_day_first(lines: list[_Line], beside_total: list[_Found]) -> bool:
+    """Whether the document names a currency, and every one it names writes a decimal comma."""
+    codes = _printed_currencies(lines, beside_total)
+    return bool(codes) and codes <= DAY_FIRST_CURRENCIES
+
+
+def _amounts(lines: list[_Line], pattern: re.Pattern[str]) -> list[Decimal]:
+    """The amount of every match of `pattern`, whose second group is the number."""
+    out = []
+    for line in lines:
+        for m in pattern.finditer(line.text):
+            try:
+                out.append(Decimal(_amount(m[2])[0]))
+            except InvalidOperation:
+                continue
+    return out
+
+
+def _adds_up(lines: list[_Line], total: str) -> bool:
+    """Whether a printed subtotal plus a printed tax gives the total. A zero tax proves nothing:
+    the subtotal alone may have lost the same digit."""
+    taxes = [t for t in _amounts(lines, _TAX) if t > 0]
+    return any(str(s + t) == total for s in _amounts(lines, _SUBTOTAL) for t in taxes)
+
+
+def _comma_decimal(lines: list[_Line]) -> bool:
+    """Whether any amount is written with a decimal comma, such as 1.240,00. One like 1,24 does not
+    count: it may be 1,240 with a digit lost."""
+    return any(
+        m[0][-3] == "," and not _SHORT_COMMA.fullmatch(m[0])
+        for line in lines
+        for m in _MONEY.finditer(line.text)
+    )
 
 
 def _larger_amount(lines: list[_Line], total: str) -> bool:
@@ -258,7 +325,8 @@ def _currency(lines: list[_Line], beside_total: list[_Found]) -> _Found | None:
     if not codes:
         return None
     choice = max(codes, key=lambda f: f.confidence)
-    clear = {f.value for f in labelled + beside_total if f.confidence > AMBIGUOUS}
+    # A code on a cut line is capped, but it still contradicts a different one.
+    clear = {f.value for f in labelled + beside_total if f.confidence > AMBIGUOUS or f.cut}
     return choice.capped() if len(clear) > 1 else choice
 
 
@@ -288,9 +356,10 @@ def _doc_type(lines: list[_Line]) -> tuple[DocType, bool]:
     often quotes an invoice number, so a line that starts with another kind makes it unknown."""
     if any(_OTHER_KIND.match(line.text) for line in lines):
         return DocType.UNKNOWN, False
-    titles = [_kind(m[1]) for line in lines if (m := _TITLE.fullmatch(line.text))]
-    if titles:
-        return titles[0], len(set(titles)) == 1
+    found = [(_kind(m[1]), line.truncated) for line in lines if (m := _TITLE.fullmatch(line.text))]
+    if found:
+        titles = [kind for kind, _ in found]
+        return titles[0], len(set(titles)) == 1 and not any(cut for _, cut in found)
     for line in lines:
         if m := _MENTION.search(line.text):
             return _kind(m[1]), False
@@ -298,14 +367,26 @@ def _doc_type(lines: list[_Line]) -> tuple[DocType, bool]:
 
 
 def parse_document(pages: Iterable[OcrPage]) -> ParsedDocument:
+    pages = list(pages)
     lines = [_line(page.number, words) for page in pages for words in page.lines[:MAX_LINES_PER_PAGE]]
     doc_type, certain = _doc_type(lines)
     total, beside_total = _totals(lines)
+    # A second, different total may be in the text that was not read.
+    unread_text = any(line.truncated for line in lines) or any(
+        len(page.lines) > MAX_LINES_PER_PAGE for page in pages
+    )
+    if total and unread_text:
+        total = total.capped()
+    european = _comma_decimal(lines) or bool(_printed_currencies(lines, beside_total) & DAY_FIRST_CURRENCIES)
+
+    def parse_date(raw: str) -> tuple[str, bool]:
+        return _date(raw, european)
+
     found = {
         "vendor": _vendor(lines),
         "document_number": _number(lines, doc_type),
-        "issue_date": _pick(_matches(lines, _ISSUED, _date)),
-        "due_date": _due(lines, doc_type),
+        "issue_date": _pick(_matches(lines, _ISSUED, parse_date)),
+        "due_date": _due(lines, doc_type, parse_date),
         "total": total,
         "currency": _currency(lines, beside_total),
     }
