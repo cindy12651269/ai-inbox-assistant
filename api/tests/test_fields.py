@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from app.cli.make_documents import SPECS
 from app.domain.extraction import FIELD_NAMES, MIN_CONFIDENCE, DocType
 from app.domain.fields import AMBIGUOUS, empty_document, parse_document
 from app.domain.ocr import OcrPage, OcrWord
@@ -74,7 +75,9 @@ def test_document_type(title, expected):
         ("9 November 2026", "2026-11-09", True),
         ("9th Nov 2026", "2026-11-09", True),
         ("November 9, 2026", "2026-11-09", True),
-        ("09.11.2026", "2026-11-09", True),
+        ("09.11.2026", "2026-11-09", False),  # no European signal: see the dotted date tests
+        ("25.11.2026", "2026-11-25", True),
+        ("09.09.2026", "2026-09-09", True),
         ("25/11/2026", "2026-11-25", True),
         ("11/25/2026", "2026-11-25", True),
         ("03/04/2026", "2026-04-03", False),
@@ -94,7 +97,8 @@ def test_dates(raw, value, clear):
         ("1.240,00", "1240.00", True),
         ("1'240.00", "1240.00", True),
         ("1,234,567.89", "1234567.89", True),
-        ("560,50", "560.50", True),
+        ("560,50", "560.50", False),  # may be 560,500 with a digit lost
+        ("2.315,50", "2315.50", True),
         ("560", "560", True),
         ("-5.00", "-5.00", True),  # fails validation as not_positive
         ("1,240", "1240", False),
@@ -237,3 +241,91 @@ def test_other_documents_are_unknown_and_a_missing_title_is_a_guess():
 @pytest.mark.parametrize("title", ["INVOICE", "Tax invoice", "Invoice INV-2026-1107", "QUOTATION"])
 def test_clear_titles(title):
     assert parse_document([page(1, title)]).doc_type_certain
+
+
+# --- a dropped digit, and text that was cut off (ADR 0012) --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("lines", "clear"),
+    [
+        (("Total due: USD 1,24",), False),
+        (("Total due: 1,24",), False),
+        (("Total due: EUR 1,24",), True),  # a decimal comma is normal here
+        (("Subtotal: 1,00", "VAT: 0,24", "Total due: USD 1,24"), True),
+        (("Subtotal: 1,00", "VAT (24%): 0,24", "Total due: USD 1,24"), True),
+        (("Subtotal: 1,00", "VAT: 0,20", "Total due: USD 1,24"), False),
+        (("Subtotal: 1,24", "Total due: USD 1,24"), False),  # both may have lost the digit
+        (("Total due: USD 560.00",), True),
+        (("Subtotal: 1,24", "Tax: 0,00", "Total due: USD 1,24"), False),  # zero tax proves nothing
+        (("Subtotal: 1,24", "VAT 0%", "Total due: USD 1,24"), False),
+        (("Total due: USD 1,24", "Bank account currency: EUR"), False),
+    ],
+)
+def test_a_total_that_may_have_lost_a_digit(lines, clear):
+    assert ("total" in certain(*lines)) is clear
+
+
+def test_every_value_on_a_truncated_line_is_a_guess():
+    long = "x" * 300
+    for field, line in [
+        ("total", f"Total due: USD 10.00 {long}"),
+        ("currency", f"Currency: USD {long}"),
+        ("document_number", f"Invoice number: INV-1 {long}"),
+        ("vendor", f"From: Acme {long}"),
+        ("issue_date", f"Invoice date: 2026-11-09 {long}"),
+        ("doc_type", f"INVOICE {long}"),
+    ]:
+        assert field not in certain(line), field
+    # The same words with nothing cut off are trusted.
+    assert certain("Total due: USD 10.00")["total"] == "10.00"
+
+
+@pytest.mark.parametrize(("extra", "clear"), [(399, True), (400, False)])
+def test_a_total_on_a_page_with_too_many_lines_is_a_guess(extra, clear):
+    lines = ["Total due: USD 10.00", *["x"] * extra]
+    assert ("total" in certain(*lines)) is clear
+    if not clear:  # a different total past the limit is never read
+        assert "total" not in certain(*lines, "Total due: USD 99.00")
+
+
+# --- dotted dates ---------------------------------------------------------------------------------
+
+
+def due(*lines):
+    f = parse(*lines)[1]["due_date"]
+    return f.value, f.confidence >= MIN_CONFIDENCE
+
+
+def test_the_synthetic_eur_invoice_stays_day_first_and_certain():
+    spec = next(s for s in SPECS if s.filename == "INV-2026-2087-eur.pdf")
+    assert due(spec.title, *spec.lines) == ("2026-12-04", True)
+
+
+def test_a_dotted_date_in_a_usd_document_is_a_guess():
+    assert due("Due date: 11.09.2026", "Total due: USD 500.00") == ("2026-09-11", False)
+
+
+def test_a_day_first_currency_alone_settles_a_dotted_date():
+    assert due("Due date: 11.09.2026", "Total due: CHF 500.00") == ("2026-09-11", True)
+
+
+def test_a_comma_decimal_alone_settles_a_dotted_date():
+    assert due("Due date: 11.09.2026", "Total due: 1.240,00") == ("2026-09-11", True)
+
+
+def test_sek_is_not_a_day_first_signal():
+    assert due("Due date: 11.09.2026", "Total due: SEK 500.00") == ("2026-09-11", False)
+
+
+def test_cut_text_may_hide_another_total():
+    hidden = "x" * 300 + " Total due: USD 99.00"
+    assert "total" not in certain("Total: USD 10.00", hidden)
+
+
+def test_a_currency_on_a_cut_line_still_contradicts():
+    assert "currency" not in certain("Currency: USD", "Total due: EUR 10.00 " + "x" * 300)
+
+
+def test_a_suspect_amount_is_not_a_european_signal():
+    assert due("Due date: 11.09.2026", "Total due: USD 1,24") == ("2026-09-11", False)

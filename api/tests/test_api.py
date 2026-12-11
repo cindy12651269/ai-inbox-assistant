@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -291,3 +292,23 @@ def test_unknown_send_then_reconcile_and_resolve_over_http(client, session, prov
 
 def test_unknown_draft_is_404(client):
     assert client.get("/drafts/00000000-0000-0000-0000-000000000000", headers=H).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/drafts/{id}/approve", r'{"expected_version": 1, "acknowledged_flags": ["\ud800"]}'),
+        ("/drafts/{id}/edit", r'{"expected_version": 1, "body": "\ud800"}'),
+        ("/drafts/{id}/reject", r'{"expected_version": 1, "reason": "\ud800"}'),
+        ("/drafts/{id}/reject", r'{"expected_version": 1, "reason": "no", "\ud800": 1}'),
+        ("/extractions/{id}/correct", r'{"expected_version": 1, "fields": {"vendor": "\ud800"}}'),
+        ("/extractions/{id}/correct", r'{"expected_version": 1, "fields": {"\ud800": "x"}}'),
+        ("/extractions/{id}/reject", r'{"expected_version": 1, "reason": "\ud800"}'),
+        ("/extractions/{id}/reject", r'{"expected_version": "\ud800", "reason": "no"}'),
+    ],
+)
+def test_invalid_unicode_is_a_4xx(client, path, body):  # noqa: F811
+    response = client.post(
+        path.format(id=uuid.uuid4()), content=body, headers={**H, "Content-Type": "application/json"}
+    )
+    assert 400 <= response.status_code < 500, response.text

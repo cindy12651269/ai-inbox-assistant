@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 
 import pytest
 from sqlalchemy import select
@@ -11,11 +13,19 @@ from app.cli.make_documents import SPECS, write_all
 from app.db.models import Document, Extraction
 from app.domain.documents import PDF as PDF_TYPE
 from app.domain.documents import sniff
-from app.domain.extraction import FIELD_NAMES, MIN_CONFIDENCE, REQUIRED_FIELDS, status_for, validate_document
+from app.domain.extraction import (
+    FIELD_NAMES,
+    MIN_CONFIDENCE,
+    REQUIRED_FIELDS,
+    DocType,
+    status_for,
+    validate_document,
+)
 from app.domain.fields import parse_document
 from app.domain.ocr import DocumentUnreadable, OcrUnavailable, Unreadable
 from app.fixtures import DOCUMENTS_DIR, document_bytes, gold
 from app.ocr.fake import FakeOcrBackend, page
+from app.ocr.images import page_images
 from app.ocr.tesseract import TesseractBackend
 from app.services.extraction import extract_document, extract_new
 from tests.conftest import new_session
@@ -173,25 +183,30 @@ def test_committed_fixtures_match_the_generator(tmp_path):
         assert set(gold()[name]["fields"]) == set(FIELD_NAMES)
 
 
+_HAS_OCR = all(shutil.which(p) for p in ("tesseract", "pdftoppm", "pdfinfo"))
 needs_ocr = pytest.mark.skipif(
-    not (shutil.which("tesseract") and shutil.which("pdftoppm")), reason="tesseract or poppler not installed"
+    not _HAS_OCR and not os.environ.get("REQUIRE_OCR"), reason="tesseract or poppler not installed"
 )
 
 
 @needs_ocr
 @pytest.mark.parametrize("name", sorted(gold()))
 def test_real_tesseract_is_never_confidently_wrong(name):
-    """A field may be misread (Tesseract versions differ), but then its confidence must say so."""
+    """Tesseract versions read differently, so the text is not asserted. Every gold value is either
+    correct or sent to review: a wrong value never skips it."""
     result = TesseractBackend().read(document_bytes(name), PDF_TYPE)
     parsed = parse_document(result.pages)
     expected = gold()[name]
-    assert parsed.doc_type == expected["doc_type"]
-    values = {f.name: f.value for f in parsed.fields}
-    wrong = [f.name for f in parsed.fields if f.value != expected["fields"][f.name]]
-    assert [f.name for f in parsed.fields if f.name in wrong and f.confidence >= MIN_CONFIDENCE] == []
-    assert len(wrong) <= 1, values
-    if expected["fields"]["total"] is None:
-        assert status_for(validate_document(parsed.doc_type, list(parsed.fields))) == "needs_review"
+    wrong = [f for f in parsed.fields if f.value != expected["fields"][f.name]]
+    assert [f.name for f in wrong if f.confidence >= MIN_CONFIDENCE] == []
+    assert len(wrong) <= 3, "OCR read too little: is the page rendered at all?"
+    wrong_type = parsed.doc_type != expected["doc_type"]
+    assert not (wrong_type and parsed.doc_type_certain and parsed.doc_type != DocType.UNKNOWN)
+    status = status_for(
+        validate_document(parsed.doc_type, list(parsed.fields), doc_type_certain=parsed.doc_type_certain)
+    )
+    if wrong or wrong_type or expected["fields"]["total"] is None:
+        assert status == "needs_review"
 
 
 @needs_ocr
@@ -251,3 +266,27 @@ def test_real_tesseract_refuses_long_encrypted_and_huge_files(monkeypatch):
     Image.new("L", (200, 200)).save(out, "PNG")
     monkeypatch.setattr("app.ocr.images.MAX_IMAGE_PIXELS", 100)
     assert code(out.getvalue(), "image/png") is Unreadable.IMAGE_TOO_LARGE
+
+
+def test_a_render_timeout_kills_pdftoppm_and_leaves_no_files(tmp_path, monkeypatch):
+    """A fake pdftoppm writes part of a page and hangs."""
+    programs, scratch, pid_file = tmp_path / "bin", tmp_path / "scratch", tmp_path / "pid"
+    programs.mkdir()
+    scratch.mkdir()
+    fake = programs / "pdftoppm"
+    fake.write_text(
+        f'#!/bin/sh\necho $$ > "{pid_file}"\nfor last; do :; done\necho x > "$last.pgm"\nexec sleep 30\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{programs}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    monkeypatch.setattr("pdf2image.pdfinfo_from_bytes", lambda *a, **kw: {"Pages": 1})
+    monkeypatch.setattr("app.ocr.images.PDF_TIMEOUT_S", 1)
+
+    with pytest.raises(DocumentUnreadable) as info:
+        list(page_images(b"%PDF-1.4", PDF_TYPE, 100))
+
+    assert info.value.code is Unreadable.TIMEOUT
+    assert list(scratch.iterdir()) == []
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text()), 0)
