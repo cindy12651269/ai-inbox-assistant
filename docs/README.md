@@ -27,6 +27,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0008](decisions/0008-document-storage-and-ocr.md) | Document storage, OCR and field extraction |
 | [0009](decisions/0009-extraction-review.md) | Extraction review |
 | [0010](decisions/0010-vision-ocr-and-eval.md) | Vision LLM OCR and the OCR eval |
+| [0011](decisions/0011-voice-provider-order.md) | Voice provider order |
 
 ## How tracking works
 

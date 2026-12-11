@@ -32,7 +32,7 @@ Due dates are tracked as [GitHub milestones](https://github.com/cindy12651269/ai
 |---|---|---|
 | [1 — Core](stages/stage-1-core.md) | Gmail intake → AI classification and drafts → human review → send; PDF extraction; RAG; contact memory; eval | A new email reaches "pending draft" automatically with a full audit trail; the eval report renders as a table; tests cover the review state machine and the extraction schema |
 | [2 — SaaS](stages/stage-2-saas.md) | Turn the backend into a product people can sign up for, pay for and share across tenants; deploy the demo | A new user signs up, upgrades to Pro with a Stripe test card and sees the cap change; two test orgs can't see each other's data (automated test); the demo account works without connecting Gmail |
-| [3 — Voice, SMS & WhatsApp](stages/stage-3-voice-messaging.md) | A voice agent on a real phone system, connected to the same RAG, tasks and review flow; SMS and WhatsApp channels | A recorded real call covers Q&A, handoff and summary; the README diagram shows Twilio, Realtime and the backend; one contact's email, SMS, WhatsApp and calls form one timeline |
+| [3 — Voice, SMS & WhatsApp](stages/stage-3-voice-messaging.md) | A voice agent on a real phone system, connected to the same RAG, tasks and review flow; SMS and WhatsApp channels | A recorded real call covers Q&A, handoff and summary; the README diagram shows the voice provider and the backend; one contact's email, SMS, WhatsApp and calls form one timeline |
 | [4 — Mobile](stages/stage-4-mobile.md) | Review AI drafts on the phone; installable without a store | The APK installs and signs in to the demo account; approving on the phone updates the web app; urgent mail triggers a push; the production build succeeds and store assets are complete |
 | [5 — Extension & fine-tuning](stages/stage-5-extension-ml.md) | Browser side panel, user-triggered screen capture, a custom fine-tuned classifier | Approving in the extension updates the web app; a capture creates a summary task; the eval report gains a fine-tuned model column |
 
@@ -63,11 +63,11 @@ Due dates are tracked as [GitHub milestones](https://github.com/cindy12651269/ai
 - Deploy: Vercel + Render free tier + Supabase; demo account with preloaded data.
 
 ### Stage 3 scope
-- Twilio trial number + Media Streams → OpenAI Realtime via a FastAPI WebSocket; tools `search_knowledge_base`, `create_task`, `request_human_handoff`; tool calls, duration and cost audited.
+- Voice agent on free credits (Vapi or Retell) or the Twilio trial; OpenAI Realtime optional, only with a spending cap ([ADR 0011](decisions/0011-voice-provider-order.md)). Tools `search_knowledge_base`, `create_task`, `request_human_handoff`; tool calls, duration and cost audited.
 - Transcript → summary and tasks → a new inbox item in the review flow.
 - Two-way SMS (verified numbers); STOP opts out on every channel. WhatsApp Cloud API test number with the same memory, KB and review flow.
-- One timeline per contact. Optional Vapi or Retell variant.
-- Fallback if the Twilio trial expires: web voice via OpenAI Realtime WebRTC, same flow.
+- One timeline per contact. Optional second voice path for comparison.
+- Fallback if the Twilio trial expires: a hosted platform's web call, same flow.
 
 ### Stage 4 scope
 - Expo (React Native + TypeScript + Expo Router), Supabase Auth with the same accounts.
