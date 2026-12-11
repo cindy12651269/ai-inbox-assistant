@@ -32,6 +32,18 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | | Todo |
 | 2.19 Deploy: Vercel + Render + Supabase; demo account with preloaded data | #35 | | Todo |
+| 2.20 README showcase and demo video | #73 | | Todo |
+
+## Recommended order
+
+1. 2.1 Web app (#16)
+2. 2.2 Auth and multi-tenancy (#17)
+3. 2.3 Billing (#18)
+4. 2.19 Deploy (#35)
+
+These come first so that a deployable demo exists early. Then 2.20 (#73), followed by the remaining Stage 2 tasks. These issues carry the `priority:demo-first` label, as does the Tesseract title-line item in #71.
+
+The KB upload page in 2.1 depends on 1.7 (#11).
 
 ## Out of scope
 
@@ -39,4 +51,8 @@ Turn the backend into a product people can sign up for, pay for and share across
 
 ## Dev log
 
-No work yet. Each task PR adds an entry here: what shipped, key decisions, review findings and fixes, test count, how to verify.
+Each task PR adds an entry here: what shipped, key decisions, review findings and fixes, test count, how to verify.
+
+### 2026-12-11 — Planning: demo-first order
+
+Added the recommended order and task 2.20 (#73). No code changes.

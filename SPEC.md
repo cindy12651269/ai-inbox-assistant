@@ -62,15 +62,16 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [ ] 2.18 AWS Terraform template in `infra/` (not applied) (#33)
 - [ ] 2.18b Azure: Microsoft Entra ID app registration for Outlook; "Sign in with Microsoft" via Supabase Azure provider; Azure template (Container Apps + Azure Database for PostgreSQL) in `infra/` (not applied) (#34)
 - [ ] 2.19 Deploy: Vercel + Render free tier + Supabase; demo account with preloaded data (#35)
+- [ ] 2.20 README showcase and demo video: feature overview with screenshots, one README section per feature with stable anchors, chaptered demo script with timestamps; no secrets, synthetic data only (#73)
 
 ## Stage 3 — Voice, SMS, WhatsApp
 
-- [ ] 3.1 Twilio voice (trial) + Media Streams → OpenAI Realtime; tools: KB search, create task, human handoff (#36)
+- [ ] 3.1 Voice agent on free credits (Vapi or Retell) or Twilio trial; OpenAI Realtime optional, only with a spending cap; tools: KB search, create task, human handoff (#36)
 - [ ] 3.2 Call summary + transcript → inbox review flow (#37)
 - [ ] 3.3 Twilio two-way SMS (trial, verified numbers); STOP opts out everywhere (#38)
 - [ ] 3.4 WhatsApp Cloud API (test number); same memory, KB and review flow (#39)
 - [ ] 3.5 One timeline per contact across email, SMS, WhatsApp, calls (#40)
-- [ ] 3.6 Optional: Vapi or Retell variant on free credits (#41)
+- [ ] 3.6 Optional: second voice path (the option not used in 3.1), compared in the README (#41)
 
 ## Stage 4 — Mobile (Expo)
 

@@ -79,7 +79,7 @@ ai-inbox-assistant/
 ├── web/          Next.js + Supabase Auth + Stripe
 ├── gateway/      Node.js (TypeScript + Express) webhook gateway
 ├── mcp/          MCP server (TypeScript)
-├── voice/        Twilio + OpenAI Realtime
+├── voice/        Voice agent, SMS, WhatsApp
 ├── mobile/       Expo (React Native)
 ├── extension/    Chrome extension (Manifest V3)
 ├── ml/           LoRA fine-tuning notebook
