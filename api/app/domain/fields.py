@@ -12,6 +12,7 @@ because a wrong value that looks certain would skip review:
 - a total such as 1,24 may be 1,240 with a digit lost, unless the currency or the arithmetic says no;
 - nothing was cut off: no value from a truncated line, no total when a page had too many lines;
 - no other amount is larger than the total, and no total-like line was left unread;
+- the arithmetic holds where it is printed: line items give the subtotal, subtotal and tax the total;
 - the label fits the document type (a quote number on an invoice is doubtful).
 """
 
@@ -71,9 +72,12 @@ _TOTAL = re.compile(rf"(?i:(?<!sub )(?<!sub-)\btotal){_SEP}{_AMOUNT}")
 _TOTAL_LIKE = re.compile(r"(?<!sub )(?<!sub-)\b(?:total|payable|pay|paid|gross|balance|amount\s+due)\b", _I)
 _MONEY = re.compile(r"(?<![\d.,'/\-])\d[\d.,']{0,16}[.,]\d{2}(?![\d.,/\-])")
 _SUBTOTAL = re.compile(rf"(?i:\bsub[\s\-]?total){_SEP}{_AMOUNT}")
-_TAX = re.compile(
-    rf"(?i:^(?:sales\s+tax|tax|vat|gst))(?:\s*\(?\d{{1,2}}(?:[.,]\d{{1,2}})?\s?%\)?)?{_SEP}{_AMOUNT}"
-)
+# The rate may stand before or after the colon ("VAT (20%): 40.00", "VAT: 20% 40.00"), and a number
+# followed by "%" is never the tax amount.
+_RATE = rf"(?:{_SEP}\(?\s*\d{{1,2}}(?:[.,]\d{{1,2}})?\s?%\s*\)?)?"
+_TAX = re.compile(rf"(?i:^(?:sales\s+tax|tax|vat|gst)){_RATE}{_SEP}{_AMOUNT}(?![\d.,']*\s?%)")
+# A line item: any line above the subtotal that ends in an amount.
+_ITEM = re.compile(rf"(?<![\d.,'/])(-?\d[\d.,']{{0,16}}[.,]\d{{2}})\s*(?:[€$£¥]|{_CODE})?$")
 # "1,24": what is left of "1,240" when OCR loses a digit.
 _SHORT_COMMA = re.compile(r"-?\d{1,3},\d{2}")
 _CURRENCY = re.compile(r"\b(?i:currency)\s*:?\s*([A-Z]{3})\b")
@@ -264,7 +268,7 @@ def _totals(lines: list[_Line]) -> tuple[_Found | None, list[_Found]]:
         and not _only_day_first(lines, currencies)
         and not _adds_up(lines, total.value)
     )
-    if differ or unread or lost_digit or _larger_amount(lines, total.value):
+    if differ or unread or lost_digit or _larger_amount(lines, total.value) or _mismatch(lines, total.value):
         total = total.capped()
     return total, currencies
 
@@ -297,6 +301,41 @@ def _adds_up(lines: list[_Line], total: str) -> bool:
     the subtotal alone may have lost the same digit."""
     taxes = [t for t in _amounts(lines, _TAX) if t > 0]
     return any(str(s + t) == total for s in _amounts(lines, _SUBTOTAL) for t in taxes)
+
+
+def _items(lines: list[_Line]) -> list[Decimal]:
+    """The amounts of the lines above the first subtotal, other than tax and total lines."""
+    items: list[Decimal] = []
+    for line in lines:
+        if _SUBTOTAL.search(line.text):
+            return items
+        if _TAX.search(line.text) or _TOTAL_LIKE.search(line.text):
+            continue
+        # Only a well-formed amount: "11.09.26" is a date.
+        if (m := _ITEM.search(line.text)) and (_PLAIN.fullmatch(m[1]) or _GROUPED.fullmatch(m[1])):
+            try:
+                items.append(Decimal(_amount(m[1])[0]))
+            except InvalidOperation:
+                continue
+    return []  # without a subtotal there is nothing to compare them with
+
+
+def _mismatch(lines: list[_Line], total: str) -> bool:
+    """Whether the printed arithmetic fails: items must give the subtotal, and subtotal plus every
+    tax line must give the total. A check with a missing part is skipped."""
+    subtotals = set(_amounts(lines, _SUBTOTAL))
+    if not subtotals:
+        return False
+    if len(subtotals) > 1:
+        return True
+    subtotal = subtotals.pop()
+    items, taxes = _items(lines), _amounts(lines, _TAX)
+    if items and sum(items) != subtotal:
+        return True
+    try:
+        return bool(taxes) and subtotal + sum(taxes) != Decimal(total)
+    except InvalidOperation:
+        return True
 
 
 def _comma_decimal(lines: list[_Line]) -> bool:

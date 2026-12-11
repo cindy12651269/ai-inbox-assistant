@@ -14,9 +14,11 @@ Review of 1.6a found values that could look certain while being wrong. The rule 
 - **A total shaped like `1,24`** may be `1,240` with a digit lost. It is capped unless every currency the document names is a day-first one, or a printed subtotal plus a tax above zero gives the total. A subtotal alone does not count: it may have lost the same digit. Dot decimals such as `560.00` are not capped, because that would send most ordinary invoices to review.
 - **Every value on a truncated line** (over 300 characters) is capped.
 - **The total is capped when any text was not read** (a truncated line, or a page with more than 400 lines), because a different total may be in it.
+- **The printed arithmetic must hold, or the total is capped.** Line items (lines above the subtotal that end in an amount) must give the subtotal, and the subtotal plus every tax line must give the total. A check with a missing part is skipped. Line items are only used for this check; they are not stored.
 - **PDF pages are rendered by calling `pdftoppm` directly**, with a time limit, in a temporary directory that is always removed. `pdf2image` ran `pdfinfo` again without a limit.
 
 ## Consequences
 
 - More documents reach review: dotted dates in documents with no European signal, and small comma-decimal totals with no currency.
+- A document with shipping or a discount below the subtotal, under a label the parser does not know, reaches review although it is correct.
 - A comma-decimal amount anywhere settles a dotted date, even next to a currency such as USD.
