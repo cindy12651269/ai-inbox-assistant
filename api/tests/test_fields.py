@@ -329,3 +329,53 @@ def test_a_currency_on_a_cut_line_still_contradicts():
 
 def test_a_suspect_amount_is_not_a_european_signal():
     assert due("Due date: 11.09.2026", "Total due: USD 1,24") == ("2026-09-11", False)
+
+
+# --- arithmetic cross-check ---------------------------------------------------------------------------
+
+ITEMS = ("Paper, 40 boxes 800.00", "Toner, 4 cartridges 440.00")
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        (*ITEMS, "Subtotal: 1,240.00", "Total due: USD 1,240.00"),
+        (*ITEMS, "Subtotal: 1,240.00", "VAT (10%): 124.00", "Total due: USD 1,364.00"),
+        ("Subtotal: 100.00", "VAT 7%: 7.00", "VAT 19%: 19.00", "Total due: USD 126.00"),
+        ("Subtotal: 100.00", "Tax: 0.00", "Total due: USD 100.00"),
+        ("Subtotal: 200.00", "VAT: 20% 40.00", "Total due: USD 240.00"),
+        ("Date: 11.09.26", *ITEMS, "Subtotal: 1,240.00", "Total due: USD 1,240.00"),
+        ("Tools 2.000,00", "Parts 315,50 EUR", "Subtotal: 2.315,50", "Total due: EUR 2.315,50"),
+        ("Goods 500.00", "More 400.00", "Discount -100.00", "Subtotal: 800.00", "Total due: USD 800.00"),
+        # A part is missing, so there is nothing to compare.
+        ("Subtotal: 1,000.00", "Total due: USD 1,240.00"),
+        (*ITEMS, "Total due: USD 1,240.00"),
+        ("VAT: 24.00", "Total due: USD 1,240.00"),
+    ],
+)
+def test_arithmetic_that_holds_or_cannot_be_checked(lines):
+    assert "total" in certain(*lines)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        # An item was misread: the items no longer give the subtotal.
+        ("Paper 300.00", "Toner 440.00", "Subtotal: 1,240.00", "Total due: USD 1,240.00"),
+        # The total was misread.
+        (*ITEMS, "Subtotal: 1,240.00", "VAT: 124.00", "Total due: USD 1,864.00"),
+        ("Subtotal: 100.00", "VAT: 20.00", "Total due: USD 100.00"),
+        # The rate is not the tax amount.
+        ("Subtotal: 200.00", "VAT: 20% 40.00", "Total due: USD 220.00"),
+        # Two different subtotals.
+        ("Subtotal: 100.00", "Subtotal: 200.00", "Total due: USD 200.00"),
+    ],
+)
+def test_arithmetic_that_fails_caps_the_total(lines):
+    assert "total" not in certain(*lines)
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.filename)
+def test_synthetic_documents_pass_the_cross_check(spec):
+    expected = spec.fields["total"]
+    assert certain(spec.title, *spec.lines).get("total") == expected

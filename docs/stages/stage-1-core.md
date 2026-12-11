@@ -489,3 +489,7 @@ Gmail itself needs an OAuth client in test mode; see the README. Tests never cal
 - `pdftoppm` runs with a time limit and leaves no files behind.
 - CI installs Tesseract and poppler, so the real-OCR tests run there.
 - The "give up after 3 errors" item moved to 1.11 (#15).
+
+### 2026-12-11 — 1.6a follow-up, part 2: arithmetic cross-check (#68)
+
+- Line items must give the subtotal, and subtotal plus tax the total; otherwise the total goes to review ([ADR 0012](../decisions/0012-parser-doubt-rules.md)).
