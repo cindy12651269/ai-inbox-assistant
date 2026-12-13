@@ -63,3 +63,7 @@ Added the recommended order and task 2.20 (#73). No code changes.
 ### 2026-12-13 — Planning: v1 portfolio-ready
 
 A small demo page served by FastAPI replaces the Next.js app, auth and billing as the way to a live demo. Added tasks 2.21 (#83) and 2.22 (#84); rewrote #14, #35 and #73; closed #11 with its eval criteria moved to #14. No code changes.
+
+### 2026-12-13 — 2.21 part 1: masking gaps closed before the public demo (#79)
+
+`mask()` now catches addresses and numbers next to Chinese or Japanese text, joined to words or `_`, written with full-width characters, local `555-0134` numbers and non-ASCII addresses; UUIDs and hashes are left alone. Cutting text for a log no longer stalls on crafted input.

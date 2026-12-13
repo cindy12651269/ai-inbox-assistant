@@ -29,11 +29,11 @@ Drafts cite from five fixed passages that every org shares. Task 1.7 needs a kno
 
 Text is masked paragraph by paragraph before it is split, and only the masked text is stored, embedded, indexed and cited. Odd spaces are made plain and invisible characters (zero-width spaces, direction marks, variation selectors, fillers) removed first, so that they cannot hide a number or an address. Where removal would glue a number to a word, a space is left, but not inside an address. Joined emoji come apart as a result.
 
-Packed paragraphs are not masked again: across a blank line `mask()` reads a date and a list number as one phone number. A number written with a blank line in the middle is therefore not caught.
+Packed paragraphs are not masked again: across a blank line `mask()` reads a date and a list number as one phone number. A number written with a blank line in the middle is masked before packing, unless a date is part of it.
 
 - **Trade-off:** the business's own support email and phone number are masked too, so a draft cannot quote them. A reviewer has to add them.
 - The alternative, storing the original and masking only what is embedded, would keep them but put raw personal data in the database and in citations. It was not chosen.
-- `mask()` covers emails, phone numbers and long IDs, **not names**.
+- `mask()` covers emails, phone numbers and long IDs, in any script and however they are joined to words. It does **not** cover names, street addresses, or numbers and addresses written out in words ("name at example dot com"). It prefers to mask too much: `555 0134` is masked even if it is not a phone number.
 
 **Ingest**
 
