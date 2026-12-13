@@ -39,4 +39,5 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+psycopg://inbox:inbox@localhost:5432/inbox_test
           HYPOTHESIS_PROFILE: ci
+          REQUIRE_POSTGRES: "1"  # the same for the Postgres tests
           REQUIRE_OCR: "1"  # fail, don't skip, if an OCR program is missing

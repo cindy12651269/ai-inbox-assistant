@@ -5,12 +5,15 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     LargeBinary,
@@ -193,6 +196,46 @@ class Extraction(Base):
     reviewed_by: Mapped[str | None] = mapped_column(String(255))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rejection_reason: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class KbDocument(Base):
+    """A knowledge-base file of one org, by name (ADR 0014)."""
+
+    __tablename__ = "kb_documents"
+    __table_args__ = (
+        UniqueConstraint("org_id", "source", name="uq_kb_documents_org_source"),
+        UniqueConstraint("id", "org_id", name="uq_kb_documents_id_org"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    source: Mapped[str] = mapped_column(String(120))
+    sha256: Mapped[str] = mapped_column(String(64))  # of the masked chunks
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class KbChunk(Base):
+    """One masked passage and its embedding. Vectors are only comparable within one
+    `embedding_model`: the column has no fixed dimension, so every vector query must filter by it."""
+
+    __tablename__ = "kb_chunks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["document_id", "org_id"],
+            ["kb_documents.id", "kb_documents.org_id"],
+            name="fk_kb_chunks_document_org",
+        ),
+        UniqueConstraint("document_id", "position", name="uq_kb_chunks_document_position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(JSON().with_variant(Vector(), "postgresql"))
+    embedding_model: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

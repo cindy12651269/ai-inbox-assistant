@@ -30,6 +30,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0011](decisions/0011-voice-provider-order.md) | Voice provider order |
 | [0012](decisions/0012-parser-doubt-rules.md) | Parser doubt rules |
 | [0013](decisions/0013-reopen-and-download.md) | Reopen and document download |
+| [0014](decisions/0014-knowledge-base-storage.md) | Knowledge base storage and embeddings |
 
 ## How tracking works
 

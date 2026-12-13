@@ -1,12 +1,11 @@
 """Claim races on real Postgres (READ COMMITTED row locks), not only SQLite's database lock.
 
-Skipped unless TEST_DATABASE_URL points at a disposable Postgres database (tables are created and
-dropped), e.g. postgresql+psycopg://inbox:inbox@localhost:5432/inbox_test with the compose db.
+Skipped unless TEST_DATABASE_URL points at a disposable Postgres database (see tests/pg.py), e.g.
+postgresql+psycopg://inbox:inbox@localhost:5432/inbox_test with the compose db.
 """
 
 from __future__ import annotations
 
-import os
 import threading
 
 import pytest
@@ -16,12 +15,12 @@ from app.mail.fake import FakeMailProvider
 from app.services import review
 from tests.conftest import new_session
 from tests.factories import NOW, OTHER_REVIEWER, REVIEWER, add_draft, audit_rows, reload
+from tests.pg import drop_everything, empty_database, needs_postgres
 from tests.test_documents import race_same_files
 from tests.test_extraction_review import race_approve_and_reject, race_same_action
 from tests.test_send_layer import approved, concurrent_sends
 
-URL = os.environ.get("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
+pytestmark = needs_postgres
 
 
 @pytest.fixture(autouse=True)
@@ -35,13 +34,10 @@ def _allow_local_db(monkeypatch):
 
 @pytest.fixture
 def pg_engine():
-    from sqlalchemy import create_engine
-
-    engine = create_engine(URL)
-    Base.metadata.drop_all(engine)
+    engine = empty_database()
     Base.metadata.create_all(engine)
     yield engine
-    Base.metadata.drop_all(engine)
+    drop_everything(engine)
     engine.dispose()
 
 

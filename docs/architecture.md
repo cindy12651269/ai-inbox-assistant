@@ -100,7 +100,8 @@ ai-inbox-assistant/
 | `documents` | Stored PDF, PNG and JPEG files. Unique per `(org_id, sha256)` ([ADR 0008](decisions/0008-document-storage-and-ocr.md)) | Implemented (1.6a) |
 | `message_attachments` | Which message carried which document, and its file name | Implemented (1.6a) |
 | `extractions` | One per document: type, fields with confidence and page, issues, status (`validated` / `needs_review` / `approved` / `corrected` / `rejected`), version, reviewer ([ADR 0009](decisions/0009-extraction-review.md)) | Implemented (1.6a) |
-| `kb_chunks` | Knowledge base passages with embeddings (pgvector) | Planned (1.7) |
+| `kb_documents` | Knowledge base files, one per org and name ([ADR 0014](decisions/0014-knowledge-base-storage.md)) | Implemented (1.7) |
+| `kb_chunks` | Masked passages with embeddings (pgvector) and the model that made them | Implemented (1.7); search is next |
 | `memories` | Per-contact long-term memory: preferences, past decisions, human corrections, with source | Planned (1.8) |
 | `tasks` | To-dos and callback requests | Planned (1.9) |
 | `usage` | Monthly usage for Stripe limits | Planned (2.3) |
