@@ -50,5 +50,9 @@ class LLMProvider(Protocol):
     def complete(self, request: LLMRequest) -> LLMResponse: ...
 
 
+class LLMRateLimited(RuntimeError):
+    """The provider refused the call for being over its rate or daily limit."""
+
+
 class LLMConfigError(ValueError):
     """The LLM settings are missing or inconsistent. The message names settings, never values."""

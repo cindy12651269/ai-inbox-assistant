@@ -31,6 +31,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0012](decisions/0012-parser-doubt-rules.md) | Parser doubt rules |
 | [0013](decisions/0013-reopen-and-download.md) | Reopen and document download |
 | [0014](decisions/0014-knowledge-base-storage.md) | Knowledge base storage and embeddings |
+| [0015](decisions/0015-public-demo.md) | Public demo: limits, and expiry that deletes audit rows |
 
 ## How tracking works
 

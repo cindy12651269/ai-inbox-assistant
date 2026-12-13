@@ -57,7 +57,15 @@ def _llm_step[S: BaseModel](
     started = time.monotonic()
     refs = {"org_id": state["message"].org_id, "step": step}
     try:
-        response = deps.llm.complete(LLMRequest(task=step, system=system, prompt=prompt, schema=schema))
+        response = deps.llm.complete(
+            LLMRequest(
+                task=step,
+                system=system,
+                prompt=prompt,
+                schema=schema,
+                max_output_tokens=deps.max_output_tokens,
+            )
+        )
     except Exception as exc:
         # The call was made (and may be billed): audit it before the error propagates.
         audit.add(

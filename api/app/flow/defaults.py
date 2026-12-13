@@ -35,4 +35,5 @@ def default_deps(
         kb=kb,
         memory=EmptyContactMemory(),
         claim_lease=claim_lease_for(settings.llm_timeout_s),
+        max_output_tokens=settings.llm_max_output_tokens,
     )

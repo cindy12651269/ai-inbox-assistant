@@ -16,6 +16,8 @@ from pathlib import Path
 # lease derived from it).
 _MAX_TIMEOUT_S = 3600.0
 
+MIN_SECRET_CHARS = 32
+DEMO_MAX_OUTPUT_TOKENS = 1024
 DEFAULT_TOKEN_PATH = Path(__file__).resolve().parent.parent / ".secrets" / "gmail_token.json"
 
 
@@ -50,10 +52,27 @@ class Settings:
     mail_provider: str = "fake"
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
+    # Per LLM call. Unset means the provider's own limit, except in demo mode.
+    llm_max_output_tokens: int | None = None
+    llm_reasoning_effort: str | None = None  # low | medium | high, for reasoning models
+    # Public demo (ADR 0015). DEMO_SECRET signs visitor cookies; set it on the host only.
+    demo_mode: bool = False
+    demo_secret: str | None = None
+    demo_daily_cap: int = 30
+    demo_visitor_hourly_cap: int = 5
+    demo_ttl_hours: int = 24
+    demo_tokens_per_day: int = 140_000  # 70% of Groq's free 200K
+    demo_tokens_per_minute: int = 8_000
+    demo_reserve_tokens: int = 4_000
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
         env = dict(os.environ) if env is None else env
+        demo_mode = (_env(env, "DEMO_MODE") or "").lower() == "true"
+        secret = _env(env, "DEMO_SECRET")
+        if demo_mode and len(secret or "") < MIN_SECRET_CHARS:
+            raise ValueError(f"DEMO_MODE=true needs DEMO_SECRET of at least {MIN_SECRET_CHARS} characters")
+        max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
             database_url=_env(env, "DATABASE_URL"),
             google_client_id=_env(env, "GOOGLE_CLIENT_ID"),
@@ -76,6 +95,17 @@ class Settings:
             dev_reviewer_header_enabled=(_env(env, "DEV_REVIEWER_HEADER_ENABLED") or "").lower() == "true",
             mail_provider=_choice(env, "MAIL_PROVIDER", ("fake", "gmail"), "fake"),
             send_lease_s=_send_lease(env),
+            llm_max_output_tokens=max_output or None,
+            llm_reasoning_effort=_choice(env, "LLM_REASONING_EFFORT", ("", "low", "medium", "high"), "")
+            or None,
+            demo_mode=demo_mode,
+            demo_secret=secret,
+            demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 30),
+            demo_visitor_hourly_cap=_positive_int(env, "DEMO_VISITOR_HOURLY_CAP", 5),
+            demo_ttl_hours=_positive_int(env, "DEMO_TTL_HOURS", 24),
+            demo_tokens_per_day=_positive_int(env, "DEMO_TOKENS_PER_DAY", 140_000),
+            demo_tokens_per_minute=_positive_int(env, "DEMO_TOKENS_PER_MINUTE", 8_000),
+            demo_reserve_tokens=_positive_int(env, "DEMO_RESERVE_TOKENS", 4_000),
         )
 
     @property
@@ -85,6 +115,7 @@ class Settings:
 
     def __repr__(self) -> str:
         # Never print the API key, e.g. in a traceback or a log line.
+        # DEMO_SECRET is left out altogether.
         key = "set" if self.openai_api_key else None
         return f"Settings(llm_provider={self.llm_provider!r}, openai_api_key={key!r}, ...)"
 
@@ -136,6 +167,15 @@ def _positive_float(env: dict[str, str], name: str, default: float) -> float:
     if value > _MAX_TIMEOUT_S:
         raise ValueError(f"{name} must be at most {_MAX_TIMEOUT_S:.0f} seconds")
     return value
+
+
+def _positive_int(env: dict[str, str], name: str, default: int) -> int:
+    raw = _env(env, name)
+    if not raw:
+        return default
+    if not raw.isascii() or not raw.isdigit() or int(raw) == 0:
+        raise ValueError(f"{name} must be a positive whole number")
+    return int(raw)
 
 
 def _price(env: dict[str, str], name: str) -> Decimal | None:

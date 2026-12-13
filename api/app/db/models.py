@@ -239,6 +239,27 @@ class KbChunk(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class DemoSession(Base):
+    """A visitor of the public demo. Its org is the only kind that expiry may delete (ADR 0015)."""
+
+    __tablename__ = "demo_sessions"
+
+    org_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class DemoUsage(Base):
+    """One accepted demo email and the tokens it used, for the rate limits. No personal data."""
+
+    __tablename__ = "demo_usage"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    ip_hash: Mapped[str] = mapped_column(String(64))  # keyed hash, never the address
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
+    tokens: Mapped[int] = mapped_column(Integer)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
 
