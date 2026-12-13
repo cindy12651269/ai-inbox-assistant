@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-10, task 1.6a, PR 2 (#10)
+- **Amended by:** [ADR 0013](0013-reopen-and-download.md) (reopen, document download, one repeat rule)
 - **Builds on:** [ADR 0007](0007-review-api-and-send-layer.md) (review rules), [ADR 0008](0008-document-storage-and-ocr.md) (the `needs_review` queue)
 
 ## Context

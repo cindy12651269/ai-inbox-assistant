@@ -6,9 +6,10 @@ import json
 import threading
 
 import pytest
+from sqlalchemy import select
 
 from app.db.base import Base
-from app.db.models import Extraction
+from app.db.models import DraftRecord, Extraction, MessageAttachment
 from app.domain.extraction import FIELD_NAMES, DocType, ExtractedField, ExtractionStatus, Issue
 from app.domain.extraction_review import (
     InvalidCorrection,
@@ -27,20 +28,26 @@ from tests.factories import (
     OTHER_ORG,
     OTHER_REVIEWER,
     REVIEWER,
+    add_draft,
     add_extraction,
     audit_rows,
 )
 
 # --- pure rules ---------------------------------------------------------------------------------
 
+# The actions on a queued extraction. Reopen starts elsewhere and is tested on its own.
 TARGET = {"approve": "approved", "correct": "corrected", "reject": "rejected"}
+
+
+ALLOWED = {("needs_review", action): target for action, target in TARGET.items()}
+ALLOWED["validated", "reopen"] = "needs_review"
 
 
 @pytest.mark.parametrize("action", list(ReviewAction))
 @pytest.mark.parametrize("status", list(ExtractionStatus))
-def test_only_needs_review_can_be_reviewed(status, action):
-    if status is ExtractionStatus.NEEDS_REVIEW:
-        assert review_target(status, action, REVIEWER) == TARGET[action]
+def test_each_action_starts_from_one_status(status, action):
+    if (status, action) in ALLOWED:
+        assert review_target(status, action, REVIEWER) == ALLOWED[status, action]
     else:
         with pytest.raises(ReviewNotAllowed):
             review_target(status, action, REVIEWER)
@@ -49,8 +56,9 @@ def test_only_needs_review_can_be_reviewed(status, action):
 @pytest.mark.parametrize("actor", ["", "reviewer:", "system:extraction", "ana"])
 @pytest.mark.parametrize("action", list(ReviewAction))
 def test_only_a_reviewer_may_act(action, actor):
+    source = next(s for s, a in ALLOWED if a == action)
     with pytest.raises(ReviewNotAllowed):
-        review_target(ExtractionStatus.NEEDS_REVIEW, action, actor)
+        review_target(ExtractionStatus(source), action, actor)
 
 
 FIELDS = [ExtractedField(k, v, 0.9, 1) for k, v in FIELD_VALUES.items()]
@@ -134,6 +142,7 @@ def act(session, x, action, *, org=ORG, reviewer=REVIEWER, version=1, **kwargs):
         "approve": {},
         "correct": {"fields": {"total": "1250.00"}, "doc_type": None},
         "reject": {"reason": "not an invoice"},
+        "reopen": {},
     }[action]
     return getattr(service, action)(
         session,
@@ -325,6 +334,114 @@ def test_reject_reason_is_masked_in_the_audit_row_and_capped(session):
     assert act(session, x, "reject", reason=reason).extraction.rejection_reason == reason
     [row] = audit_rows(session)
     assert "maria.lopez" not in row.payload["reason"] and "555" not in row.payload["reason"]
+
+
+def test_correct_without_the_corrected_doc_type_is_not_a_repeat(session):
+    x = add_extraction(session, doc_type="quote")
+    act(session, x, "correct", doc_type=DocType.INVOICE)
+    for version in (1, 2):
+        with pytest.raises(Conflict):
+            act(session, x, "correct", version=version)
+    assert not act(session, x, "correct", doc_type=DocType.INVOICE).changed
+    assert fresh(session, x).version == 2 and len(audit_rows(session)) == 1
+
+
+# --- reopen -------------------------------------------------------------------------------------
+
+
+def validated(session):
+    return add_extraction(session, status="validated", issues=())
+
+
+def test_reopen_queues_a_validated_extraction_and_audits_no_value(session):
+    x = validated(session)
+    result = act(session, x, "reopen")
+    row = result.extraction
+    assert result.changed and (row.status, row.version) == ("needs_review", 2)
+    assert row.reviewed_by == REVIEWER and row.fields == row.original_fields
+    [audit] = audit_rows(session)
+    assert (audit.action, audit.actor) == ("extraction.reopen", REVIEWER)
+    assert audit.payload == {
+        "org_id": ORG,
+        "extraction_id": str(x.id),
+        "document_id": str(x.document_id),
+        "from_status": "validated",
+        "to_status": "needs_review",
+        "from_version": 1,
+        "version": 2,
+    }
+
+
+@pytest.mark.parametrize("version", [1, 2, 7])
+def test_repeat_reopen_is_a_no_op_whatever_version_it_expects(session, version):
+    """As for approve and correct: a repeat is settled before the version is looked at."""
+    x = validated(session)
+    act(session, x, "reopen")
+    again = act(session, x, "reopen", reviewer=OTHER_REVIEWER, version=version)
+    assert not again.changed and again.extraction.version == 2
+    assert again.extraction.reviewed_by == REVIEWER and len(audit_rows(session)) == 1
+
+
+@pytest.mark.parametrize("status", ["needs_review", "approved", "corrected", "rejected"])
+def test_reopen_needs_a_validated_extraction(session, status):
+    x = add_extraction(session, status=status)
+    with pytest.raises(Conflict):
+        act(session, x, "reopen")
+    row = fresh(session, x)
+    assert (row.status, row.version, row.reviewed_by) == (status, 1, None)
+    assert audit_rows(session) == []
+
+
+def test_reopen_checks_the_version_and_the_org(session):
+    x = validated(session)
+    with pytest.raises(Conflict):
+        act(session, x, "reopen", version=7)
+    with pytest.raises(NotFound):
+        act(session, x, "reopen", org=OTHER_ORG)
+    assert fresh(session, x).status == "validated" and audit_rows(session) == []
+
+
+def test_reopen_that_lost_the_race_is_a_no_op(session, monkeypatch):
+    x = validated(session)
+    original = service._write
+
+    def reopened_meanwhile(s, *args, **kwargs):
+        monkeypatch.setattr(service, "_write", original)
+        s.execute(
+            Extraction.__table__.update().values(status="needs_review", version=2, reviewed_by=OTHER_REVIEWER)
+        )
+        s.commit()
+        return original(s, *args, **kwargs)
+
+    monkeypatch.setattr(service, "_write", reopened_meanwhile)
+    assert not act(session, x, "reopen").changed
+    assert audit_rows(session) == []
+
+
+@pytest.mark.parametrize("action", TARGET)
+def test_a_reopened_extraction_can_be_reviewed(session, action):
+    x = validated(session)
+    act(session, x, "reopen")
+    row = act(session, x, action, version=2).extraction
+    assert (row.status, row.version) == (TARGET[action], 3)
+
+
+def test_reopen_leaves_sent_drafts_alone(session):
+    x = validated(session)
+    message = session.scalars(select(MessageAttachment.message_id)).one()
+    draft = add_draft(session, status="sent", sent_at=NOW)
+    draft.message_id = message  # the reply to the message that carried this document
+    session.commit()
+
+    def snapshot():
+        session.expire_all()
+        row = session.get(DraftRecord, draft.id)
+        return {c.name: getattr(row, c.name) for c in DraftRecord.__table__.columns}
+
+    before = snapshot()
+    act(session, x, "reopen")
+    assert snapshot() == before
+    assert [a.action for a in audit_rows(session)] == ["extraction.reopen"]
 
 
 # --- races --------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
-"""Extraction review API (task 1.6a): list, read, approve, correct, reject.
+"""Extraction review API (task 1.6a): list, read, approve, correct, reject, reopen, and download
+the document.
 
 The same rules as the draft review API: dev reviewer identity (fails closed), scoped to the
 reviewer's org (404 otherwise), `expected_version` on every change.
@@ -11,7 +12,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -49,6 +50,10 @@ class CorrectIn(_In):
 
 class RejectIn(_In):
     reason: str = Field(min_length=1, max_length=MAX_REJECTION_REASON)
+
+
+class ReopenIn(_In):
+    pass
 
 
 class FieldOut(BaseModel):
@@ -230,4 +235,45 @@ def reject(
             reason=req.reason,
             now=clock(),
         ),
+    )
+
+
+@router.post("/{extraction_id}/reopen", response_model=ReviewOut)
+def reopen(
+    extraction_id: uuid.UUID, req: ReopenIn, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+) -> ReviewOut:
+    """Put a `validated` extraction back into the review queue."""
+    return _review(
+        session,
+        lambda: service.reopen(
+            session,
+            org_id=reviewer.org_id,
+            extraction_id=extraction_id,
+            reviewer=reviewer.actor,
+            expected_version=req.expected_version,
+            now=clock(),
+        ),
+    )
+
+
+@router.get("/{extraction_id}/document", response_class=Response)
+def download_document(extraction_id: uuid.UUID, session: SessionDep, reviewer: ReviewerDep) -> Response:
+    """The original file, always as an attachment and never under the sender's file name."""
+    try:
+        file = service.read_document(
+            session, org_id=reviewer.org_id, extraction_id=extraction_id, reviewer=reviewer.actor
+        )
+    except NotFound as exc:
+        raise HTTPException(404, "extraction not found") from exc
+    except service.DocumentTooLarge as exc:
+        raise HTTPException(413, str(exc)) from exc
+    return Response(
+        content=file.content,
+        media_type=file.content_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="document-{file.document_id}.{file.extension}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "sandbox",
+        },
     )

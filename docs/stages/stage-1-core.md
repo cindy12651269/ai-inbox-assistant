@@ -33,7 +33,7 @@ Other Stage 1 issues:
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 | #66 [1.5 follow-up] Send layer hardening | | Todo |
-| #68 [1.6a follow-up] Document extraction hardening | | Todo |
+| #68 [1.6a follow-up] Document extraction hardening | #75, #76, PR C | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Todo |
 
 ## Dev log
@@ -493,3 +493,9 @@ Gmail itself needs an OAuth client in test mode; see the README. Tests never cal
 ### 2026-12-11 — 1.6a follow-up, part 2: arithmetic cross-check (#68)
 
 - Line items must give the subtotal, and subtotal plus tax the total; otherwise the total goes to review ([ADR 0012](../decisions/0012-parser-doubt-rules.md)).
+
+### 2026-12-13 — 1.6a follow-up, part 3: reopen and document download (#68)
+
+- `POST /extractions/{id}/reopen` puts a `validated` extraction back into the review queue ([ADR 0013](../decisions/0013-reopen-and-download.md)).
+- `GET /extractions/{id}/document` returns the file as an attachment and audits the download.
+- A second `correct` without `doc_type` no longer counts as a repeat of one that changed the type.
