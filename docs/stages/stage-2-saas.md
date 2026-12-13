@@ -1,6 +1,6 @@
 # Stage 2 — SaaS
 
-**Milestone:** [Stage 2 SaaS](https://github.com/cindy12651269/ai-inbox-assistant/milestone/2) · **Project:** Stage 2 — SaaS: Web App, Multi-tenancy, Billing, Integrations, Deploy
+**Milestone:** v1 and v2 (see [`SPEC.md`](../../SPEC.md)) · **Project:** Stage 2 — SaaS: Web App, Multi-tenancy, Billing, Integrations, Deploy
 
 ## Goal
 
@@ -31,19 +31,22 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | | Todo |
-| 2.19 Deploy: Vercel + Render + Supabase; demo account with preloaded data | #35 | | Todo |
-| 2.20 README showcase and demo video | #73 | | Todo |
+| 2.19 Deploy the public demo on free hosting | #35 | | Todo |
+| 2.20 README case study and demo walkthrough | #73 | | Todo |
+| 2.21 Public demo app | #83 | | Todo |
+| 2.22 CI regression gates on eval scores | #84 | | Todo |
 
 ## Recommended order
 
-1. 2.1 Web app (#16)
-2. 2.2 Auth and multi-tenancy (#17)
-3. 2.3 Billing (#18)
-4. 2.19 Deploy (#35)
+v1 first ([`SPEC.md`](../../SPEC.md)):
 
-These come first so that a deployable demo exists early. Then 2.20 (#73), followed by the remaining Stage 2 tasks. These issues carry the `priority:demo-first` label, as does the Tesseract title-line item in #71.
+1. 2.21 Public demo app (#83)
+2. 2.19 Deploy (#35)
+3. 1.10 Evaluation (#14)
+4. 2.22 CI regression gates (#84)
+5. 2.20 README case study (#73)
 
-The KB upload page in 2.1 depends on 1.7 (#11).
+The web app, auth and billing (#16–#18) and the rest of Stage 2 are v2.
 
 ## Out of scope
 
@@ -56,3 +59,7 @@ Each task PR adds an entry here: what shipped, key decisions, review findings an
 ### 2026-12-11 — Planning: demo-first order
 
 Added the recommended order and task 2.20 (#73). No code changes.
+
+### 2026-12-13 — Planning: v1 portfolio-ready
+
+A small demo page served by FastAPI replaces the Next.js app, auth and billing as the way to a live demo. Added tasks 2.21 (#83) and 2.22 (#84); rewrote #14, #35 and #73; closed #11 with its eval criteria moved to #14. No code changes.

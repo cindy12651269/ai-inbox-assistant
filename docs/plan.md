@@ -15,10 +15,11 @@ Target use cases: AI inbox and customer-service automation; document extraction 
 
 ## Definition of done
 
-- A live demo URL with a test account, where a visitor sees AI drafts and the review flow within a minute.
-- A 30–60 second GIF or video for every stage.
-- A public GitHub monorepo whose README has an architecture diagram and a one-line start command.
-- Synthetic data only. No real customer data anywhere.
+**v1 (current):** the five criteria at the top of [`SPEC.md`](../SPEC.md): the email flow end to end, a real evaluation table, CI regression gates, a live demo and a README case study.
+
+**v2 (deferred):** the rest of the stages below, including SaaS breadth, voice and messaging, mobile, the extension and fine-tuning, with a 30–60 second GIF or video for each.
+
+Throughout: a public GitHub monorepo with synthetic data only, and no real customer data anywhere.
 
 ## Architecture in one sentence
 
@@ -26,7 +27,7 @@ Five entry points (web, mobile, voice/messaging, Chrome extension, MCP) share on
 
 ## Stages
 
-Due dates are tracked as [GitHub milestones](https://github.com/cindy12651269/ai-inbox-assistant/milestones). Tasks and their status live in [`SPEC.md`](../SPEC.md) and the stage files.
+Open tasks are in the `v1` or `v2` [GitHub milestone](https://github.com/cindy12651269/ai-inbox-assistant/milestones), without due dates. Tasks and their status live in [`SPEC.md`](../SPEC.md) and the stage files.
 
 | Stage | Goal | Acceptance |
 |---|---|---|
@@ -45,7 +46,7 @@ Due dates are tracked as [GitHub milestones](https://github.com/cindy12651269/ai
 - RAG: pgvector plus Postgres full-text (hybrid), cited sources, model comparison on accuracy and cost.
 - Long-term contact memory: preferences, past decisions, human corrections; view, edit, delete; source per memory.
 - Slack webhook for urgent items and extracted tasks.
-- Eval set: 30–50 synthetic emails and 10–20 synthetic PDFs with gold answers; one command reports accuracy, cost and latency per model.
+- Eval set: 40–60 synthetic cases with gold answers (classification, retrieval and citations, document fields); one command reports per-category accuracy, cost and latency per model, and compares full-text, vector and hybrid retrieval.
 - Retries on timeout or invalid JSON, then fall back to a human.
 - PII masking in logs and audit records.
 
@@ -60,7 +61,7 @@ Due dates are tracked as [GitHub milestones](https://github.com/cindy12651269/ai
 - Integrations: outbound extraction webhook, HubSpot behind `CRMProvider`, QuickBooks Online sandbox invoices, Resend transactional email.
 - Node.js (TypeScript + Express) gateway that verifies webhook signatures; TypeScript MCP server with `search_inbox`, `get_draft`, `approve_draft`, `query_knowledge_base`.
 - AWS (ECS Fargate + RDS) and Azure (Container Apps + Azure Database for PostgreSQL) templates, not applied. Microsoft Entra ID app registration and "Sign in with Microsoft".
-- Deploy: Vercel + Render free tier + Supabase; demo account with preloaded data.
+- Deploy: the v1 demo page on Render or similar with free Postgres (Neon or Supabase) and synthetic data; the Next.js app follows in v2.
 
 ### Stage 3 scope
 - Voice agent on free credits (Vapi or Retell) or the Twilio trial; OpenAI Realtime optional, only with a spending cap ([ADR 0011](decisions/0011-voice-provider-order.md)). Tools `search_knowledge_base`, `create_task`, `request_human_handoff`; tool calls, duration and cost audited.

@@ -34,7 +34,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 
 ## How tracking works
 
-- Every SPEC task has a GitHub issue (`[1.4] …`), labelled `stage:N`, `type:*`, `area:*`, and assigned to its stage milestone.
+- Every SPEC task has a GitHub issue (`[1.4] …`), labelled `stage:N`, `type:*`, `area:*`, and in the `v1` or `v2` milestone.
 - Each stage has a GitHub Project with a Status field (Todo / In Progress / Done).
 - One PR per task, on a `task/<id>-<slug>` branch, with `Closes #<issue>` in the body. The same PR ticks `SPEC.md` and updates the stage file here.
 - Low-severity review findings become `type:follow-up` issues.

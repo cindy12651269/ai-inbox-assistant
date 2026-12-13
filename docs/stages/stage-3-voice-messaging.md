@@ -1,6 +1,6 @@
 # Stage 3 — Voice, SMS & WhatsApp
 
-**Milestone:** [Stage 3 Voice/SMS/WhatsApp](https://github.com/cindy12651269/ai-inbox-assistant/milestone/3) · **Project:** Stage 3 — Voice, SMS & WhatsApp
+**Milestone:** v2 (see [`SPEC.md`](../../SPEC.md)) · **Project:** Stage 3 — Voice, SMS & WhatsApp
 
 ## Goal
 

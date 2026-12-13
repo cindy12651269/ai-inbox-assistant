@@ -1,6 +1,6 @@
 # Stage 5 — Chrome Extension & Fine-tuning
 
-**Milestone:** [Stage 5 Extension & Fine-tuning](https://github.com/cindy12651269/ai-inbox-assistant/milestone/5) · **Project:** Stage 5 — Chrome Extension & Fine-tuning
+**Milestone:** v2 (see [`SPEC.md`](../../SPEC.md)) · **Project:** Stage 5 — Chrome Extension & Fine-tuning
 
 ## Goal
 

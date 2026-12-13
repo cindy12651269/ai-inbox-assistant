@@ -31,12 +31,20 @@ def test_a_query_is_bounded_and_masked():
 
 @pytest.mark.parametrize(
     "tail",
-    ["415 555 0134", "Tel:\n415 555 0134", "Tel:\t(415)555 0134", "Tel:415 555 0134", "Tel:\n(415)555 0134"],
+    [
+        "415 555 0134",
+        "Tel:\n415 555 0134",
+        "Tel:\t(415)555 0134",
+        "Tel:415 555 0134",
+        "Tel:\n(415)555 0134",
+        "Tel:415\u2013555 0134",
+        "Tel:\uff14\uff11\uff15 \uff15\uff15\uff15 \uff10\uff11\uff13\uff14",
+    ],
 )
 @pytest.mark.parametrize("offset", range(4, 20))
 def test_a_cut_query_never_ends_in_part_of_a_number(tail, offset):
     query = prepare_query("a " * ((MAX_QUERY_CHARS - offset) // 2) + tail + " and more" * 3)
-    assert "415" not in query
+    assert "415" not in query and "\uff14\uff11\uff15" not in query
 
 
 def test_search_terms_are_distinct_words_without_masked_tokens():
@@ -139,3 +147,13 @@ def test_the_baseline_reply_does_not_show_the_passage_id():
         "## Email\nSubject: x\n\ny\n## Knowledge base\n[3f9a1c2e-4155-4550-9134-000000000000] (a) b\n"
     )
     assert reply["cited_passage_ids"] and "3f9a1c2e" not in reply["body"]
+
+
+@pytest.mark.parametrize("length", range(MAX_QUERY_CHARS - 24, MAX_QUERY_CHARS + 2))
+def test_a_cut_never_splits_an_address_in_text_without_spaces(length):
+    query = prepare_query("\u6f22" * length + "\uff0cjane.doe@example.com\u3002" + "\u6f22" * 50)
+    assert "jane.doe" not in query and len(query) <= MAX_QUERY_CHARS
+
+
+def test_a_long_email_is_cut_to_the_limit_or_just_under_it():
+    assert len(prepare_query("word " * 3000)) == MAX_QUERY_CHARS
