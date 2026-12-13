@@ -1,10 +1,13 @@
-"""Human review of extracted fields (ADR 0009). Pure.
+"""Human review of extracted fields (ADR 0009, ADR 0013). Pure.
 
     needs_review ──approve──▶ approved
          │ ───────correct──▶ corrected
          └────────reject───▶ rejected
 
-Every other status is final here: `validated` skipped the queue, and the rest were reviewed already.
+    validated ───reopen───▶ needs_review
+
+`validated` skipped the queue, so a reviewer may put it back. Approved, corrected and rejected are
+final.
 """
 
 from __future__ import annotations
@@ -23,12 +26,15 @@ class ReviewAction(StrEnum):
     APPROVE = "approve"
     CORRECT = "correct"  # fix fields and approve
     REJECT = "reject"
+    REOPEN = "reopen"  # put a validated extraction into the queue
 
 
-_TARGETS = {
-    ReviewAction.APPROVE: ExtractionStatus.APPROVED,
-    ReviewAction.CORRECT: ExtractionStatus.CORRECTED,
-    ReviewAction.REJECT: ExtractionStatus.REJECTED,
+# action -> (the only status it starts from, the status it leads to)
+_TRANSITIONS = {
+    ReviewAction.APPROVE: (ExtractionStatus.NEEDS_REVIEW, ExtractionStatus.APPROVED),
+    ReviewAction.CORRECT: (ExtractionStatus.NEEDS_REVIEW, ExtractionStatus.CORRECTED),
+    ReviewAction.REJECT: (ExtractionStatus.NEEDS_REVIEW, ExtractionStatus.REJECTED),
+    ReviewAction.REOPEN: (ExtractionStatus.VALIDATED, ExtractionStatus.NEEDS_REVIEW),
 }
 
 
@@ -43,9 +49,10 @@ class InvalidCorrection(ValueError):
 def review_target(status: ExtractionStatus, action: ReviewAction, actor: str) -> ExtractionStatus:
     if not is_reviewer(actor):
         raise ReviewNotAllowed(f"only a reviewer may {action.value} an extraction")
-    if status is not ExtractionStatus.NEEDS_REVIEW:
+    source, target = _TRANSITIONS[action]
+    if status is not source:
         raise ReviewNotAllowed(f"cannot {action.value} an extraction that is {status.value}")
-    return _TARGETS[action]
+    return target
 
 
 def blocking(issues: Iterable[Issue]) -> list[Issue]:

@@ -142,10 +142,13 @@ curl $H localhost:8000/extractions/<id>
 curl $H -X POST localhost:8000/extractions/<id>/approve -d '{"expected_version": 1}'
 curl $H -X POST localhost:8000/extractions/<id>/correct -d '{"expected_version": 1, "fields": {"total": "1240.00"}}'
 curl $H -X POST localhost:8000/extractions/<id>/reject -d '{"expected_version": 1, "reason": "not an invoice"}'
+curl $H -X POST localhost:8000/extractions/<id>/reopen -d '{"expected_version": 1}'   # validated only
+curl $H -OJ localhost:8000/extractions/<id>/document
 ```
 
 Approving as is works for low confidence. A blocking issue such as a missing total answers 422 until
-it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md).
+it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md) and, for reopen and download,
+[ADR 0013](docs/decisions/0013-reopen-and-download.md).
 
 ### LLM provider
 

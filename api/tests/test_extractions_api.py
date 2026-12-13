@@ -6,10 +6,12 @@ from datetime import timedelta
 from typing import get_args
 
 import pytest
+from sqlalchemy import update
 
 from app.api.extractions import FieldName
 from app.config import Settings
-from app.db.models import Extraction
+from app.db.models import Document, Extraction
+from app.domain.documents import MAX_DOCUMENT_BYTES
 from app.domain.extraction import FIELD_NAMES
 from tests.factories import NOW, ORG, OTHER_ORG, add_extraction, audit_rows
 from tests.test_api import H_OTHER, H, _call, client, provider, settings_box  # noqa: F401
@@ -20,6 +22,8 @@ ENDPOINTS = [
     ("post", "/extractions/{id}/approve", {"expected_version": 1}),
     ("post", "/extractions/{id}/correct", {"expected_version": 1, "fields": {"total": "5.00"}}),
     ("post", "/extractions/{id}/reject", {"expected_version": 1, "reason": "no"}),
+    ("post", "/extractions/{id}/reopen", {"expected_version": 1}),
+    ("get", "/extractions/{id}/document", None),
 ]
 
 
@@ -149,10 +153,73 @@ def test_bad_bodies_are_422(client, session, action, body):  # noqa: F811
     assert r.status_code == 422 and untouched(session, x)
 
 
+def test_reopen_over_http(client, session):  # noqa: F811
+    x = add_extraction(session, status="validated", issues=())
+    url = f"/extractions/{x.id}/reopen"
+    r = client.post(url, headers=H, json={"expected_version": 1})
+    assert r.status_code == 200 and r.json()["changed"] is True
+    out = r.json()["extraction"]
+    assert (out["status"], out["version"], out["reviewed_by"]) == ("needs_review", 2, "reviewer:ana")
+    assert client.post(url, headers=H, json={"expected_version": 1}).json()["changed"] is False
+    other = add_extraction(session)
+    r = client.post(f"/extractions/{other.id}/reopen", headers=H, json={"expected_version": 1})
+    assert r.status_code == 409
+
+
+def _set_document(session, x, **values):
+    session.execute(update(Document).where(Document.id == x.document_id).values(**values))
+    session.commit()
+
+
+@pytest.mark.parametrize(
+    ("stored", "served", "extension"),
+    [
+        ("application/pdf", "application/pdf", "pdf"),
+        ("image/png", "image/png", "png"),
+        ("image/jpeg", "image/jpeg", "jpg"),
+        ("text/html", "application/octet-stream", "bin"),
+    ],
+)
+def test_download_is_an_attachment_and_audited(client, session, stored, served, extension):  # noqa: F811
+    x = add_extraction(session)
+    _set_document(session, x, content_type=stored)
+    r = client.get(f"/extractions/{x.id}/document", headers=H)
+    assert r.status_code == 200 and r.content == b"%PDF"
+    assert r.headers["content-type"] == served
+    assert r.headers["content-disposition"] == f'attachment; filename="document-{x.document_id}.{extension}"'
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["cache-control"] == "private, no-store"
+    assert r.headers["content-security-policy"] == "sandbox"
+    session.expire_all()
+    [row] = audit_rows(session)
+    assert (row.action, row.actor) == ("document.download", "reviewer:ana")
+    assert row.payload == {
+        "org_id": ORG,
+        "extraction_id": str(x.id),
+        "document_id": str(x.document_id),
+        "content_type": served,
+        "size_bytes": 4,
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "status"),
+    [({"size_bytes": MAX_DOCUMENT_BYTES + 1}, 413), ({"org_id": OTHER_ORG}, 404)],
+)
+def test_refused_download_serves_and_records_nothing(client, session, values, status):  # noqa: F811
+    x = add_extraction(session)
+    _set_document(session, x, **values)
+    r = client.get(f"/extractions/{x.id}/document", headers=H)
+    assert r.status_code == status and b"%PDF" not in r.content
+    session.expire_all()
+    assert audit_rows(session) == []
+
+
 def test_field_names_match_the_domain():
     assert get_args(FieldName) == FIELD_NAMES
 
 
 def test_unknown_extraction_is_404(client):  # noqa: F811
-    r = client.get("/extractions/00000000-0000-0000-0000-000000000000", headers=H)
-    assert r.status_code == 404
+    url = "/extractions/00000000-0000-0000-0000-000000000000"
+    assert client.get(url, headers=H).status_code == 404
+    assert client.get(f"{url}/document", headers=H).status_code == 404

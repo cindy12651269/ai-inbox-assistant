@@ -1,11 +1,13 @@
-"""Human review of extractions: approve, correct, reject (task 1.6a, ADR 0009).
+"""Human review of extractions: approve, correct, reject, reopen, and reading the document
+(task 1.6a, ADR 0009, ADR 0013).
 
 The same rules as draft review (`services.review`): every write is an optimistic-lock UPDATE on
 id, org, version and status, so of two reviewers exactly one changes the row. A repeat of what
 already happened is a no-op, anything else that comes too late is a conflict, and an extraction of
 another org is "not found". Each function commits.
 
-Audit rows name the corrected fields, never their old or new values.
+Audit rows name the corrected fields, never their old or new values. Nothing here reaches the send
+layer or touches a draft.
 """
 
 from __future__ import annotations
@@ -20,8 +22,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import Extraction
-from app.domain.drafts import MAX_REJECTION_REASON
+from app.db.models import AuditLog, Document, Extraction
+from app.domain.documents import MAX_DOCUMENT_BYTES, download_type
+from app.domain.drafts import MAX_REJECTION_REASON, is_reviewer
 from app.domain.extraction import DocType, ExtractedField, ExtractionStatus, Issue
 from app.domain.extraction_review import (
     Correction,
@@ -41,6 +44,18 @@ class BlockingIssues(Exception):
     def __init__(self, issues: list[Issue]):
         super().__init__("correct the blocking issues first")
         self.issues = issues
+
+
+class DocumentTooLarge(Exception):
+    """The stored file is over the size limit. Its content was not loaded."""
+
+
+@dataclass(frozen=True)
+class DocumentFile:
+    document_id: uuid.UUID
+    content_type: str  # safe to serve: see `download_type`
+    extension: str
+    content: bytes
 
 
 @dataclass(frozen=True)
@@ -66,6 +81,18 @@ def stored_issues(extraction: Extraction) -> list[Issue]:
 
 def _fields(stored: list[dict[str, Any]]) -> list[ExtractedField]:
     return [ExtractedField(**f) for f in stored]
+
+
+def _doc_type_was_corrected(session: Session, extraction_id: uuid.UUID) -> bool:
+    """Whether the correction changed the document type. Only the audit row records it: the old
+    type is overwritten. With no row to tell, assume it did, so a repeat is not claimed."""
+    row = session.scalar(
+        select(AuditLog).where(
+            AuditLog.action == f"extraction.{ReviewAction.CORRECT.value}",
+            AuditLog.entity == f"extraction:{extraction_id}",
+        )
+    )
+    return row is None or "doc_type" in row.payload["corrected_fields"]
 
 
 def _check(
@@ -202,6 +229,9 @@ def correct(
     def is_repeat(x: Extraction) -> bool:
         if x.status != ExtractionStatus.CORRECTED or doc_type not in (None, DocType(x.doc_type)):
             return False
+        # A request without doc_type does not ask for the type change the first one made.
+        if doc_type is None and _doc_type_was_corrected(session, x.id):
+            return False
         try:
             return list(corrected(x, x.original_fields).fields) == _fields(x.fields)
         except InvalidCorrection:
@@ -271,3 +301,66 @@ def reject(
         values={"rejection_reason": reason},
         payload={"reason": reason},
     )
+
+
+def reopen(
+    session: Session,
+    *,
+    org_id: str,
+    extraction_id: uuid.UUID,
+    reviewer: str,
+    expected_version: int,
+    now: datetime,
+) -> ExtractionReviewResult:
+    """Put a `validated` extraction into the review queue. Its fields and issues stay as they are."""
+    extraction = load_extraction(session, org_id, extraction_id)
+
+    def is_repeat(x: Extraction) -> bool:
+        # Every other row in the queue has no reviewer: only a reopen leaves one there.
+        return x.status == ExtractionStatus.NEEDS_REVIEW and x.reviewed_by is not None
+
+    if is_repeat(extraction):
+        return ExtractionReviewResult(extraction, False)
+    target = _check(extraction, ReviewAction.REOPEN, reviewer, expected_version)
+    return _write(
+        session,
+        extraction,
+        ReviewAction.REOPEN,
+        target,
+        reviewer,
+        now,
+        is_repeat,
+        refs={"from_version": extraction.version},
+    )
+
+
+def read_document(session: Session, *, org_id: str, extraction_id: uuid.UUID, reviewer: str) -> DocumentFile:
+    """The file behind an extraction. The download is audited and committed before the bytes are
+    handed out, so no file leaves without a record."""
+    if not is_reviewer(reviewer):
+        raise NotFound("extraction not found")
+    extraction = load_extraction(session, org_id, extraction_id)
+    where = (Document.id == extraction.document_id, Document.org_id == org_id)
+    meta = session.execute(select(Document.content_type, Document.size_bytes).where(*where)).one_or_none()
+    if meta is None:
+        raise NotFound("document not found")
+    if meta.size_bytes > MAX_DOCUMENT_BYTES:
+        raise DocumentTooLarge("the document is too large to download")
+    content = session.scalars(select(Document.content).where(*where)).one()
+    content_type, extension = download_type(meta.content_type)
+    document_id = extraction.document_id
+    record(
+        session,
+        actor=reviewer,
+        action="document.download",
+        entity=f"document:{document_id}",
+        refs={
+            "org_id": org_id,
+            "extraction_id": extraction_id,
+            "document_id": document_id,
+            "content_type": content_type,
+            "size_bytes": meta.size_bytes,
+        },
+    )
+    session.commit()
+    return DocumentFile(document_id, content_type, extension, content)

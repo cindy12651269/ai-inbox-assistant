@@ -52,6 +52,17 @@ def sniff(content: bytes) -> str | None:
     return None
 
 
+_EXTENSION = {PDF: "pdf", PNG: "png", JPEG: "jpg"}
+
+
+def download_type(content_type: str) -> tuple[str, str]:
+    """The Content-Type and file extension to serve a stored document with. Anything outside the
+    allowlist is served as opaque bytes, so a browser never renders it."""
+    if content_type in _EXTENSION:
+        return content_type, _EXTENSION[content_type]
+    return "application/octet-stream", "bin"
+
+
 def clean_filename(name: str) -> str:
     """The name without control characters, at most MAX_FILENAME long. For display only."""
     return "".join(c for c in name if c.isprintable())[:MAX_FILENAME]

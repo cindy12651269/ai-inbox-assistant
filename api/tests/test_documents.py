@@ -250,3 +250,17 @@ def test_concurrent_fetches_with_the_same_file(tmp_path):
     Base.metadata.create_all(engine)
     race_same_files(engine)
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("stored", "served"),
+    [
+        (documents.PDF, (documents.PDF, "pdf")),
+        (documents.PNG, (documents.PNG, "png")),
+        (documents.JPEG, (documents.JPEG, "jpg")),
+        ("text/html", ("application/octet-stream", "bin")),
+        ("", ("application/octet-stream", "bin")),
+    ],
+)
+def test_download_type_allows_only_known_types(stored, served):
+    assert documents.download_type(stored) == served
