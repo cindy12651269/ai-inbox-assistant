@@ -7,7 +7,7 @@ labels: ""
 
 ### Stage
 
-Stage N — Name (task k of n) · milestone *Stage N …*
+Stage N — Name (task k of n) · milestone `v1` or `v2`
 
 ### Goal
 

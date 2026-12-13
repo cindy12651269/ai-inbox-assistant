@@ -1,6 +1,6 @@
 # Stage 1 — Core
 
-**Milestone:** [Stage 1 Core](https://github.com/cindy12651269/ai-inbox-assistant/milestone/1) · **Project:** Stage 1 — Core: Gmail, AI Triage, Human Review, Documents, RAG, Eval
+**Milestone:** v1 and v2 (see [`SPEC.md`](../../SPEC.md)) · **Project:** Stage 1 — Core: Gmail, AI Triage, Human Review, Documents, RAG, Eval
 
 ## Goal
 
@@ -18,10 +18,10 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API and send layer | #9 | #65 | Done |
 | 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70, #72 | Done |
-| 1.7 RAG knowledge base (in four PRs) | #11 | | In progress |
+| 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 Eval set and report | #14 | | Todo |
+| 1.10 v1 evaluation | #14 | | Todo |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -35,6 +35,7 @@ Other Stage 1 issues:
 | #66 [1.5 follow-up] Send layer hardening | | Todo |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Todo |
+| #79 [1.7 follow-up] Knowledge base masking | | Todo |
 
 ## Dev log
 

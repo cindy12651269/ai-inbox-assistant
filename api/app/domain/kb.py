@@ -150,25 +150,23 @@ def _plain_spaces(text: str) -> str:
 
 
 def prepare_query(text: str) -> str:
-    """The search text of an email: cut to a bounded length, then masked like the documents."""
+    """The search text of an email: masked like the documents, then cut to a bounded length.
+
+    Masking comes first, so a cut can never leave part of a number or an address for `mask` to
+    miss. Only a window of the email is masked; the end of a shortened window is thrown away,
+    because the window itself may have split something there."""
     text = "".join(c if c in "\n\t" or unicodedata.category(c) != "Cc" else " " for c in text)
     text = _plain_spaces(text)
-    if len(text) > MAX_QUERY_CHARS:
-        text = _cut(text, MAX_QUERY_CHARS)
-    return mask(text)
+    window = text[: 2 * MAX_QUERY_CHARS]
+    masked = mask(window)
+    end = MAX_QUERY_CHARS
+    if len(window) < len(text):
+        end = min(end, max(len(masked) - _LONGEST_PII, 0))
+    return masked[:end]
 
 
-def _cut(text: str, limit: int) -> str:
-    """At most `limit` characters, never ending in part of a number: the partial word at the cut
-    and the words without a letter before it are dropped. Linear, unlike a regular expression that
-    looks back from the end, which a crafted email can stall."""
-    head = text[: limit + 1]
-    space = max(head.rfind(" "), head.rfind("\n"), head.rfind("\t"))
-    words = head[: space if space >= 0 else limit].split()
-    while words and not any(c.isalpha() for c in words[-1]):
-        words.pop()
-    # A number can also be joined to the last word, as in "Tel:415".
-    return " ".join(words).rstrip("0123456789+-.()/ ")
+# Longer than any email address or phone number.
+_LONGEST_PII = 320
 
 
 # What `mask` leaves behind. A lone `*` or `**` is just emphasis in an email.

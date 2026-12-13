@@ -1,6 +1,6 @@
 # Stage 4 — Mobile
 
-**Milestone:** [Stage 4 Mobile](https://github.com/cindy12651269/ai-inbox-assistant/milestone/4) · **Project:** Stage 4 — Mobile (Expo)
+**Milestone:** v2 (see [`SPEC.md`](../../SPEC.md)) · **Project:** Stage 4 — Mobile (Expo)
 
 ## Goal
 
