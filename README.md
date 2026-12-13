@@ -172,6 +172,18 @@ export EMBEDDING_PROVIDER=ollama OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 
 See [ADR 0014](docs/decisions/0014-knowledge-base-storage.md).
 
+### Public demo (task 2.21)
+
+With `DEMO_MODE=true` and a `DEMO_SECRET` of at least 32 characters, the app serves one page at `/` where a visitor submits an email, reviews the cited draft and checks sample attachments. It needs Postgres and sends nothing. From `api/`:
+
+```bash
+alembic upgrade head
+python -m app.cli.seed_public_demo   # once; needs Tesseract
+uvicorn app.main:app --no-access-log
+```
+
+Behind a proxy, set `DEMO_PROXY_HOPS`. Limits and data expiry: [ADR 0015](docs/decisions/0015-public-demo.md).
+
 ### LLM provider
 
 Pick the model with environment variables (exported in your shell or injected by Docker Compose;

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Inbox Assistant — demo</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>AI Inbox Assistant</h1>
+    <p>An email comes in, the model classifies it and drafts a reply from a knowledge base with cited
+      passages, and a person approves, edits or rejects it. <strong>Nothing is ever sent.</strong></p>
+    <p class="notice"><strong>Use made-up data only.</strong> Email addresses and phone numbers are masked
+      before storage, but names and addresses are not. Your session is deleted after
+      <span id="hours">24</span> hours. Model: <span id="model">…</span>.</p>
+
+    <section>
+      <h2>1. Send in an email</h2>
+      <p><button type="button" data-example="0">Quote example</button>
+        <button type="button" data-example="1">Complaint example</button>
+        <button type="button" data-example="2">Invoice example</button></p>
+      <form id="email">
+        <label>Subject <input id="subject" required></label>
+        <label>Message <textarea id="body" rows="6" required></textarea></label>
+        <button id="submit">Draft a reply</button>
+      </form>
+      <p id="message" role="status"></p>
+    </section>
+
+    <section><h2>2. Review the drafts</h2><div id="emails"></div></section>
+    <section><h2>3. Check the sample attachments</h2>
+      <p>Fields read by OCR from synthetic invoices and quotes. There are no uploads.</p>
+      <p><button type="button" id="start">Review the samples</button></p>
+      <div id="extractions"></div></section>
+    <section><h2>4. Audit log</h2><div id="audit"></div></section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

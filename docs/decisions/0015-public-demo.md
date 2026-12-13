@@ -31,9 +31,15 @@ An email reserves 4,000 tokens, replaced by the real usage afterwards. A failed 
 
 `services/demo.purge_org` is the only code that does this. It refuses any org that is not an expired row of `demo_sessions`, and those rows are only made with a new random id.
 
+**The page and its API.** In demo mode the app serves one page and `/demo/*`, and nothing else but `/health`: the review API, its dev identity and the API docs are not mounted, and no route sends. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Everything a visitor types (email, edited draft, reasons, corrected vendor and document number) is masked before it is stored or sent to a model. Bodies over 32 KB are refused. The page builds no HTML from data and sets a `default-src 'none'` content policy.
+
+**Samples.** The attachments are read once, by `python -m app.cli.seed_public_demo`, into the shared org `demo-shared` (not the command line's default, because all of it is public), which also holds the knowledge base. Each visitor gets a copy to review; the knowledge base is shared and read-only. At most 100 sessions are made a day, and each may open a sample file 20 times, which bounds what strangers can make the database hold.
+
 ## Consequences
 
 - Audit rows have no `org_id` column, so they are matched by the ids of the org's own objects and by an `org_id` in their payload.
 - The database host's history and the model provider's logs can keep copies a little longer.
 - Limits count emails as they arrive, so a failed run uses up a place.
+- One person can use up the day's sessions or emails for everyone. The demo accepts that; it cannot be billed.
+- Behind a proxy, `DEMO_PROXY_HOPS` must match the host, or every visitor shares one hourly limit.
 - An IPv6 address counts as its /64 for the per-visitor limit.

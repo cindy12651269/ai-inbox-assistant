@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, or_, select, text
+from sqlalchemy import ColumnElement, delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
@@ -130,6 +130,16 @@ def run_tokens(session: Session, message_id: uuid.UUID) -> int | None:
     return None if not tokens or None in tokens else sum(tokens)
 
 
+def audit_of(session: Session, org_id: str) -> ColumnElement[bool]:
+    """The audit rows of one org: those naming it, or one of its own objects."""
+    entities = [f"org:{org_id}"]
+    for model, kind in _ORG_TABLES:
+        if kind:
+            ids = session.scalars(select(model.id).where(model.org_id == org_id))
+            entities += [f"{kind}:{i}" for i in ids]
+    return or_(AuditLog.entity.in_(entities), AuditLog.payload["org_id"].as_string() == org_id)
+
+
 def purge_org(session: Session, org_id: str, *, now: datetime) -> dict[str, int]:
     """Delete everything of one expired visitor, audit rows included. The caller commits.
 
@@ -141,14 +151,8 @@ def purge_org(session: Session, org_id: str, *, now: datetime) -> dict[str, int]
     if session.scalar(expired) is None:
         raise NotADemoOrg("the demo session has not expired")
 
-    # Audit rows name the object they are about; collect the ids before the objects go.
-    entities = [f"org:{org_id}"]
-    for model, kind in _ORG_TABLES:
-        if kind:
-            ids = session.scalars(select(model.id).where(model.org_id == org_id))
-            entities += [f"{kind}:{i}" for i in ids]
-    about_the_org = or_(AuditLog.entity.in_(entities), AuditLog.payload["org_id"].as_string() == org_id)
-    counts = {"audit_log": session.execute(delete(AuditLog).where(about_the_org)).rowcount}
+    # Collect the ids of the audit rows before the objects they name are gone.
+    counts = {"audit_log": session.execute(delete(AuditLog).where(audit_of(session, org_id))).rowcount}
     for model, _ in _ORG_TABLES:
         counts[model.__tablename__] = session.execute(delete(model).where(model.org_id == org_id)).rowcount
     return counts

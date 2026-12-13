@@ -64,6 +64,8 @@ class Settings:
     demo_tokens_per_day: int = 140_000  # 70% of Groq's free 200K
     demo_tokens_per_minute: int = 8_000
     demo_reserve_tokens: int = 4_000
+    # How many reverse proxies in front of the app add to X-Forwarded-For. 0: use the socket address.
+    demo_proxy_hops: int = 0
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
@@ -106,6 +108,9 @@ class Settings:
             demo_tokens_per_day=_positive_int(env, "DEMO_TOKENS_PER_DAY", 140_000),
             demo_tokens_per_minute=_positive_int(env, "DEMO_TOKENS_PER_MINUTE", 8_000),
             demo_reserve_tokens=_positive_int(env, "DEMO_RESERVE_TOKENS", 4_000),
+            demo_proxy_hops=0
+            if _env(env, "DEMO_PROXY_HOPS") == "0"
+            else _positive_int(env, "DEMO_PROXY_HOPS", 0),
         )
 
     @property
