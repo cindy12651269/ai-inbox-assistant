@@ -503,3 +503,11 @@ Gmail itself needs an OAuth client in test mode; see the README. Tests never cal
 ### 2026-12-13 — 1.7 RAG, part 0: Postgres in CI (#11)
 
 - CI runs a `pgvector/pgvector:pg16` service and sets `TEST_DATABASE_URL`, so the Postgres-only tests run on every PR instead of being skipped. They are needed before 1.7 adds a migration and pgvector queries.
+
+### 2026-12-13 — 1.7 RAG, part A: knowledge base storage and ingest (#11)
+
+- Migration 0006: `kb_documents` and `kb_chunks`, org-scoped, with a composite foreign key and a full-text index ([ADR 0014](../decisions/0014-knowledge-base-storage.md)).
+- `python -m app.cli.kb` ingests and deletes `.md` / `.txt` files. Text is masked before it is stored or embedded.
+- Embeddings: Ollama `nomic-embed-text`, or an offline word-hashing baseline.
+- The migration is tested up, down and up again on real Postgres in CI; `REQUIRE_POSTGRES` makes those tests fail instead of skip.
+- Retrieval and the triage flow are unchanged until part B.

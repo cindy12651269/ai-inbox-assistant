@@ -150,6 +150,27 @@ Approving as is works for low confidence. A blocking issue such as a missing tot
 it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md) and, for reopen and download,
 [ADR 0013](docs/decisions/0013-reopen-and-download.md).
 
+### Knowledge base (task 1.7, in progress)
+
+Add your own `.md` or `.txt` files to an org's knowledge base. Emails, phone numbers and long IDs are
+masked before anything is stored, your own support contacts included. **Drafts do not search it yet**:
+retrieval is the next part of 1.7.
+
+```bash
+cd api
+python -m app.cli.kb ingest path/to/faq.md      # add, or replace the file of the same name
+python -m app.cli.kb delete faq.md
+```
+
+Embeddings use an offline word-hashing baseline (not a model) unless you choose a local one:
+
+```bash
+ollama pull nomic-embed-text
+export EMBEDDING_PROVIDER=ollama OLLAMA_EMBEDDING_MODEL=nomic-embed-text
+```
+
+See [ADR 0014](docs/decisions/0014-knowledge-base-storage.md).
+
 ### LLM provider
 
 Pick the model with environment variables (exported in your shell or injected by Docker Compose;

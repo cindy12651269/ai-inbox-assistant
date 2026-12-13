@@ -28,6 +28,8 @@ TABLES = {
     "documents",
     "message_attachments",
     "extractions",
+    "kb_documents",
+    "kb_chunks",
 }
 
 
