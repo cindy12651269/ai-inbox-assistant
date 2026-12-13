@@ -115,7 +115,7 @@ send_failed  ─confirm_sent─▶ sent        (the message was found after all)
 
 ### Bounded masking (`pii.mask` callers)
 
-`pii.mask` is super-linear on adversarial input: its email and phone patterns rescan word/dot and digit/separator runs from every start. It takes about 18 ms at 5,000 characters and grows quadratically from there. Every caller now has a bounded input:
+`pii.mask` was super-linear on adversarial input: its email and phone patterns rescanned word/dot and digit/separator runs from every start. Since #83 a match starts only at the start of a run, and the log cut walks back with a loop; the bounds below stay as a second guard. It takes about 18 ms at 5,000 characters and grows quadratically from there. Every caller now has a bounded input:
 
 | Caller | Input | Bound |
 |---|---|---|

@@ -12,7 +12,7 @@ import re
 import unicodedata
 from collections.abc import Hashable, Sequence
 
-from app.domain.pii import LOG_TEXT_MAX, mask
+from app.domain.pii import LOG_TEXT_MAX, drop_invisible, mask
 
 MAX_KB_FILE_BYTES = 200_000
 # `mask` is super-linear on some inputs, so it only ever sees one bounded paragraph (ADR 0007).
@@ -39,56 +39,6 @@ def check_source(source: str) -> str:
     return source
 
 
-# Characters that show nothing but are not category Cf: joiners, variation selectors, fillers.
-_IGNORABLE = frozenset(
-    chr(i)
-    for first, last in (
-        (0x034F, 0x034F),
-        (0x115F, 0x1160),
-        (0x17B4, 0x17B5),
-        (0x180B, 0x180F),
-        (0x2065, 0x2065),
-        (0x3164, 0x3164),
-        (0xFE00, 0xFE0F),
-        (0xFFA0, 0xFFA0),
-        (0xFFF0, 0xFFF8),
-        (0xE0000, 0xE0FFF),
-    )
-    for i in range(first, last + 1)
-)
-
-
-def _visible(match: re.Match[str]) -> str:
-    """One token without its invisible characters. A space takes the place of one that kept a number
-    apart from a word or `_`, because glued together `mask` misses the number. Never inside an
-    address (only before a `_` in its domain): a space there would split it and hide it from `mask`."""
-    token = match.group(0)
-    kept = [(c, c in _IGNORABLE or unicodedata.category(c) == "Cf") for c in token]
-    address = any(c == "@" for c, hidden in kept if not hidden)
-    out: list[str] = []
-    dropped = seen_at = False
-    for c, hidden in kept:
-        if hidden:
-            dropped = True
-            continue
-        if dropped and out:
-            a = out[-1]
-            word_a, word_c = a.isalpha() or a == "_", c.isalpha() or c == "_"
-            glued = (word_a and c.isdigit()) or (a.isdigit() and word_c)
-            if (glued and not address) or (seen_at and c == "_"):
-                out.append(" ")
-        dropped = False
-        seen_at = seen_at or c == "@"
-        out.append(c)
-    return "".join(out)
-
-
-def _drop_invisible(text: str) -> str:
-    """Remove zero-width spaces, direction marks, soft hyphens and the like: one inside a number or
-    an address hides it from `mask`."""
-    return re.sub(r"\S+", _visible, text)
-
-
 def _split(text: str, limit: int) -> list[str]:
     """Pieces of at most `limit` characters, cut at whitespace where there is any."""
     pieces = []
@@ -98,6 +48,36 @@ def _split(text: str, limit: int) -> list[str]:
         pieces.append(text[:cut].rstrip())
         text = text[cut:].lstrip()
     return [*pieces, text]
+
+
+_YEAR = re.compile(r"\s*(?:19|20)\d\d[.\s]*")
+_NUMBER_PUNCTUATION = " ()+-./"
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _mask_split_numbers(paragraphs: list[str]) -> list[str]:
+    """Mask a number written with a blank line in its middle, which `mask` on each paragraph
+    cannot see."""
+    for i in range(len(paragraphs) - 1):
+        first, second = paragraphs[i], paragraphs[i + 1]
+        start = len(first)
+        while start and (first[start - 1].isdigit() or first[start - 1] in _NUMBER_PUNCTUATION):
+            start -= 1
+        end = 0
+        while end < len(second) and (second[end].isdigit() or second[end] in _NUMBER_PUNCTUATION):
+            end += 1
+        # A date is not half of a number: only what is after the last one, or before the first, counts.
+        tail, head = _DATE.split(first[start:])[-1], _DATE.split(second[:end])[0]
+        start, end = len(first) - len(tail), len(head)
+        if not any(c.isdigit() for c in tail) or not any(c.isdigit() for c in head):
+            continue
+        joined = f"{tail}\n\n{head}"
+        # "since 2019" above a paragraph that opens with "2020" is two years, not a number.
+        if (_YEAR.fullmatch(tail) and _YEAR.fullmatch(head)) or mask(joined) == joined:
+            continue
+        paragraphs[i] = first[:start] + re.sub(r"\d", "*", tail)
+        paragraphs[i + 1] = re.sub(r"\d", "*", head) + second[end:]
+    return paragraphs
 
 
 def prepare_chunks(content: bytes) -> list[str]:
@@ -118,7 +98,8 @@ def prepare_chunks(content: bytes) -> list[str]:
     text = _plain_spaces(text)
 
     chunks: list[str] = []
-    for paragraph in filter(None, (p.strip() for p in _BLANK_LINES.split(text))):
+    paragraphs = [p for p in (p.strip() for p in _BLANK_LINES.split(text)) if p]
+    for paragraph in _mask_split_numbers(paragraphs):
         if len(paragraph) > MAX_PARAGRAPH_CHARS:
             raise InvalidDocument(
                 f"a paragraph is longer than {MAX_PARAGRAPH_CHARS} characters; add blank lines"
@@ -146,7 +127,7 @@ RRF_K = 60  # the usual constant: how much the first ranks outweigh the rest
 
 
 def _plain_spaces(text: str) -> str:
-    return _drop_invisible("".join(" " if unicodedata.category(c) == "Zs" else c for c in text))
+    return drop_invisible("".join(" " if unicodedata.category(c) == "Zs" else c for c in text))
 
 
 def prepare_query(text: str) -> str:
