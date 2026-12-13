@@ -157,15 +157,18 @@ def _addresses(text: str) -> Iterator[tuple[int, int, str]]:
     for sign in _AT_SIGN.finditer(text):
         if sign.start() < done:
             continue
+        after = sign.end()
+        while after < min(len(text), sign.end() + 2) and _is_space(text[after]):
+            after += 1
+        # The domain first: without one there is no address, and no need to walk back.
+        domain = _domain_at(text, after)
+        if domain is None:
+            continue
         end = sign.start()
         while end > max(done, sign.start() - 2) and _is_space(text[end - 1]):
             end -= 1
         start = _local_start(text, end, done)
-        after = sign.end()
-        while after < min(len(text), sign.end() + 2) and _is_space(text[after]):
-            after += 1
-        domain = _domain_at(text, after)
-        if start == end or domain is None:
+        if start == end:
             continue
         done = after + len(domain)
         yield start, done, domain
