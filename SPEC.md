@@ -77,7 +77,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [ ] 2.18b Azure: Microsoft Entra ID app registration for Outlook; "Sign in with Microsoft" via Supabase Azure provider; Azure template (Container Apps + Azure Database for PostgreSQL) in `infra/` (not applied) (#34) · **v2**
 - [ ] 2.19 Deploy the public demo: Render or similar, free Postgres with pgvector (Neon or Supabase), synthetic seed data (#35)
 - [ ] 2.20 README case study and demo walkthrough: Problem → Approach → Result, measured numbers only, setup steps (#73)
-- [ ] 2.21 Public demo app: submit an email, see the cited draft, approve, edit or reject it; extracted fields of preloaded attachments; rate limit, daily cap, data expiry; nothing is sent (#83)
+- [x] 2.21 Public demo app: submit an email, see the cited draft, approve, edit or reject it; extracted fields of preloaded attachments; rate limit, daily cap, data expiry; nothing is sent (#83)
 - [ ] 2.22 CI regression gates on evaluation scores (#84)
 
 ## Stage 3 — Voice, SMS, WhatsApp
