@@ -18,7 +18,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.4 LangGraph flow | #8 | #53 | Done |
 | 1.5 Review API and send layer | #9 | #65 | Done |
 | 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70, #72 | Done |
-| 1.7 RAG knowledge base | #11 | | Todo |
+| 1.7 RAG knowledge base (in four PRs) | #11 | | In progress |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
 | 1.10 Eval set and report | #14 | | Todo |
@@ -33,7 +33,7 @@ Other Stage 1 issues:
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 | #66 [1.5 follow-up] Send layer hardening | | Todo |
-| #68 [1.6a follow-up] Document extraction hardening | #75, #76, PR C | Done |
+| #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Todo |
 
 ## Dev log
@@ -499,3 +499,7 @@ Gmail itself needs an OAuth client in test mode; see the README. Tests never cal
 - `POST /extractions/{id}/reopen` puts a `validated` extraction back into the review queue ([ADR 0013](../decisions/0013-reopen-and-download.md)).
 - `GET /extractions/{id}/document` returns the file as an attachment and audits the download.
 - A second `correct` without `doc_type` no longer counts as a repeat of one that changed the type.
+
+### 2026-12-13 — 1.7 RAG, part 0: Postgres in CI (#11)
+
+- CI runs a `pgvector/pgvector:pg16` service and sets `TEST_DATABASE_URL`, so the Postgres-only tests run on every PR instead of being skipped. They are needed before 1.7 adds a migration and pgvector queries.
