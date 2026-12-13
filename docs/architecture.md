@@ -49,7 +49,7 @@ flowchart LR
     AUD --> DB
 ```
 
-Status: the domain core, Gmail and fake mail providers, ingestion, the audit writer and the LangGraph triage flow (OpenAI or Ollama via `LLM_PROVIDER`, an offline keyword baseline when none is set, and stub KB and memory) exist today (Stage 1, tasks 1.1–1.4). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
+Status: the domain core, Gmail and fake mail providers, ingestion, the audit writer and the LangGraph triage flow (OpenAI or Ollama via `LLM_PROVIDER`, an offline keyword baseline when none is set, a hybrid-search knowledge base, and a stub for contact memory) exist today (Stage 1, tasks 1.1–1.4). Everything else in the diagram is planned; see [`SPEC.md`](../SPEC.md).
 
 ## Rules the architecture enforces
 
@@ -70,7 +70,7 @@ ai-inbox-assistant/
 │   ├── app/mail/      Gmail and fake providers, synthetic fixtures
 │   ├── app/flow/      LangGraph triage graph, prompts, state
 │   ├── app/llm/       `LLMProvider` protocol, OpenAI and Ollama providers, offline keyword baseline
-│   ├── app/retrieval/ KB and contact-memory protocols, stubs until 1.7 and 1.8
+│   ├── app/retrieval/ hybrid KB search (1.7); contact-memory stub until 1.8
 │   ├── app/ocr/       Tesseract, vision LLM and fake `OcrBackend`s
 │   ├── app/fixtures/  synthetic PDFs and their gold answers
 │   ├── app/services/  ingestion, triage, documents, extraction, draft and extraction review
@@ -101,7 +101,7 @@ ai-inbox-assistant/
 | `message_attachments` | Which message carried which document, and its file name | Implemented (1.6a) |
 | `extractions` | One per document: type, fields with confidence and page, issues, status (`validated` / `needs_review` / `approved` / `corrected` / `rejected`), version, reviewer ([ADR 0009](decisions/0009-extraction-review.md)) | Implemented (1.6a) |
 | `kb_documents` | Knowledge base files, one per org and name ([ADR 0014](decisions/0014-knowledge-base-storage.md)) | Implemented (1.7) |
-| `kb_chunks` | Masked passages with embeddings (pgvector) and the model that made them | Implemented (1.7); search is next |
+| `kb_chunks` | Masked passages with embeddings (pgvector) and the model that made them | Implemented (1.7), searched with full-text and vectors |
 | `memories` | Per-contact long-term memory: preferences, past decisions, human corrections, with source | Planned (1.8) |
 | `tasks` | To-dos and callback requests | Planned (1.9) |
 | `usage` | Monthly usage for Stripe limits | Planned (2.3) |

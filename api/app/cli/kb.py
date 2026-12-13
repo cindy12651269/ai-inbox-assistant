@@ -1,7 +1,8 @@
-"""Manage an org's knowledge base: add or replace .md / .txt files, or delete one by name.
+"""Manage an org's knowledge base: add or replace .md / .txt files, delete one by name, or search it.
 
 Usage: python -m app.cli.kb [--org ORG_ID] ingest FILE...
        python -m app.cli.kb [--org ORG_ID] delete NAME
+       python -m app.cli.kb [--org ORG_ID] search QUERY   (Postgres only)
 """
 
 from __future__ import annotations
@@ -9,11 +10,16 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.config import Settings
+from app.db.audit import record
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.kb import MAX_KB_FILE_BYTES, InvalidDocument
 from app.llm.base import LLMConfigError
 from app.llm.embeddings import Embedder, make_embedder
+from app.retrieval.base import ModelCall
+from app.retrieval.postgres import KnowledgeBaseError, PgKnowledgeBase
 from app.services import kb
 
 
@@ -23,11 +29,39 @@ def read_limited(path: Path) -> bytes:
         return f.read(MAX_KB_FILE_BYTES + 1)
 
 
-def _embedder_or_exit(settings: Settings) -> Embedder:
+def embedder_or_exit(settings: Settings) -> Embedder:
     try:
         return make_embedder(settings)
     except LLMConfigError as exc:
         raise SystemExit(f"error: {exc}") from None
+
+
+def _search(factory: sessionmaker[Session], embedder: Embedder, org_id: str, query: str) -> None:
+    """For trying out retrieval by hand. The model call is audited like any other."""
+
+    def audit(call: ModelCall) -> None:
+        refs = {"org_id": org_id, "purpose": "query", "inputs": 1, "valid": call.error is None}
+        with factory() as session:
+            record(
+                session,
+                actor=kb.ACTOR,
+                action="embedding.call",
+                entity=f"org:{org_id}",
+                model=call.model,
+                tokens=call.tokens,
+                cost_usd=call.cost_usd,
+                latency_ms=call.latency_ms,
+                refs={**refs, **({"error": call.error} if call.error else {})},
+            )
+            session.commit()
+
+    try:
+        passages = PgKnowledgeBase(factory, embedder).search(org_id, query, 3, on_call=audit)
+    except KnowledgeBaseError as exc:
+        raise SystemExit(f"error: {exc}") from None
+    for p in passages:
+        print(f"[{p.id}] {p.source}\n{p.text}\n")
+    print(f"passages={len(passages)}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -36,12 +70,16 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("ingest").add_argument("files", nargs="+", type=Path)
     commands.add_parser("delete").add_argument("name")
+    commands.add_parser("search").add_argument("query")
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
-    embedder = _embedder_or_exit(settings) if args.command == "ingest" else None
+    embedder = None if args.command == "delete" else embedder_or_exit(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
+    if args.command == "search":
+        _search(factory, embedder, org_id, args.query)
+        return
     with factory() as session:
         if embedder is None:
             try:

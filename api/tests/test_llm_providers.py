@@ -24,9 +24,10 @@ from app.llm.keyword import KeywordLLM
 from app.llm.ollama_provider import OllamaProvider
 from app.llm.openai_provider import OpenAIProvider
 from app.llm.schema import provider_schema
-from app.retrieval.stub import EmptyContactMemory, StaticKnowledgeBase
+from app.retrieval.stub import EmptyContactMemory
 from app.services.triage import triage_message
 from tests.conftest import new_session
+from tests.stubs import StaticKnowledgeBase
 
 CLASSIFY = {"category": "complaint", "confidence": 0.9, "rationale": "damaged"}
 URGENCY = {"level": "high", "reasons": ["damaged"]}

@@ -11,13 +11,17 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 
+from app.cli.kb import embedder_or_exit
 from app.cli.triage import deps_or_exit, summary
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.consent import Channel
+from app.fixtures import KB_DIR
+from app.llm.embeddings import Embedder
 from app.llm.factory import describe
 from app.mail.fake import FakeMailProvider
 from app.mail.fixtures import SEED_EMAILS
+from app.services import kb
 from app.services.contacts import upsert_contact
 from app.services.ingest import fetch_and_store
 from app.services.triage import triage_new
@@ -42,6 +46,14 @@ def seed_contacts(session, org_id: str) -> dict[str, int]:
     return {"contacts": len(senders)}
 
 
+def seed_knowledge_base(session, embedder: Embedder, org_id: str) -> int:
+    """Ingest the synthetic demo files; a file already there unchanged costs no model call."""
+    files = sorted(KB_DIR.glob("*.md"))
+    for path in files:
+        kb.ingest(session, embedder, org_id=org_id, source=path.name, content=path.read_bytes())
+    return len(files)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--org", default=None, help="org id (default: DEFAULT_ORG_ID)")
@@ -50,9 +62,10 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
-    # Built before fetching, so a bad LLM setting fails before anything is stored.
-    deps = None if args.no_triage else deps_or_exit(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
+    # Built before fetching, so a bad model setting fails before anything is stored.
+    deps = None if args.no_triage else deps_or_exit(settings, factory)
+    embedder = embedder_or_exit(settings)
     with factory() as session:
         result = fetch_and_store(
             session,
@@ -64,6 +77,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"fetched={result.fetched} stored={result.stored} duplicates={result.duplicates}")
         print(f"documents={result.documents_stored} (run `python -m app.cli.extract` to read them)")
         print(f"contacts={seed_contacts(session, org_id)['contacts']}")
+        # Before triage, so the drafts can cite it.
+        print(f"kb_documents={seed_knowledge_base(session, embedder, org_id)}")
         if deps is not None:
             print(describe(deps.llm, settings))
             print(summary(triage_new(session, deps, org_id=org_id)))

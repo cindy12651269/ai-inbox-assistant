@@ -19,3 +19,7 @@ def document_bytes(name: str) -> bytes:
 def gold() -> dict[str, dict[str, Any]]:
     """File name -> {"doc_type", "fields"}."""
     return json.loads((DOCUMENTS_DIR / "gold.json").read_text())
+
+
+# The synthetic demo knowledge base, ingested by `seed_demo`.
+KB_DIR = DOCUMENTS_DIR.parent / "kb"

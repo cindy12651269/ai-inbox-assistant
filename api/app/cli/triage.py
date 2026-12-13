@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.flow.defaults import default_deps
@@ -25,10 +27,10 @@ def summary(results: list[TriageResult]) -> str:
     )
 
 
-def deps_or_exit(settings: Settings) -> FlowDeps:
+def deps_or_exit(settings: Settings, sessions: sessionmaker[Session]) -> FlowDeps:
     """Build the flow deps, or exit with the config error as one line instead of a traceback."""
     try:
-        return default_deps(settings)
+        return default_deps(settings, sessions=sessions)
     except LLMConfigError as exc:
         raise SystemExit(f"error: {exc}") from None
 
@@ -41,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
-    deps = deps_or_exit(settings)
+    deps = deps_or_exit(settings, factory)
     print(describe(deps.llm, settings))
     with factory() as session:
         results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)

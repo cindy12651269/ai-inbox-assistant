@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
 
 from app.db.models import AuditLog, DraftRecord, Message
 from app.flow.defaults import default_deps
@@ -16,10 +17,11 @@ from app.flow.state import FlowDeps
 from app.llm.base import LLMRequest, LLMResponse
 from app.mail.fixtures import SEED_EMAILS
 from app.retrieval.base import MemoryItem, Passage
-from app.retrieval.stub import EmptyContactMemory, StaticKnowledgeBase
+from app.retrieval.stub import EmptyContactMemory
 from app.services.ingest import fetch_and_store
 from app.services.triage import triage_message, triage_new
 from tests.conftest import new_session
+from tests.stubs import DEMO_KB, StaticKnowledgeBase
 
 CLASSIFY_OK = json.dumps({"category": "complaint", "confidence": 0.9, "rationale": "damaged item"})
 URGENCY_OK = json.dumps({"level": "high", "reasons": ["damaged"]})
@@ -264,23 +266,23 @@ def test_triage_new_processes_only_the_org_s_new_messages(session, fake_provider
     fetch_and_store(session, fake_provider, org_id="acme", since=since)
     fetch_and_store(session, fake_provider, org_id="other", since=since)
 
-    results = triage_new(session, default_deps(), org_id="acme")
+    results = triage_new(session, default_deps(kb=StaticKnowledgeBase()), org_id="acme")
     assert len(results) == len(SEED_EMAILS)
     assert {r.outcome for r in results} == {"drafted"}
     assert {d.org_id for d in _drafts(session)} == {"acme"}
-    assert triage_new(session, default_deps(), org_id="acme") == []
+    assert triage_new(session, default_deps(kb=StaticKnowledgeBase()), org_id="acme") == []
     statuses = session.scalars(select(Message.triage_status).where(Message.org_id == "other"))
     assert set(statuses) == {"new"}
 
 
 def test_triage_new_rejects_bad_org_id(session):
     with pytest.raises(ValueError):
-        triage_new(session, default_deps(), org_id="Maria@example.com")
+        triage_new(session, default_deps(kb=StaticKnowledgeBase()), org_id="Maria@example.com")
 
 
 def test_keyword_baseline_on_the_demo_inbox_drafts_everything_with_citations(session, fake_provider):
     fetch_and_store(session, fake_provider, org_id="demo", since=datetime(1970, 1, 1, tzinfo=UTC))
-    triage_new(session, default_deps(), org_id="demo")
+    triage_new(session, default_deps(kb=StaticKnowledgeBase(DEMO_KB)), org_id="demo")
     gold = {s.message.provider_id: s.category for s in SEED_EMAILS}
     rows = session.execute(select(DraftRecord, Message.provider_id).join(Message)).all()
     assert len(rows) == len(SEED_EMAILS)
@@ -298,7 +300,7 @@ def test_draft_citing_nothing_when_passages_were_retrieved_is_flagged(session, m
 
 
 class UnsafeIdKB:
-    def search(self, org_id, query, k):
+    def search(self, org_id, query, k, *, on_call):
         return [Passage("doc-20261207", "Scan", "x"), Passage("kb-damaged-orders", "Returns policy", "y")]
 
 
@@ -512,7 +514,7 @@ def test_cli_reports_a_config_error_in_one_line():
     from app.config import Settings
 
     with pytest.raises(SystemExit) as exit_:
-        deps_or_exit(Settings.from_env({"OLLAMA_MODEL": "llama-secret"}))
+        deps_or_exit(Settings.from_env({"OLLAMA_MODEL": "llama-secret"}), sessionmaker())
     assert str(exit_.value).startswith("error: OLLAMA_MODEL is set but LLM_PROVIDER is not")
     assert "llama-secret" not in str(exit_.value)
 
@@ -562,7 +564,7 @@ def test_claim_lease_grows_with_the_llm_timeout():
     for timeout in (60, 300, 900):
         # Twice the worst case of one run, so a slow but live run is never taken over.
         assert claim_lease_for(timeout) >= timedelta(seconds=2 * LLM_CALLS_PER_RUN * timeout)
-    deps = default_deps(Settings.from_env({"LLM_TIMEOUT_SECONDS": "300"}))
+    deps = default_deps(Settings.from_env({"LLM_TIMEOUT_SECONDS": "300"}), kb=StaticKnowledgeBase())
     assert deps.claim_lease == claim_lease_for(300) > MIN_CLAIM_LEASE
 
 
