@@ -27,7 +27,7 @@ Drafts cite from five fixed passages that every org shares. Task 1.7 needs a kno
 
 **Masking: only masked text is kept**
 
-Text is masked paragraph by paragraph before it is split, and only the masked text is stored, embedded, indexed and cited. Odd spaces are made plain and invisible characters removed first, so they cannot hide a number.
+Text is masked paragraph by paragraph before it is split, and only the masked text is stored, embedded, indexed and cited. Odd spaces are made plain and format characters (Unicode `Cf`, such as zero-width spaces and direction marks) removed first, so that they cannot hide a number or an address. Where removal would glue a number to a word, a space is left. Joined emoji come apart as a result.
 
 Packed paragraphs are not masked again: across a blank line `mask()` reads a date and a list number as one phone number. A number written with a blank line in the middle is therefore not caught.
 

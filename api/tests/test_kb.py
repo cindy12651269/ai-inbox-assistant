@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+import sys
+import unicodedata
 
 import httpx
 import pytest
@@ -98,14 +100,52 @@ def test_unusable_content_is_refused(content):
         rules.prepare_chunks(content)
 
 
-def test_odd_spaces_and_joiners_are_accepted():
+def test_odd_spaces_are_made_plain_and_invisible_characters_removed():
     text = "Price:\u00a0$20\n\n\u3000indented \U0001f469\u200d\U0001f527"
-    assert rules.prepare_chunks(text.encode()) == ["Price: $20\n\nindented \U0001f469\u200d\U0001f527"]
+    assert rules.prepare_chunks(text.encode()) == ["Price: $20\n\nindented \U0001f469\U0001f527"]
 
 
-def test_invisible_characters_do_not_hide_a_number():
-    [chunk] = rules.prepare_chunks("Call 415\u200b555\u00ad0134".encode())
-    assert "415" not in chunk and "555" not in chunk
+FORMAT_CHARACTERS = [chr(i) for i in range(sys.maxunicode + 1) if unicodedata.category(chr(i)) == "Cf"]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "Call +1 415{}555{}0134 today",
+        "Call{}4155550134 today",
+        "Dial 4155550134{}ext",
+        "Ref A{}123456789 noted",
+        "Write to jane{}doe@exa{}mple.com today",
+        "Write to janedoe@example{}.{}com today",
+    ],
+)
+def test_no_invisible_character_hides_personal_data(template):
+    assert len(FORMAT_CHARACTERS) > 100
+    for hidden in FORMAT_CHARACTERS:
+        [chunk] = rules.prepare_chunks(template.replace("{}", hidden).encode())
+        for raw in ("5550134", "555 0134", "555" + hidden, "123456789", "janedoe", "jane" + hidden):
+            assert raw not in chunk, f"U+{ord(hidden):04X}"
+
+
+def test_packed_paragraphs_keep_dates_and_mask_emails_phones_and_long_ids():
+    """There is one masking pass, per paragraph. Each kind of personal data is checked next to a
+    date, at both ends of a paragraph, where packing joins it to its neighbour."""
+    paragraphs = [
+        "Updated 2026-12-13",
+        f"{PHONE} is our phone, billing is at {EMAIL}",
+        "1. Returns from 2026-01-05 are free. Account 1234567890123",
+        "AB 12 is the shelf. Reference A123456789",
+        "Write to jane.doe+kb@example.org",
+        "Call 415 555 0134",
+        "Valid until 2027-01-31.",
+    ]
+    [chunk] = rules.prepare_chunks("\n\n".join(paragraphs).encode())
+    for raw in (PHONE, EMAIL, "555", "1234567890123", "A123456789", "jane.doe"):
+        assert raw not in chunk
+    for kept in ("2026-12-13", "2026-01-05", "2027-01-31", "1. Returns", "AB 12"):
+        assert kept in chunk
+    assert "s***@example.com" in chunk and "j***@example.org" in chunk
+    assert chunk.count("\n\n") == len(paragraphs) - 1
 
 
 def test_packing_leaves_dates_and_list_numbers_alone():

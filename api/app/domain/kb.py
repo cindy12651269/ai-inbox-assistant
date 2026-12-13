@@ -21,8 +21,6 @@ _SUFFIXES = (".md", ".txt")
 _BLANK_LINES = re.compile(r"\n[ \t]*\n\s*")
 # `mask` only sees a number that stands alone, not one glued to letters or `_` as in file names.
 _NAME_JOINTS = re.compile(r"_|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])")
-# Invisible characters that would hide a number or an address from `mask`.
-_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u2060\ufeff"))
 
 
 class InvalidDocument(ValueError):
@@ -37,6 +35,25 @@ def check_source(source: str) -> str:
     if mask(source) != source or mask(spaced) != spaced:
         raise InvalidDocument("the file name looks like it holds personal data; rename the file")
     return source
+
+
+def _drop_invisible(text: str) -> str:
+    """Remove every format character (Unicode Cf: zero-width spaces, direction marks, soft hyphens),
+    because one inside a number or an address hides it from `mask`. Where removing it would glue a
+    number to a word, which hides it too, a space takes its place."""
+    out: list[str] = []
+    dropped = False
+    for c in text:
+        if unicodedata.category(c) == "Cf":
+            dropped = True
+            continue
+        if dropped and out:
+            a = out[-1]
+            if (a.isalpha() and c.isdigit()) or (a.isdigit() and c.isalpha()):
+                out.append(" ")
+        dropped = False
+        out.append(c)
+    return "".join(out)
 
 
 def _split(text: str, limit: int) -> list[str]:
@@ -61,11 +78,11 @@ def prepare_chunks(content: bytes) -> list[str]:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise InvalidDocument("the file is not UTF-8 text") from None
-    text = text.replace("\r\n", "\n").replace("\r", "\n").translate(_INVISIBLE)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     # Control characters only (Postgres cannot store a NUL). Odd spaces become plain ones.
     if any(unicodedata.category(c) == "Cc" and c not in "\n\t" for c in text):
         raise InvalidDocument("the file holds control characters")
-    text = "".join(" " if unicodedata.category(c) == "Zs" else c for c in text)
+    text = _drop_invisible("".join(" " if unicodedata.category(c) == "Zs" else c for c in text))
 
     chunks: list[str] = []
     for paragraph in filter(None, (p.strip() for p in _BLANK_LINES.split(text))):
