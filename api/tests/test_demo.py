@@ -185,8 +185,15 @@ def test_demo_settings_need_a_secret_and_bound_each_call():
     with pytest.raises(ValueError):
         Settings.from_env({"DEMO_MODE": "true", "DEMO_SECRET": "short"})
     on = Settings.from_env({"DEMO_MODE": "true", "DEMO_SECRET": SECRET})
-    assert on.demo_daily_cap == 30 and on.llm_max_output_tokens == 1024 and SECRET not in repr(on)
+    assert on.demo_daily_cap == 40 and on.llm_max_output_tokens == 1024 and SECRET not in repr(on)
     off = Settings.from_env({})
     assert not off.demo_mode and off.llm_max_output_tokens is None and off.llm_reasoning_effort is None
     with pytest.raises(ValueError):
         Settings.from_env({"DEMO_DAILY_CAP": "0"})
+
+
+def test_the_default_limits_fit_the_free_tier():
+    settings = Settings.from_env({})
+    assert settings.demo_daily_cap * settings.demo_reserve_tokens <= settings.demo_tokens_per_day
+    assert settings.demo_tokens_per_minute < 8_000
+    assert 2 * settings.demo_reserve_tokens <= settings.demo_tokens_per_minute

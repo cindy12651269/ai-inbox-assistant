@@ -6,6 +6,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 |---|---|
 | [plan.md](plan.md) | Goals, definition of done, stage overview, out of scope |
 | [architecture.md](architecture.md) | Entry points, backend, external services, monorepo layout, core tables |
+| [deploy.md](deploy.md) | Deploying the public demo on free hosting, and its measured limits |
 | [stages/stage-1-core.md](stages/stage-1-core.md) | Stage 1: Gmail, AI triage, human review, documents, RAG, eval |
 | [stages/stage-2-saas.md](stages/stage-2-saas.md) | Stage 2: web app, multi-tenancy, billing, integrations, deploy |
 | [stages/stage-3-voice-messaging.md](stages/stage-3-voice-messaging.md) | Stage 3: voice, SMS, WhatsApp |

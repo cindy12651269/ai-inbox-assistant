@@ -58,12 +58,12 @@ class Settings:
     # Public demo (ADR 0015). DEMO_SECRET signs visitor cookies; set it on the host only.
     demo_mode: bool = False
     demo_secret: str | None = None
-    demo_daily_cap: int = 30
+    demo_daily_cap: int = 40
     demo_visitor_hourly_cap: int = 5
     demo_ttl_hours: int = 24
     demo_tokens_per_day: int = 140_000  # 70% of Groq's free 200K
-    demo_tokens_per_minute: int = 8_000
-    demo_reserve_tokens: int = 4_000
+    demo_tokens_per_minute: int = 7_500  # the free tier allows 8K
+    demo_reserve_tokens: int = 3_500  # measured, see ADR 0015
     # How many reverse proxies in front of the app add to X-Forwarded-For. 0: use the socket address.
     demo_proxy_hops: int = 0
 
@@ -102,12 +102,12 @@ class Settings:
             or None,
             demo_mode=demo_mode,
             demo_secret=secret,
-            demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 30),
+            demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 40),
             demo_visitor_hourly_cap=_positive_int(env, "DEMO_VISITOR_HOURLY_CAP", 5),
             demo_ttl_hours=_positive_int(env, "DEMO_TTL_HOURS", 24),
             demo_tokens_per_day=_positive_int(env, "DEMO_TOKENS_PER_DAY", 140_000),
-            demo_tokens_per_minute=_positive_int(env, "DEMO_TOKENS_PER_MINUTE", 8_000),
-            demo_reserve_tokens=_positive_int(env, "DEMO_RESERVE_TOKENS", 4_000),
+            demo_tokens_per_minute=_positive_int(env, "DEMO_TOKENS_PER_MINUTE", 7_500),
+            demo_reserve_tokens=_positive_int(env, "DEMO_RESERVE_TOKENS", 3_500),
             demo_proxy_hops=0
             if _env(env, "DEMO_PROXY_HOPS") == "0"
             else _positive_int(env, "DEMO_PROXY_HOPS", 0),

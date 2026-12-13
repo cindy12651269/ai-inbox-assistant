@@ -58,6 +58,7 @@ HEADERS = {
 }
 
 log = logging.getLogger(__name__)
+server_log = logging.getLogger("uvicorn.error")  # the one logger whose info lines the server shows
 router = APIRouter(prefix="/demo")
 _last_purge = 0.0
 
@@ -136,11 +137,15 @@ def _set_cookie(response: Response, settings: Settings, org_id: str) -> None:
     )
 
 
+def _forwarded(request: Request) -> list[str]:
+    lines = ",".join(request.headers.getlist("x-forwarded-for"))
+    return [p.strip() for p in lines.split(",") if p.strip()]
+
+
 def _address(request: Request, hops: int) -> str:
     """The visitor's address. Behind `hops` proxies it is that many places from the end of
     X-Forwarded-For; anything before it was written by the visitor and is not trusted."""
-    lines = ",".join(request.headers.getlist("x-forwarded-for"))
-    forwarded = [p.strip() for p in lines.split(",") if p.strip()]
+    forwarded = _forwarded(request)
     if hops and len(forwarded) >= hops:
         return forwarded[-hops]
     return request.client.host if request.client else "unknown"
@@ -209,7 +214,11 @@ def _state(session: Session, settings: Settings, deps: FlowDeps, org_id: str | N
 
 
 @router.get("/state", dependencies=[Depends(purged)])
-def state(session: SessionDep, settings: SettingsDep, deps: DemoDeps, org_id: Visitor) -> dict[str, Any]:
+def state(
+    request: Request, session: SessionDep, settings: SettingsDep, deps: DemoDeps, org_id: Visitor
+) -> dict[str, Any]:
+    # A count, never an address: it is how DEMO_PROXY_HOPS is found on a new host (docs/deploy.md).
+    server_log.info("x-forwarded-for entries: %d", len(_forwarded(request)))
     return _state(session, settings, deps, org_id)
 
 
