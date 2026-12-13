@@ -45,6 +45,7 @@ class FlowDeps:
     llm: LLMProvider
     kb: KnowledgeBase
     memory: ContactMemory
+    max_output_tokens: int | None = None  # per LLM call; None leaves the provider's own limit
     kb_k: int = 3
     memory_k: int = 5
     actor: str = "agent:triage"

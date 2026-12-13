@@ -39,6 +39,7 @@ def make_llm(settings: Settings) -> LLMProvider:
             timeout_s=settings.llm_timeout_s,
             input_usd_per_mtok=settings.openai_input_usd_per_mtok,
             output_usd_per_mtok=settings.openai_output_usd_per_mtok,
+            reasoning_effort=settings.llm_reasoning_effort,
         )
     if provider == "ollama":
         if not settings.ollama_model:

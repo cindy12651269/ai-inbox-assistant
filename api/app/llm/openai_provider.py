@@ -6,9 +6,9 @@ import base64
 from decimal import Decimal
 from typing import Any
 
-from openai import OpenAI
+from openai import OpenAI, RateLimitError
 
-from app.llm.base import LLMRequest, LLMResponse
+from app.llm.base import LLMRateLimited, LLMRequest, LLMResponse
 from app.llm.schema import provider_schema
 
 _PER_MTOK = Decimal(1_000_000)
@@ -26,9 +26,11 @@ class OpenAIProvider:
         base_url: str | None = None,
         input_usd_per_mtok: Decimal | None = None,
         output_usd_per_mtok: Decimal | None = None,
+        reasoning_effort: str | None = None,  # only for reasoning models that take it
         http_client: Any = None,  # tests pass an httpx2 client with a mock transport
     ) -> None:
         self.model = model
+        self._reasoning_effort = reasoning_effort
         self._prices = (input_usd_per_mtok, output_usd_per_mtok)
         # max_retries=0: the SDK would otherwise repeat timed-out calls silently, outside the
         # audit trail. Retrying is the flow's decision (task 1.11).
@@ -46,17 +48,8 @@ class OpenAIProvider:
             return None
         return (price_in * input_tokens + price_out * output_tokens) / _PER_MTOK
 
-    def complete(self, request: LLMRequest) -> LLMResponse:
-        content: Any = request.prompt
-        if request.images:
-            urls = ["data:image/png;base64," + base64.b64encode(i).decode() for i in request.images]
-            content = [{"type": "text", "text": request.prompt}] + [
-                {"type": "image_url", "image_url": {"url": url, "detail": "high"}} for url in urls
-            ]
-        limit: dict[str, Any] = {}
-        if request.max_output_tokens is not None:
-            limit["max_completion_tokens"] = request.max_output_tokens
-        completion = self._client.chat.completions.create(
+    def _create(self, request: LLMRequest, content: Any, limit: dict[str, Any]) -> Any:
+        return self._client.chat.completions.create(
             model=self.model,
             messages=[
                 {"role": "system", "content": request.system},
@@ -72,6 +65,23 @@ class OpenAIProvider:
             },
             **limit,
         )
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        content: Any = request.prompt
+        if request.images:
+            urls = ["data:image/png;base64," + base64.b64encode(i).decode() for i in request.images]
+            content = [{"type": "text", "text": request.prompt}] + [
+                {"type": "image_url", "image_url": {"url": url, "detail": "high"}} for url in urls
+            ]
+        limit: dict[str, Any] = {}
+        if request.max_output_tokens is not None:
+            limit["max_completion_tokens"] = request.max_output_tokens
+        if self._reasoning_effort is not None:
+            limit["reasoning_effort"] = self._reasoning_effort
+        try:
+            completion = self._create(request, content, limit)
+        except RateLimitError as exc:
+            raise LLMRateLimited("the model provider's rate limit was reached") from exc
         message = completion.choices[0].message
         usage = completion.usage
         # No usage (some OpenAI-compatible servers omit it): tokens and cost are unknown, not 0.

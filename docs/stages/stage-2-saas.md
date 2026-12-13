@@ -67,3 +67,7 @@ A small demo page served by FastAPI replaces the Next.js app, auth and billing a
 ### 2026-12-13 — 2.21 part 1: masking gaps closed before the public demo (#79)
 
 `mask()` now catches addresses and numbers next to Chinese or Japanese text, joined to words or `_`, written with full-width characters, local `555-0134` numbers and non-ASCII addresses; UUIDs and hashes are left alone. Cutting text for a log no longer stalls on crafted input.
+
+### 2026-12-13 — 2.21 part 2: demo limits and expiry
+
+Migration `0007_demo` (`demo_sessions`, `demo_usage`), limits on emails and tokens, signed visitor cookies, deletion of expired visitors including their audit rows ([ADR 0015](../decisions/0015-public-demo.md)), a bounded output per LLM call, and `python -m app.cli.measure_demo` to measure tokens per email. No endpoints yet.

@@ -549,3 +549,27 @@ def test_openai_flow_without_usage_stores_null_tokens_and_cost(session, message)
     for row in calls:
         assert row.tokens is None and row.cost_usd is None
         assert row.payload["input_tokens"] is None and row.payload["output_tokens"] is None
+
+
+def test_openai_bounds_output_passes_effort_and_reports_a_rate_limit():
+    import json
+
+    from app.llm.base import LLMRateLimited
+
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx2.Response(429, json={"error": {"message": "slow down"}})
+
+    provider = OpenAIProvider(
+        api_key="sk-test",
+        model="m",
+        timeout_s=1,
+        reasoning_effort="low",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+    )
+    with pytest.raises(LLMRateLimited):
+        provider.complete(LLMRequest("classify", "s", "p", Classification, max_output_tokens=1024))
+    assert len(sent) == 1  # no retry
+    assert sent[0]["max_completion_tokens"] == 1024 and sent[0]["reasoning_effort"] == "low"

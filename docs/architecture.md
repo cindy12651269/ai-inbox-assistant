@@ -106,3 +106,4 @@ ai-inbox-assistant/
 | `tasks` | To-dos and callback requests | Planned (1.9) |
 | `usage` | Monthly usage for Stripe limits | Planned (2.3) |
 | `invoices` | Invoices from extractions and QuickBooks sync status | Planned (2.14) |
+| `demo_sessions`, `demo_usage` | Public demo visitors and rate limits ([ADR 0015](decisions/0015-public-demo.md)) | Tables only; endpoints next (2.21) |

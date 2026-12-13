@@ -30,6 +30,8 @@ TABLES = {
     "extractions",
     "kb_documents",
     "kb_chunks",
+    "demo_sessions",
+    "demo_usage",
 }
 
 
