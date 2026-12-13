@@ -1,4 +1,5 @@
-"""Rules for knowledge-base files: which are accepted, and how they become chunks (ADR 0014). Pure.
+"""Rules for the knowledge base: which files are accepted and how they become chunks, and how a query
+is prepared and two rankings are merged (ADR 0014). Pure.
 
 The text is masked here, before anything else sees it: what is stored, embedded, indexed and later
 cited is the masked text only.
@@ -9,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from collections.abc import Hashable, Sequence
 
 from app.domain.pii import LOG_TEXT_MAX, mask
 
@@ -37,23 +39,54 @@ def check_source(source: str) -> str:
     return source
 
 
-def _drop_invisible(text: str) -> str:
-    """Remove every format character (Unicode Cf: zero-width spaces, direction marks, soft hyphens),
-    because one inside a number or an address hides it from `mask`. Where removing it would glue a
-    number to a word, which hides it too, a space takes its place."""
+# Characters that show nothing but are not category Cf: joiners, variation selectors, fillers.
+_IGNORABLE = frozenset(
+    chr(i)
+    for first, last in (
+        (0x034F, 0x034F),
+        (0x115F, 0x1160),
+        (0x17B4, 0x17B5),
+        (0x180B, 0x180F),
+        (0x2065, 0x2065),
+        (0x3164, 0x3164),
+        (0xFE00, 0xFE0F),
+        (0xFFA0, 0xFFA0),
+        (0xFFF0, 0xFFF8),
+        (0xE0000, 0xE0FFF),
+    )
+    for i in range(first, last + 1)
+)
+
+
+def _visible(match: re.Match[str]) -> str:
+    """One token without its invisible characters. A space takes the place of one that kept a number
+    apart from a word or `_`, because glued together `mask` misses the number. Never inside an
+    address (only before a `_` in its domain): a space there would split it and hide it from `mask`."""
+    token = match.group(0)
+    kept = [(c, c in _IGNORABLE or unicodedata.category(c) == "Cf") for c in token]
+    address = any(c == "@" for c, hidden in kept if not hidden)
     out: list[str] = []
-    dropped = False
-    for c in text:
-        if unicodedata.category(c) == "Cf":
+    dropped = seen_at = False
+    for c, hidden in kept:
+        if hidden:
             dropped = True
             continue
         if dropped and out:
             a = out[-1]
-            if (a.isalpha() and c.isdigit()) or (a.isdigit() and c.isalpha()):
+            word_a, word_c = a.isalpha() or a == "_", c.isalpha() or c == "_"
+            glued = (word_a and c.isdigit()) or (a.isdigit() and word_c)
+            if (glued and not address) or (seen_at and c == "_"):
                 out.append(" ")
         dropped = False
+        seen_at = seen_at or c == "@"
         out.append(c)
     return "".join(out)
+
+
+def _drop_invisible(text: str) -> str:
+    """Remove zero-width spaces, direction marks, soft hyphens and the like: one inside a number or
+    an address hides it from `mask`."""
+    return re.sub(r"\S+", _visible, text)
 
 
 def _split(text: str, limit: int) -> list[str]:
@@ -82,7 +115,7 @@ def prepare_chunks(content: bytes) -> list[str]:
     # Control characters only (Postgres cannot store a NUL). Odd spaces become plain ones.
     if any(unicodedata.category(c) == "Cc" and c not in "\n\t" for c in text):
         raise InvalidDocument("the file holds control characters")
-    text = _drop_invisible("".join(" " if unicodedata.category(c) == "Zs" else c for c in text))
+    text = _plain_spaces(text)
 
     chunks: list[str] = []
     for paragraph in filter(None, (p.strip() for p in _BLANK_LINES.split(text))):
@@ -105,3 +138,55 @@ def prepare_chunks(content: bytes) -> list[str]:
 def content_hash(chunks: list[str]) -> str:
     """Over the masked chunks, so no hash of unmasked text is kept."""
     return hashlib.sha256("\x00".join(chunks).encode()).hexdigest()
+
+
+MAX_QUERY_CHARS = 2000
+MAX_SEARCH_TERMS = 100
+RRF_K = 60  # the usual constant: how much the first ranks outweigh the rest
+
+
+def _plain_spaces(text: str) -> str:
+    return _drop_invisible("".join(" " if unicodedata.category(c) == "Zs" else c for c in text))
+
+
+def prepare_query(text: str) -> str:
+    """The search text of an email: cut to a bounded length, then masked like the documents."""
+    text = "".join(c if c in "\n\t" or unicodedata.category(c) != "Cc" else " " for c in text)
+    text = _plain_spaces(text)
+    if len(text) > MAX_QUERY_CHARS:
+        text = _cut(text, MAX_QUERY_CHARS)
+    return mask(text)
+
+
+def _cut(text: str, limit: int) -> str:
+    """At most `limit` characters, never ending in part of a number: the partial word at the cut
+    and the words without a letter before it are dropped. Linear, unlike a regular expression that
+    looks back from the end, which a crafted email can stall."""
+    head = text[: limit + 1]
+    space = max(head.rfind(" "), head.rfind("\n"), head.rfind("\t"))
+    words = head[: space if space >= 0 else limit].split()
+    while words and not any(c.isalpha() for c in words[-1]):
+        words.pop()
+    # A number can also be joined to the last word, as in "Tel:415".
+    return " ".join(words).rstrip("0123456789+-.()/ ")
+
+
+# What `mask` leaves behind. A lone `*` or `**` is just emphasis in an email.
+_MASKED = re.compile(r"\*\*\*@|\*{6,}")
+
+
+def search_terms(query: str) -> list[str]:
+    """The distinct words of a prepared query, for an OR full-text search. Masked tokens are left
+    out: what is left of an address or a number says nothing about the subject."""
+    words = (w for t in query.split() if not _MASKED.search(t) for w in re.findall(r"[^\W_]+", t))
+    return list(dict.fromkeys(w.lower() for w in words))[:MAX_SEARCH_TERMS]
+
+
+def fuse[T: Hashable](*rankings: Sequence[T]) -> list[T]:
+    """Reciprocal rank fusion: each ranking adds 1 / (RRF_K + rank). Ties keep the order in which
+    the items first appear, so the result is deterministic."""
+    scores: dict[T, float] = {}
+    for ranking in rankings:
+        for rank, item in enumerate(ranking, 1):
+            scores[item] = scores.get(item, 0.0) + 1 / (RRF_K + rank)
+    return sorted(scores, key=lambda item: -scores[item])

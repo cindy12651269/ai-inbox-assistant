@@ -12,6 +12,7 @@ from app.flow.defaults import default_deps
 from app.mail.fake import FakeMailProvider
 from app.services.ingest import fetch_and_store
 from app.services.triage import triage_new
+from tests.stubs import StaticKnowledgeBase
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -39,7 +40,7 @@ def test_ingest_stores_the_message_id_header_only_when_it_fits(session):
 
 def test_triage_stores_original_body_retrieved_ids_and_cited_text(session, fake_provider):
     fetch_and_store(session, fake_provider, org_id="demo", since=EPOCH)
-    triage_new(session, default_deps(), org_id="demo")
+    triage_new(session, default_deps(kb=StaticKnowledgeBase()), org_id="demo")
     drafts = list(session.scalars(select(DraftRecord)))
     assert drafts
     for d in drafts:

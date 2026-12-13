@@ -511,3 +511,10 @@ Gmail itself needs an OAuth client in test mode; see the README. Tests never cal
 - Embeddings: Ollama `nomic-embed-text`, or an offline word-hashing baseline.
 - The migration is tested up, down and up again on real Postgres in CI; `REQUIRE_POSTGRES` makes those tests fail instead of skip.
 - Retrieval and the triage flow are unchanged until part B.
+
+### 2026-12-13 — 1.7 RAG, part B: hybrid retrieval in the triage flow (#11)
+
+- Drafts now cite the org's own knowledge base: pgvector plus full-text search, merged by reciprocal rank fusion ([ADR 0014](../decisions/0014-knowledge-base-storage.md)).
+- The fixed passages are gone from the app; `seed_demo` ingests five synthetic files instead.
+- Every query filters by org and embedding model. Two-org and two-model tests run on real Postgres in CI.
+- The retrieval eval (part C) is still open.

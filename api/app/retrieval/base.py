@@ -1,12 +1,14 @@
 """Retrieval interfaces for the triage flow.
 
-Task 1.7 replaces the KB stub with pgvector + full-text search and task 1.8 replaces the memory
-stub with stored contact memory. The flow depends only on these protocols.
+The KB is `retrieval.postgres` (pgvector + full-text, ADR 0014); task 1.8 replaces the memory stub
+with stored contact memory. The flow depends only on these protocols.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Protocol
 
 
@@ -26,8 +28,24 @@ class MemoryItem:
     source: str
 
 
+@dataclass(frozen=True)
+class ModelCall:
+    """A model call a search made, for the caller to audit. Counts only, never text."""
+
+    model: str
+    latency_ms: int
+    tokens: int | None = None
+    cost_usd: Decimal | None = None
+    error: str | None = None  # the exception class, when the call failed
+
+
+OnModelCall = Callable[[ModelCall], None]
+
+
 class KnowledgeBase(Protocol):
-    def search(self, org_id: str, query: str, k: int) -> list[Passage]: ...
+    def search(self, org_id: str, query: str, k: int, *, on_call: OnModelCall) -> list[Passage]:
+        """`on_call` is told about every model call, also one that then fails the search."""
+        ...
 
 
 class ContactMemory(Protocol):

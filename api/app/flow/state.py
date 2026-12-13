@@ -13,7 +13,7 @@ from app.llm.base import LLMProvider
 from app.retrieval.base import ContactMemory, KnowledgeBase, MemoryItem, Passage
 
 DEFAULT_LLM_TIMEOUT_S = 60.0
-LLM_CALLS_PER_RUN = 3  # classify, urgency, draft
+LLM_CALLS_PER_RUN = 4  # classify, urgency, the query embedding, draft
 MIN_CLAIM_LEASE = timedelta(minutes=10)
 
 

@@ -27,8 +27,8 @@ def main(argv: list[str] | None = None) -> None:
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
     # Built before fetching, so a bad LLM setting fails before anything is stored.
-    deps = None if args.no_triage else deps_or_exit(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
+    deps = None if args.no_triage else deps_or_exit(settings, factory)
     provider = GmailProvider.from_token(settings)
     since = datetime.now(UTC) - timedelta(days=args.days)
     with factory() as session:

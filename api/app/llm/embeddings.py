@@ -37,6 +37,7 @@ class EmbeddingResponse:
 class Embedder(Protocol):
     model: str  # stored with every vector: vectors of different models are never compared
     is_baseline: bool
+    min_similarity: float  # cosine; a passage below it is not a vector match
 
     def embed(self, texts: Sequence[str], *, kind: Kind) -> EmbeddingResponse: ...
 
@@ -50,6 +51,7 @@ class HashingEmbedder:
 
     model = "hashing-baseline-v1"
     is_baseline = True
+    min_similarity = 0.15  # shared words only: unrelated texts score close to 0
     DIMENSIONS = 256
 
     def embed(self, texts: Sequence[str], *, kind: Kind) -> EmbeddingResponse:
@@ -70,6 +72,7 @@ _NOMIC_PREFIX = {"document": "search_document: ", "query": "search_query: "}
 
 class OllamaEmbedder:
     is_baseline = False
+    min_similarity = 0.5  # a first value; the retrieval eval (#14) tunes it
 
     def __init__(
         self,

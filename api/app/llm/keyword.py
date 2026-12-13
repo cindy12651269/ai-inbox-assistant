@@ -91,10 +91,8 @@ def urgency(text: str) -> dict[str, object]:
 def draft(prompt: str) -> dict[str, object]:
     category = classify(_email_text(prompt))["category"]
     cited = _PASSAGE.findall(prompt)[:1]
-    body = _REPLIES[str(category)]
-    if cited:
-        body += f" (See [{cited[0]}].)"
-    return {"body": body, "cited_passage_ids": cited}
+    # The id stays out of the body: the customer reads the body, and the citation carries the id.
+    return {"body": _REPLIES[str(category)], "cited_passage_ids": cited}
 
 
 class KeywordLLM:

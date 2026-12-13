@@ -37,6 +37,7 @@ class FixedEmbedder:
     """Vectors of a chosen size; records its calls."""
 
     is_baseline = False
+    min_similarity = 0.0
 
     def __init__(self, model: str = "fixed", size: int = 3, fail: Exception | None = None, on_call=None):
         self.model, self.size, self.fail, self.on_call = model, size, fail, on_call
@@ -105,7 +106,9 @@ def test_odd_spaces_are_made_plain_and_invisible_characters_removed():
     assert rules.prepare_chunks(text.encode()) == ["Price: $20\n\nindented \U0001f469\U0001f527"]
 
 
+# Format characters (Cf), and a sample of the invisible ones in other categories.
 FORMAT_CHARACTERS = [chr(i) for i in range(sys.maxunicode + 1) if unicodedata.category(chr(i)) == "Cf"]
+FORMAT_CHARACTERS += list("\u034f\u115f\u1160\u17b4\u180b\u2065\u3164\ufe0f\uffa0\ufff0\U000e0100")
 
 
 @pytest.mark.parametrize(
@@ -117,13 +120,26 @@ FORMAT_CHARACTERS = [chr(i) for i in range(sys.maxunicode + 1) if unicodedata.ca
         "Ref A{}123456789 noted",
         "Write to jane{}doe@exa{}mple.com today",
         "Write to janedoe@example{}.{}com today",
+        "Write to jane.doe{}1985@example.com today",
+        "Write to janedoe@mail{}2.example.com today",
+        "Write to janedoe@example.com{}_x today",
+        "Call 4155550134{}_home today",
+        "Call home_{}4155550134 today",
     ],
 )
 def test_no_invisible_character_hides_personal_data(template):
     assert len(FORMAT_CHARACTERS) > 100
     for hidden in FORMAT_CHARACTERS:
         [chunk] = rules.prepare_chunks(template.replace("{}", hidden).encode())
-        for raw in ("5550134", "555 0134", "555" + hidden, "123456789", "janedoe", "jane" + hidden):
+        for raw in (
+            "5550134",
+            "555 0134",
+            "555" + hidden,
+            "123456789",
+            "janedoe",
+            "jane.doe",
+            "jane" + hidden,
+        ):
             assert raw not in chunk, f"U+{ord(hidden):04X}"
 
 

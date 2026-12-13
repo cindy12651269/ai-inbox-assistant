@@ -150,15 +150,16 @@ Approving as is works for low confidence. A blocking issue such as a missing tot
 it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md) and, for reopen and download,
 [ADR 0013](docs/decisions/0013-reopen-and-download.md).
 
-### Knowledge base (task 1.7, in progress)
+### Knowledge base (task 1.7)
 
 Add your own `.md` or `.txt` files to an org's knowledge base. Emails, phone numbers and long IDs are
-masked before anything is stored, your own support contacts included. **Drafts do not search it yet**:
-retrieval is the next part of 1.7.
+masked before anything is stored, your own support contacts included. Drafts search it by meaning and
+by words and cite what they use. `seed_demo` loads five synthetic files.
 
 ```bash
 cd api
 python -m app.cli.kb ingest path/to/faq.md      # add, or replace the file of the same name
+python -m app.cli.kb search "my order arrived damaged"
 python -m app.cli.kb delete faq.md
 ```
 

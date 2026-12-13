@@ -1,22 +1,38 @@
-"""Default flow dependencies: the LLM chosen by `LLM_PROVIDER`, and retrieval stubs.
+"""Default flow dependencies: the models chosen by the environment, and the knowledge base.
 
-With no `LLM_PROVIDER` and no model setting, the LLM is the offline keyword baseline. The real KB and contact
-memory come with tasks 1.7 and 1.8.
+With no `LLM_PROVIDER` and no model setting, the LLM is the offline keyword baseline; with no
+`EMBEDDING_PROVIDER`, embeddings are the word-hashing baseline. Contact memory comes with task 1.8.
 """
 
 from __future__ import annotations
 
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.config import Settings
 from app.flow.state import FlowDeps, claim_lease_for
+from app.llm.embeddings import make_embedder
 from app.llm.factory import make_llm
-from app.retrieval.stub import EmptyContactMemory, StaticKnowledgeBase
+from app.retrieval.base import KnowledgeBase
+from app.retrieval.postgres import PgKnowledgeBase
+from app.retrieval.stub import EmptyContactMemory
 
 
-def default_deps(settings: Settings | None = None) -> FlowDeps:
+def default_deps(
+    settings: Settings | None = None,
+    *,
+    sessions: sessionmaker[Session] | None = None,
+    kb: KnowledgeBase | None = None,
+) -> FlowDeps:
+    """`sessions` builds the Postgres knowledge base. Tests pass their own `kb` instead; there is
+    no silent stand-in when neither is given."""
     settings = settings or Settings.from_env()
+    if kb is None:
+        if sessions is None:
+            raise ValueError("default_deps needs database sessions or a knowledge base")
+        kb = PgKnowledgeBase(sessions, make_embedder(settings))
     return FlowDeps(
         llm=make_llm(settings),
-        kb=StaticKnowledgeBase(),
+        kb=kb,
         memory=EmptyContactMemory(),
         claim_lease=claim_lease_for(settings.llm_timeout_s),
     )

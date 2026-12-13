@@ -1,12 +1,12 @@
-# 0014 — Knowledge base: masked chunks, local embeddings, one column for every model
+# 0014 — Knowledge base: masked chunks, local embeddings, hybrid search
 
 - **Status:** Accepted
-- **Date:** 2026-12-13, task 1.7, first part (#11)
+- **Date:** 2026-12-13, task 1.7, parts A (storage) and B (retrieval) (#11)
 - **Builds on:** [ADR 0002](0002-typed-audit-refs-and-pii-masking.md), [ADR 0004](0004-synthetic-data-only.md)
 
 ## Context
 
-Drafts cite from five fixed passages that every org shares. Task 1.7 needs a knowledge base per org, searched by meaning and by words, on free tiers only. This ADR covers storage and ingest; retrieval is added to it in the next part.
+Drafts cite from five fixed passages that every org shares. Task 1.7 needs a knowledge base per org, searched by meaning and by words, on free tiers only. 
 
 ## Decision
 
@@ -27,7 +27,7 @@ Drafts cite from five fixed passages that every org shares. Task 1.7 needs a kno
 
 **Masking: only masked text is kept**
 
-Text is masked paragraph by paragraph before it is split, and only the masked text is stored, embedded, indexed and cited. Odd spaces are made plain and format characters (Unicode `Cf`, such as zero-width spaces and direction marks) removed first, so that they cannot hide a number or an address. Where removal would glue a number to a word, a space is left. Joined emoji come apart as a result.
+Text is masked paragraph by paragraph before it is split, and only the masked text is stored, embedded, indexed and cited. Odd spaces are made plain and invisible characters (zero-width spaces, direction marks, variation selectors, fillers) removed first, so that they cannot hide a number or an address. Where removal would glue a number to a word, a space is left, but not inside an address. Joined emoji come apart as a result.
 
 Packed paragraphs are not masked again: across a blank line `mask()` reads a date and a list number as one phone number. A number written with a blank line in the middle is therefore not caught.
 
@@ -42,6 +42,17 @@ Packed paragraphs are not masked again: across a blank line `mask()` reads a dat
 - A file name the masker would change is refused, also when the number is joined to letters or `_`.
 - The same masked text and model means no call and no write. Anything else replaces the document's chunks in one transaction, with no transaction open during model calls.
 - Audit: `embedding.call` per batch (failures included), `kb.ingest`, `kb.delete`. Ids and counts only.
+
+**Retrieval** (part B)
+
+- Two rankings of up to 20 passages: cosine distance over `embedding`, and Postgres full-text rank. Merged by reciprocal rank fusion (k = 60), which needs no common score scale. The draft gets the best three.
+- Full-text terms are **OR-ed**. ANDed, as `websearch_to_tsquery` does by default, a whole email matches nothing.
+- A vector match needs a minimum similarity (0.15 for the baseline, 0.5 for `nomic-embed-text`), so an unrelated email is not given the nearest passages anyway. First values, to be tuned by the retrieval eval.
+- **Both methods filter by `org_id` and `embedding_model`.** Passages of different models are never compared or returned together. The vector query filters in a `MATERIALIZED` step first, because a distance between different sizes is an error.
+- An org with no knowledge base gets no passages and no model call. A knowledge base with nothing under the current model is an **error**, not an empty answer. After a model change, files not yet ingested again are not searched.
+- The query is the subject and body, cut to 2000 characters and masked like the documents.
+- The query embedding is audited as `embedding.call` with the triage run, failures included. A failed call fails the run, and the message stays `new` (retries are 1.11).
+- Postgres only. SQLite tests use a stand-in from `tests/`; the app has none, so it cannot fall back to fixed passages.
 
 ## Consequences
 
