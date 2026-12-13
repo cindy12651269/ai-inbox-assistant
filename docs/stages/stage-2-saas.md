@@ -31,7 +31,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | | Todo |
-| 2.19 Deploy the public demo on free hosting | #35 | | Todo |
+| 2.19 Deploy the public demo on free hosting | #35 | this PR (prep) | In Progress |
 | 2.20 README case study and demo walkthrough | #73 | | Todo |
 | 2.21 Public demo app | #83 | #86, #87, this PR | Done |
 | 2.22 CI regression gates on eval scores | #84 | | Todo |
@@ -75,3 +75,7 @@ Migration `0007_demo` (`demo_sessions`, `demo_usage`), limits on emails and toke
 ### 2026-12-13 — 2.21 part 3: the demo page
 
 `DEMO_MODE=true` serves one page: submit an email, review the cited draft, check the sample attachments, see the audit log. `python -m app.cli.seed_public_demo` prepares it. Not deployed yet (2.19).
+
+### 2026-12-13 — 2.19 deploy preparation
+
+Measured token use and set the limits (40 emails a day, 3,500 reserved, 7,500 a minute). Added the start script, `render.yaml`, `scripts/smoke_demo.py`, [deploy.md](../deploy.md) and a CI job that builds the image and runs the demo against Postgres. Not deployed yet.

@@ -1,0 +1,81 @@
+# Deploying the public demo
+
+Free hosting: the app on Render, Postgres with pgvector on Neon, the model on Groq. Nothing needs a payment method. Design and limits: [ADR 0015](decisions/0015-public-demo.md).
+
+## Before you start
+
+The demo masks email addresses and phone numbers, not names or street addresses, and pattern matching misses some forms, such as `jane (at) example.com` ([#88](https://github.com/cindy12651269/ai-inbox-assistant/issues/88)). The page tells visitors to use made-up data.
+
+## 1. Groq
+
+Create an account without a payment method, then an API key.
+
+## 2. Neon
+
+Create a project on the free plan, in a region near the Render one. Copy the **direct** connection string (turn connection pooling off). It starts with `postgresql://` and can be pasted as it is. Migrations create the `vector` extension.
+
+## 3. Render
+
+New → Blueprint → this repository. [`render.yaml`](../render.yaml) creates one free Docker web service and asks for:
+
+| Variable | What to enter |
+|---|---|
+| `DATABASE_URL` | the Neon connection string |
+| `OPENAI_API_KEY` | the Groq key |
+| `DEMO_PROXY_HOPS` | `0` for now (step 4) |
+
+It generates `DEMO_SECRET` and sets `DEMO_MODE`, `APP_ENV`, `LLM_PROVIDER`, `OPENAI_MODEL`, `OPENAI_BASE_URL` and `LLM_REASONING_EFFORT`. Render sets `PORT`. On each start the container runs the migrations, loads the synthetic samples if they are missing, and serves.
+
+## 4. Set `DEMO_PROXY_HOPS`
+
+It tells the per-visitor limit where the visitor's address is. Render does not document the number, so read it off:
+
+1. Open the site in a browser.
+2. In the Render logs, find `x-forwarded-for entries: N`.
+3. Set `DEMO_PROXY_HOPS` to `N` and redeploy.
+
+At `0` the limit goes by the address of Render's proxy, so visitors are likely to share one limit of 5 emails an hour: safe but tight.
+
+## 5. Check it
+
+```bash
+python3 scripts/smoke_demo.py https://<your-service>.onrender.com
+```
+
+It sends one synthetic email and expects a cited draft. Then time a first visit after 15 idle minutes, and update the sentence about the cold start on the page.
+
+## What the free plans mean
+
+- Render sleeps after 15 minutes without traffic and takes about a minute to wake, plus the start steps above. It has 512 MB of memory and no lasting disk. Everything kept is in Postgres.
+- Neon sleeps when idle and wakes on the next connection.
+- Expired visitor data is deleted the next time someone uses the demo (a health check does not count).
+
+## Limits
+
+Measured on Groq `openai/gpt-oss-20b`, reasoning effort `low`, 1,024 output tokens at most per call, three calls per email (2026-12-13, synthetic emails):
+
+| Email body, characters | Tokens |
+|---|---|
+| 66 | 1,428 |
+| 79 | 1,503 |
+| 105 | 1,495 |
+| 1,219 | 2,491 |
+
+Median 1,499, largest 2,491. A 2,000-character email, the longest accepted, was not measured; 3,500 is set aside for one.
+
+| Setting | Default | Why |
+|---|---|---|
+| `DEMO_DAILY_CAP` | 40 | 40 × 3,500 = 140,000, which is 70% of the free 200K a day |
+| `DEMO_TOKENS_PER_DAY` | 140,000 | the same ceiling on real usage |
+| `DEMO_TOKENS_PER_MINUTE` | 7,500 | under the free 8K a minute |
+| `DEMO_RESERVE_TOKENS` | 3,500 | held for an email until its real usage is known |
+| `DEMO_VISITOR_HOURLY_CAP` | 5 | per address |
+
+Measure again after changing the model, the prompts or the knowledge base:
+
+```bash
+cd api && LLM_PROVIDER=openai OPENAI_MODEL=openai/gpt-oss-20b OPENAI_BASE_URL=https://api.groq.com/openai/v1 \
+  LLM_REASONING_EFFORT=low LLM_MAX_OUTPUT_TOKENS=1024 python -m app.cli.measure_demo
+```
+
+with `OPENAI_API_KEY` exported in that shell.

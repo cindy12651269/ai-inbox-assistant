@@ -41,3 +41,31 @@ jobs:
           HYPOTHESIS_PROFILE: ci
           REQUIRE_POSTGRES: "1"  # the same for the Postgres tests
           REQUIRE_OCR: "1"  # fail, don't skip, if an OCR program is missing
+
+  # The image that is deployed, started as the demo against an empty Postgres, with the offline model.
+  demo-image:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: inbox
+          POSTGRES_PASSWORD: inbox
+          POSTGRES_DB: inbox_demo
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U inbox -d inbox_demo"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t demo api
+      - run: >-
+          docker run -d --name demo --network host
+          -e PORT=8000 -e DEMO_MODE=true -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef
+          -e DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_demo
+          demo
+      - run: python3 scripts/smoke_demo.py http://localhost:8000
+      - if: always()
+        run: docker logs demo

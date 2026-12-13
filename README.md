@@ -182,7 +182,7 @@ python -m app.cli.seed_public_demo   # once; needs Tesseract
 uvicorn app.main:app --no-access-log
 ```
 
-Behind a proxy, set `DEMO_PROXY_HOPS`. Limits and data expiry: [ADR 0015](docs/decisions/0015-public-demo.md).
+Hosting it for free: [docs/deploy.md](docs/deploy.md). Behind a proxy, set `DEMO_PROXY_HOPS`. Limits and data expiry: [ADR 0015](docs/decisions/0015-public-demo.md).
 
 ### LLM provider
 

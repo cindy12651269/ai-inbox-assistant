@@ -1,0 +1,10 @@
+# Keep local secrets and clutter out of the build context.
+.env*
+.secrets
+.venv
+**/__pycache__
+*.egg-info
+.pytest_cache
+.ruff_cache
+.hypothesis
+tests

@@ -10,15 +10,17 @@ from sqlalchemy import engine_from_config, pool
 
 from app.db import models  # noqa: F401  (registers tables on Base.metadata)
 from app.db.base import Base
+from app.db.session import database_url
 
 config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
-url = config.get_main_option("sqlalchemy.url") or os.environ.get("DATABASE_URL")
+url = config.get_main_option("sqlalchemy.url") or os.environ.get("DATABASE_URL", "").strip()
 if not url:
     raise RuntimeError("DATABASE_URL is not set")
-config.set_main_option("sqlalchemy.url", url)
+url = database_url(url)
+config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))  # "%" is special in this file format
 
 target_metadata = Base.metadata
 
