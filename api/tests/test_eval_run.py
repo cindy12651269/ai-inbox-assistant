@@ -119,6 +119,8 @@ def test_report_scores_accuracy_and_estimates_cost():
 
 
 def test_report_from_saved_results(tmp_path):
+    for name in ("retrieval", "retrieval_dev"):
+        (tmp_path / f"{name}.jsonl").write_text("")
     (tmp_path / "classification.jsonl").write_text("".join(c.model_dump_json() + "\n" for c in CASES))
     store = eval_cli.Store(tmp_path / "results")
     eval_cli.run_classification(runner(KeywordLLM(), tmp_path / "results"), CASES)

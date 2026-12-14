@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | parts 1–3: data, harness | In Progress |
+| 1.10 v1 evaluation | #14 | parts 1–4: data, harness, retrieval | In Progress |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -531,3 +531,7 @@ Ten more synthetic invoices and quotes in `evals/documents`, four of them degrad
 ### 2026-12-14 — 1.10 evaluation, part 3: harness and classification (#14)
 
 `python -m app.cli.eval` saves each finished case, resumes, keeps a 24-hour token budget, audits every model call and renders `evals/report.md` from the saved results only. The first suite is email classification, using the flow's own LLM step.
+
+### 2026-12-14 — 1.10 evaluation, part 4: retrieval and citation (#14)
+
+Full-text, vector and hybrid search are compared with the product's own functions on real Postgres. The minimum similarity is chosen on the dev cases. The citation suite runs the whole flow with hybrid retrieval.

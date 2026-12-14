@@ -5,8 +5,11 @@ changed. A real model runs only if LLM_PROVIDER chooses one, and needs DATABASE_
 call writes an audit row. It stops before the token budget of the last 24 hours is exceeded, and on
 any failed call; run it again to continue. The keyword baseline always runs.
 
-Usage: python -m app.cli.eval [--suite classification|all] [--token-budget N] [--pause SECONDS]
-       [--report-only]
+The retrieval and citation suites need Postgres with pgvector (DATABASE_URL, migrated), and are
+skipped without it. EMBEDDING_PROVIDER=ollama adds a real embedding model to the hashing baseline.
+
+Usage: python -m app.cli.eval [--suite classification|retrieval|citation|all] [--token-budget N]
+       [--pause SECONDS] [--report-only]
 """
 
 from __future__ import annotations
@@ -25,17 +28,25 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.cli import eval_retrieval
 from app.config import Settings
 from app.db.audit import record
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.eval_cases import ClassificationCase, parse_jsonl
-from app.domain.eval_report import render, render_classification
+from app.domain.eval_report import (
+    choose_threshold,
+    render,
+    render_citation,
+    render_classification,
+    render_retrieval,
+)
 from app.domain.eval_run import Call, Result, Spend, fingerprint, is_finished, upsert, within_budget
 from app.domain.triage import Classification, Urgency
 from app.flow import prompts
 from app.flow.graph import llm_step
 from app.flow.state import AuditBuffer, FlowDeps, MessageView
 from app.llm.base import LLMConfigError, LLMProvider
+from app.llm.embeddings import Embedder, HashingEmbedder, make_embedder
 from app.llm.factory import make_llm
 from app.llm.keyword import KeywordLLM
 from app.retrieval.stub import EmptyContactMemory
@@ -45,6 +56,7 @@ ORG_ID = "eval"
 SENDER = "customer@example.com"
 DAILY_BUDGET = 60_000  # the live demo shares the account
 CASE_RESERVE = 2_500  # the largest measured email, three calls (ADR 0015)
+SUITES = ("classification", "retrieval", "citation")
 
 
 class StopRun(RuntimeError):
@@ -212,9 +224,16 @@ def run_classification(runner: Runner, cases: Sequence[ClassificationCase]) -> N
 def write_report(evals: Path, store: Store) -> str:
     cases = parse_jsonl(ClassificationCase, (evals / "classification.jsonl").read_text())
     results = store.results("classification")
-    days = sorted({r.at.date().isoformat() for r in results})
+    reported, dev = eval_retrieval.load(evals, "retrieval"), eval_retrieval.load(evals, "retrieval_dev")
+    retrieval, tuning = store.results("retrieval"), store.results("retrieval_dev")
+    citation = store.results("citation")
+    days = sorted({r.at.date().isoformat() for r in [*results, *retrieval, *citation]})
     text = render(
-        [render_classification(cases, results)],
+        [
+            render_classification(cases, results),
+            render_retrieval(reported, dev, retrieval, tuning),
+            render_citation(reported, citation),
+        ],
         run_dates=" to ".join(dict.fromkeys([days[0], days[-1]])) if days else "not yet",
     )
     (evals / "report.md").write_text(text)
@@ -237,11 +256,29 @@ def _backends(settings: Settings) -> list[LLMProvider]:
     return [KeywordLLM()] if configured.is_baseline else [KeywordLLM(), configured]
 
 
+def tuned_threshold(store: Store, evals: Path, embedder: Embedder) -> float:
+    dev = eval_retrieval.load(evals, "retrieval_dev")
+    found = {
+        r.case_id: r.output["found"] for r in store.results("retrieval_dev") if r.backend == embedder.model
+    }
+    if set(found) != {c.id for c in dev}:
+        raise StopRun("run the retrieval suite first: it chooses the similarity threshold")
+    return choose_threshold(dev, found)
+
+
+def _embedders(settings: Settings) -> list[Embedder]:
+    try:
+        configured = make_embedder(settings)
+    except LLMConfigError as exc:
+        raise SystemExit(f"error: {exc}") from None
+    return [HashingEmbedder()] if configured.is_baseline else [HashingEmbedder(), configured]
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--suite", choices=("classification", "all"), default="all")
+    parser.add_argument("--suite", choices=(*SUITES, "all"), default="all")
     parser.add_argument("--token-budget", type=int, default=DAILY_BUDGET, help="tokens in any 24 hours")
     parser.add_argument("--pause", type=float, default=15.0, help="seconds between real-model cases")
     parser.add_argument("--report-only", action="store_true", help="render saved results, run nothing")
@@ -257,13 +294,33 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("error: a real model needs DATABASE_URL, because every call is audited")
     engine = make_engine(settings.database_url) if settings.database_url else None
     cases = parse_jsonl(ClassificationCase, (EVALS_DIR / "classification.jsonl").read_text())
+    wanted = SUITES if args.suite == "all" else (args.suite,)
+    sessions = make_sessionmaker(engine) if engine else None
+    postgres = engine is not None and engine.dialect.name == "postgresql"
+    if not postgres:
+        print("retrieval and citation skipped: they need DATABASE_URL to name a Postgres database")
+    embedders = _embedders(settings) if postgres else []
+
+    def runner(llm: LLMProvider) -> Runner:
+        return Runner(llm, settings, store, sessions, budget=args.token_budget, pause_s=args.pause)
+
     stopped = None
     try:
-        for llm in backends:
-            sessions = make_sessionmaker(engine) if engine else None
-            runner = Runner(llm, settings, store, sessions, budget=args.token_budget, pause_s=args.pause)
-            print(f"classification: {llm.model}")
-            run_classification(runner, cases)
+        if "classification" in wanted:
+            for llm in backends:
+                print(f"classification: {llm.model}")
+                run_classification(runner(llm), cases)
+        if "retrieval" in wanted:
+            for embedder in embedders:
+                print(f"retrieval: {embedder.model}")
+                eval_retrieval.run_retrieval(runner(KeywordLLM()), embedder, EVALS_DIR)
+        if "citation" in wanted and embedders:
+            # The configured embedding model if there is one, else the baseline.
+            embedder = embedders[-1]
+            threshold = tuned_threshold(store, EVALS_DIR, embedder)
+            for llm in backends:
+                print(f"citation: {llm.model} with {embedder.model}")
+                eval_retrieval.run_citation(runner(llm), embedder, EVALS_DIR, threshold=threshold)
     except StopRun as exc:
         stopped = str(exc)
     finally:
