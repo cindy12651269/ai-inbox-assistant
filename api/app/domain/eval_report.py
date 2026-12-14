@@ -30,7 +30,9 @@ def share(correct: int, total: int) -> str:
 def usage_rows(backend: str, results: Sequence[Result]) -> list[str]:
     """Tokens, median latency per case and cost of one backend's saved results."""
     calls = [c for r in results for c in r.calls]
-    if any(c.input_tokens is None or c.output_tokens is None for c in calls):
+    if "baseline" in backend:  # its "tokens" are a word count, not a model's usage
+        tokens, estimate = "none (no model)", "none (no model)"
+    elif any(c.input_tokens is None or c.output_tokens is None for c in calls):
         tokens, estimate = "unknown", "unknown"
     else:
         tokens_in = sum(c.input_tokens for c in calls)

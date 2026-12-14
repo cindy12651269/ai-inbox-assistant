@@ -1,0 +1,652 @@
+[
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "complaint-1",
+  "fingerprint": "f27b98a647583224",
+  "at": "2026-12-14T11:30:02.694238Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "complaint",
+   "urgency": "urgent"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 97,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 89,
+    "output_tokens": 5,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "complaint-2",
+  "fingerprint": "d8eb69e4bb502b07",
+  "at": "2026-12-14T11:30:02.696161Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "complaint",
+   "urgency": "high"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 100,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 92,
+    "output_tokens": 6,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "complaint-3",
+  "fingerprint": "c3eb29e9a68f8fde",
+  "at": "2026-12-14T11:30:02.697762Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 106,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 98,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "complaint-4",
+  "fingerprint": "591072cd3f5b77fc",
+  "at": "2026-12-14T11:30:02.699287Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "invoice",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 106,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 98,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "complaint-5",
+  "fingerprint": "33a5e6d3d22bb94f",
+  "at": "2026-12-14T11:30:02.700828Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "scheduling",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 103,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 95,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "invoice-1",
+  "fingerprint": "eaa3fac45a830df4",
+  "at": "2026-12-14T11:30:02.704457Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "invoice",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 99,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 91,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "invoice-2",
+  "fingerprint": "9a0e09608973f1cb",
+  "at": "2026-12-14T11:30:02.707970Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "invoice",
+   "urgency": "urgent"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 96,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 88,
+    "output_tokens": 5,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "invoice-3",
+  "fingerprint": "062c85375105e927",
+  "at": "2026-12-14T11:30:02.711186Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 95,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 87,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "invoice-4",
+  "fingerprint": "2b548120c4dbd1c0",
+  "at": "2026-12-14T11:30:02.712849Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 101,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 93,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "invoice-5",
+  "fingerprint": "698f0e7fdb55132a",
+  "at": "2026-12-14T11:30:02.714430Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 100,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 92,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "other-1",
+  "fingerprint": "393184b4f6b4c9fb",
+  "at": "2026-12-14T11:30:02.724941Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 94,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 86,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "other-2",
+  "fingerprint": "1fded4f4d6870331",
+  "at": "2026-12-14T11:30:02.726672Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 94,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 86,
+    "output_tokens": 5,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "other-3",
+  "fingerprint": "3d5c8f35b00c7fed",
+  "at": "2026-12-14T11:30:02.728673Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 94,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 86,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "other-4",
+  "fingerprint": "ad50c8d3d36f8170",
+  "at": "2026-12-14T11:30:02.730574Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "invoice",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 95,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 87,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "other-5",
+  "fingerprint": "d572003df1f9b5e0",
+  "at": "2026-12-14T11:30:02.732409Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "complaint",
+   "urgency": "urgent"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 100,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 92,
+    "output_tokens": 5,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "quote-1",
+  "fingerprint": "357bbc41859f1400",
+  "at": "2026-12-14T11:30:02.659025Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 100,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 92,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "quote-2",
+  "fingerprint": "ad5c4dfbb5e461de",
+  "at": "2026-12-14T11:30:02.686621Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 100,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 92,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "quote-3",
+  "fingerprint": "532d717cd09eeabd",
+  "at": "2026-12-14T11:30:02.688795Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 115,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 107,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "quote-4",
+  "fingerprint": "9830661b6d9d4640",
+  "at": "2026-12-14T11:30:02.690698Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "scheduling",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 97,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 89,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "quote-5",
+  "fingerprint": "35622fdff4d723fa",
+  "at": "2026-12-14T11:30:02.692522Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "quote",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 107,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 99,
+    "output_tokens": 9,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "scheduling-1",
+  "fingerprint": "ac7d84512d79509b",
+  "at": "2026-12-14T11:30:02.716157Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "scheduling",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 92,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 84,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "scheduling-2",
+  "fingerprint": "05ec34bd0481d229",
+  "at": "2026-12-14T11:30:02.717941Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "scheduling",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 97,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 89,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "scheduling-3",
+  "fingerprint": "806c782631655e93",
+  "at": "2026-12-14T11:30:02.719637Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 99,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 91,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "scheduling-4",
+  "fingerprint": "3cc45618d43799ea",
+  "at": "2026-12-14T11:30:02.721377Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 103,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 95,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "scheduling-5",
+  "fingerprint": "e47f27e2642e210f",
+  "at": "2026-12-14T11:30:02.723198Z",
+  "commit": "22008c3",
+  "output": {
+   "category": "invoice",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 103,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 95,
+    "output_tokens": 4,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ }
+]
