@@ -16,16 +16,17 @@ The v1 demo lets anyone type an email, without an account, on free hosting and a
 
 | Limit | Default | Over the last |
 |---|---|---|
-| Emails | 40 | 24 hours |
+| Emails | 25 | 24 hours |
+| Model requests, 3 counted per email (the account allows 100 a day) | 75 | 24 hours |
 | Tokens (`gpt-oss-20b` free tier is 200K a day) | 140,000 | 24 hours |
-| Tokens (free tier is 8K a minute, and 10 requests a minute) | 7,500 | minute |
+| Tokens (free tier is 8K a minute) | 7,500 | minute |
 | Emails per visitor | 5 | hour |
 
 An email reserves 3,500 tokens, replaced by the real usage afterwards.
 
-**Requests a minute** (added 2026-12-14). The model account allows 10 requests a minute, seen as a 429 during the eval; this ADR first assumed only the token limits mattered. An email makes up to 3 calls, so 3 emails a minute fit. The token limit already holds that: at the smallest measured email (1,428 tokens), a fourth is refused. There is no separate request counter. A failed run keeps its reservation. Each call is capped at 1,024 output tokens, and a rate-limit error from the provider is reported to the visitor, never retried.
+**Request limits** (added 2026-12-14). The model account allows **10 requests a minute and 100 a day**, both seen as a 429 during the eval; this ADR first assumed only the token limits mattered, and set 40 emails a day. The daily request limit is the binding one: the cap is now 25 emails, and a separate guard counts every email as 3 requests against 75, so raising the email cap alone cannot pass it. An email may use fewer, and the guard does not count them back. The eval shares the account, so on a day it runs the demo can get a 429 before its own cap. A minute: an email makes up to 3 calls, so 3 emails a minute fit. The token limit already holds that: at the smallest measured email (1,428 tokens), a fourth is refused. There is no separate request counter. A failed run keeps its reservation. Each call is capped at 1,024 output tokens, and a rate-limit error from the provider is reported to the visitor, never retried.
 
-**Measured.** One email cost 1,428 to 2,491 tokens (median 1,499; bodies of 66 to 1,219 characters) on `gpt-oss-20b`, reasoning effort `low`. The longest accepted body, 2,000 characters, was not measured, so 3,500 is reserved: 40 emails at that size are 70% of a day's free tokens. Details: [deploy.md](../deploy.md#limits).
+**Measured.** One email cost 1,428 to 2,491 tokens (median 1,499; bodies of 66 to 1,219 characters) on `gpt-oss-20b`, reasoning effort `low`. The longest accepted body, 2,000 characters, was not measured, so 3,500 is reserved: 25 emails at that size are 44% of a day's free tokens. Details: [deploy.md](../deploy.md#limits).
 
 **Hosting.** One Render free web service built from `api/Dockerfile`, with Neon for Postgres. The container migrates and loads the samples on each start.
 

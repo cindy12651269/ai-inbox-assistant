@@ -58,7 +58,8 @@ class Settings:
     # Public demo (ADR 0015). DEMO_SECRET signs visitor cookies; set it on the host only.
     demo_mode: bool = False
     demo_secret: str | None = None
-    demo_daily_cap: int = 40
+    demo_daily_cap: int = 25
+    demo_requests_per_day: int = 75  # 75% of the 100 a day this Groq account allows
     demo_visitor_hourly_cap: int = 5
     demo_ttl_hours: int = 24
     demo_tokens_per_day: int = 140_000  # 70% of Groq's free 200K
@@ -102,7 +103,8 @@ class Settings:
             or None,
             demo_mode=demo_mode,
             demo_secret=secret,
-            demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 40),
+            demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
+            demo_requests_per_day=_positive_int(env, "DEMO_REQUESTS_PER_DAY", 75),
             demo_visitor_hourly_cap=_positive_int(env, "DEMO_VISITOR_HOURLY_CAP", 5),
             demo_ttl_hours=_positive_int(env, "DEMO_TTL_HOURS", 24),
             demo_tokens_per_day=_positive_int(env, "DEMO_TOKENS_PER_DAY", 140_000),

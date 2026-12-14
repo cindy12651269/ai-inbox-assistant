@@ -13,10 +13,15 @@ from app.llm.base import LLMProvider, LLMRateLimited, LLMRequest, LLMResponse
 MIN_INTERVAL_S = 7.0  # about 8 requests a minute
 DEFAULT_WAIT_S = 60.0  # when the provider names no retry-after
 MAX_WAIT_S = 180.0  # longer than this is a daily limit: stop, and continue another day
+MAX_REQUESTS = 60  # per run; the account allows 100 a day and the demo needs some
+
+
+class RequestCapReached(RuntimeError):
+    """This run has made all the requests it may."""
 
 
 class Pacer:
-    """Spaces the starts of calls. One is shared by every suite of a run."""
+    """Spaces and counts the calls. One is shared by every suite of a run."""
 
     def __init__(
         self,
@@ -24,11 +29,20 @@ class Pacer:
         *,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        max_requests: int | None = None,
     ) -> None:
         self.min_interval_s, self.sleep, self._clock = min_interval_s, sleep, clock
+        self.max_requests, self.requests = max_requests, 0
         self._last: float | None = None
 
+    def has_room(self, requests: int) -> bool:
+        return self.max_requests is None or self.requests + requests <= self.max_requests
+
     def wait(self) -> None:
+        """Called once before every request, a retry included."""
+        if not self.has_room(1):
+            raise RequestCapReached
+        self.requests += 1
         if self._last is not None and (left := self._last + self.min_interval_s - self._clock()) > 0:
             self.sleep(left)
         self._last = self._clock()
@@ -56,7 +70,8 @@ class PacedLLM:
             return self._llm.complete(request)
         except LLMRateLimited as exc:
             wait = retry_after(exc)
-            if wait > MAX_WAIT_S:
+            # No room for the retry: stop now, and do not wait for a call that will not be made.
+            if wait > MAX_WAIT_S or not self._pacer.has_room(1):
                 raise
             self._on_refused(request)  # the refused call is audited too
             print(f"rate limited: waiting {wait:.0f} s")

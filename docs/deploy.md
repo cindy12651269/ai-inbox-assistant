@@ -79,13 +79,16 @@ Median 1,499, largest 2,491. A 2,000-character email, the longest accepted, was 
 
 | Setting | Default | Why |
 |---|---|---|
-| `DEMO_DAILY_CAP` | 40 | 40 × 3,500 = 140,000, which is 70% of the free 200K a day |
-| `DEMO_TOKENS_PER_DAY` | 140,000 | the same ceiling on real usage |
+| `DEMO_DAILY_CAP` | 25 | 25 × 3 = 75 requests, of the 100 a day this account allows |
+| `DEMO_REQUESTS_PER_DAY` | 75 | counts every email as 3 requests, whatever the email cap says |
+| `DEMO_TOKENS_PER_DAY` | 140,000 | 70% of the free 200K a day |
 | `DEMO_TOKENS_PER_MINUTE` | 7,500 | under the free 8K a minute; also holds the demo to 3 emails a minute |
 | `DEMO_RESERVE_TOKENS` | 3,500 | held for an email until its real usage is known |
 | `DEMO_VISITOR_HOURLY_CAP` | 5 | per address |
 
-Groq also allows this account **10 requests a minute** (seen 2026-12-14), and an email makes up to 3, so at most 3 emails a minute. With emails of 1,428 tokens or more, `DEMO_TOKENS_PER_MINUTE` refuses a fourth as busy. Raising it, or lowering `DEMO_RESERVE_TOKENS`, can break that. If Groq refuses anyway (the eval shares the account), the visitor sees a busy message and the call is not retried.
+Groq allows this account **10 requests a minute and 100 a day** (seen 2026-12-14; check the Limits page of your own account). An email makes up to 3, so at most 3 emails a minute. With emails of 1,428 tokens or more, `DEMO_TOKENS_PER_MINUTE` refuses a fourth as busy. Raising it, or lowering `DEMO_RESERVE_TOKENS`, can break that. If Groq refuses anyway (the eval shares the account), the visitor sees a busy message and the call is not retried.
+
+The defaults apply on Render without a change there. If `DEMO_DAILY_CAP` was added by hand in the dashboard, delete it.
 
 Measure again after changing the model, the prompts or the knowledge base:
 

@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.cli import eval as eval_cli
-from app.cli.eval_pacing import PacedLLM, Pacer, retry_after
+from app.cli.eval_pacing import PacedLLM, Pacer, RequestCapReached, retry_after
 from app.config import Settings
 from app.db.models import AuditLog
 from app.domain.eval_cases import ClassificationCase
@@ -202,3 +202,43 @@ def test_a_long_wait_is_a_stop():
 
 def test_without_a_retry_after_the_wait_is_a_minute():
     assert retry_after(LLMRateLimited("x")) == 60
+
+
+def test_a_run_stops_before_a_case_it_cannot_finish(tmp_path):
+    llm = Fake()
+    pacer = Pacer(0, sleep=lambda s: None, max_requests=3)
+    run = runner(llm, tmp_path, pacer=pacer)
+    with pytest.raises(eval_cli.StopRun, match="max-requests"):
+        eval_cli.run_classification(run, CASES)
+    assert llm.calls == 2 and eval_cli.outcome("classification", run) == "classification: 1 cases left"
+
+    again = runner(llm, tmp_path, pacer=Pacer(0, max_requests=3))
+    eval_cli.run_classification(again, CASES)
+    assert llm.calls == 4
+    assert eval_cli.outcome("classification", again) == f"classification COMPLETE ({llm.model})"
+
+
+def test_a_retry_counts_and_cannot_pass_the_cap():
+    pacer = Pacer(0, sleep=pytest.fail, max_requests=1)
+    with pytest.raises(LLMRateLimited):  # no wait, and the refusal is not charged as a second call
+        PacedLLM(Refusing(refused("1")), pacer, pytest.fail).complete(REQUEST)
+    assert pacer.requests == 1
+    with pytest.raises(RequestCapReached):
+        pacer.wait()
+
+
+def test_a_daily_limit_stops_with_the_wait(tmp_path):
+    with pytest.raises(eval_cli.StopRun, match=r"429.*3600 s"):
+        eval_cli.run_classification(runner(Refusing(refused("3600")), tmp_path), CASES)
+
+
+def test_the_baseline_alone_never_says_complete(tmp_path):
+    run = runner(KeywordLLM(), tmp_path)
+    eval_cli.run_classification(run, CASES)
+    assert "COMPLETE" not in eval_cli.outcome("classification", run)
+
+
+def test_a_stopped_baseline_pass_says_what_is_left(tmp_path):
+    run = runner(KeywordLLM(), tmp_path)
+    run.left = 3
+    assert eval_cli.outcome("citation", run).startswith("citation: 3 cases left (keyword baseline")

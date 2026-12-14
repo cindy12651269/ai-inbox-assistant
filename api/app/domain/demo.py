@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 MIN_SECRET_CHARS = 32
+CALLS_PER_EMAIL = 3  # classify, urgency and draft: the most one email asks of the model
 
 
 class Refusal(StrEnum):
@@ -24,6 +25,7 @@ class Limits:
     daily_tokens: int
     minute_tokens: int
     reserve_tokens: int  # set aside for one email before its real usage is known
+    daily_requests: int  # model calls a day; each email is counted as CALLS_PER_EMAIL
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ def refusal(usage: Usage, limits: Limits) -> Refusal | None:
     if (
         usage.day_emails >= limits.daily_emails
         or usage.day_tokens + limits.reserve_tokens > limits.daily_tokens
+        or (usage.day_emails + 1) * CALLS_PER_EMAIL > limits.daily_requests
     ):
         return Refusal.DAILY
     if usage.visitor_hour_emails >= limits.visitor_hourly_emails:

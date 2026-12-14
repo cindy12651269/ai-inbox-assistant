@@ -145,13 +145,15 @@ def run_retrieval(runner, embedder: Embedder, evals: Path) -> None:
 def run_citation(runner, embedder: Embedder, evals: Path, *, threshold: float) -> None:
     """The whole flow on each reported case, with hybrid retrieval: what does the draft cite?"""
     # Imported here: `app.cli.eval` imports this module.
-    from app.cli.eval import SENDER, StopRun
+    from app.cli.eval import SENDER, stop_reason
 
     kb_text = (evals / "kb.jsonl").read_text()
     prepare_knowledge_base(runner.sessions, embedder, parse_jsonl(KbPassage, kb_text))
     embedder.min_similarity = threshold
     org = org_for(embedder)
     deps = runner.deps(kb=PgKnowledgeBase(runner.sessions, embedder))
+    done = runner.store.results("citation")
+    pending = []
     for case in load(evals, "retrieval"):
         view = MessageView(uuid.uuid4(), org, SENDER, case.subject, case.body)
         mark = runner.mark(
@@ -163,15 +165,17 @@ def run_citation(runner, embedder: Embedder, evals: Path, *, threshold: float) -
             threshold,
             kb_text,
         )
-        if is_finished(runner.store.results("citation"), runner.llm.model, case.id, mark):
-            continue
-        runner.before_case()
+        if not is_finished(done, runner.llm.model, case.id, mark):
+            pending.append((case, view, mark))
+    runner.left = len(pending)
+    for case, view, mark in pending:
+        runner.before_case(3)
         audit = AuditBuffer()
         try:
             state = build_graph(deps, audit).invoke({"message": view})
         except Exception as exc:
             runner.finish_calls(audit)
-            raise StopRun(f"{case.id}: the call failed ({type(exc).__name__})") from exc
+            raise stop_reason(case.id, exc) from exc
         output = None
         if "draft" in state:
             sources = {p.id: p.source.removesuffix(".md") for p in state["passages"]}
@@ -194,3 +198,4 @@ def run_citation(runner, embedder: Embedder, evals: Path, *, threshold: float) -
                 error=state.get("failure"),
             ),
         )
+        runner.left -= 1
