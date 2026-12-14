@@ -19,10 +19,12 @@ All synthetic, written before the first run ([ADR 0016](../docs/decisions/0016-e
 | `classification.jsonl` | 25 emails, 5 per category, with category and urgency |
 | `retrieval.jsonl` | 20 emails with the passages that answer them; reported, never used for tuning |
 | `retrieval_dev.jsonl` | 12 more, only for choosing the minimum vector similarity |
+| `documents/` | 10 PDFs with `gold.json`; with the 5 in `api/app/fixtures/documents` they are the 15 document cases. Written by `python -m app.cli.make_eval_documents`. Four are scans of falling quality. |
 
 Read the numbers with these limits:
 
 - One person wrote the cases and the system.
 - The hard classification cases were written knowing the keyword baseline's word lists, so they are harder for it than random mail.
 - `invoice-5` (billed twice, plus a holiday question) is labelled `invoice`, because the knowledge base sends duplicate charges to accounts. `complaint` would also be defensible.
+- The 5 fixture PDFs were used while the OCR was built. The 10 new ones were written without looking at the field parser.
 - Small sets: one retrieval case is 5 points, one classification case within a category is 20.

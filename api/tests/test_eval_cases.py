@@ -1,8 +1,10 @@
+import json
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
+from app.cli.make_eval_documents import SPECS
 from app.domain.eval_cases import (
     ClassificationCase,
     KbPassage,
@@ -11,6 +13,7 @@ from app.domain.eval_cases import (
     unknown_gold,
 )
 from app.domain.kb import check_source, prepare_chunks, prepare_query
+from app.fixtures import gold
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 
@@ -64,3 +67,11 @@ def test_repeated_id_is_refused():
     line = '{"id":"a","text":"t"}'
     with pytest.raises(ValueError, match="unique"):
         parse_jsonl(KbPassage, f"{line}\n{line}")
+
+
+def test_the_document_set_has_fifteen_cases_with_gold():
+    extra = json.loads((EVALS / "documents" / "gold.json").read_text())
+    assert not extra.keys() & gold().keys()
+    assert len(extra) + len(gold()) == 15
+    assert extra == {s.filename: {"doc_type": s.doc_type, "fields": s.fields} for s in SPECS}
+    assert all((EVALS / "documents" / name).read_bytes().startswith(b"%PDF") for name in extra)
