@@ -9,6 +9,17 @@ not a general accuracy claim.
 
 The vision results use `qwen3-vl:8b`, which needs a current Ollama (tested on 0.40.21).
 
+## Task 1.10: running it
+
+From `api/`:
+
+```bash
+python -m app.cli.eval                 # run what is not finished, then write evals/report.md
+python -m app.cli.eval --report-only   # render the saved results, call nothing
+```
+
+The keyword baseline always runs. A real model runs when `LLM_PROVIDER` chooses one (the settings of [deploy.md](../docs/deploy.md#limits)) and needs `DATABASE_URL`. It stops at 60,000 tokens in 24 hours (`--token-budget`), because the live demo shares the account; run it again to continue. Finished cases are skipped unless their input, the prompts or the model changed. Commit `results/`: the report is rendered only from it.
+
 ## Task 1.10 data
 
 All synthetic, written before the first run ([ADR 0016](../docs/decisions/0016-eval-design.md)). After that, a label changes only if it is plainly wrong, with a line in `CHANGES.md`.

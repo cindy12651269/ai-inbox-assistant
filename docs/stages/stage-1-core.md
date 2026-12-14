@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | parts 1–2: data | In Progress |
+| 1.10 v1 evaluation | #14 | parts 1–3: data, harness | In Progress |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -527,3 +527,7 @@ Added the eval knowledge base, the classification and retrieval cases with a sep
 ### 2026-12-14 — 1.10 evaluation, part 2: documents (#14)
 
 Ten more synthetic invoices and quotes in `evals/documents`, four of them degraded scans, written by `make_eval_documents`. With the five fixtures they are the 15 document cases.
+
+### 2026-12-14 — 1.10 evaluation, part 3: harness and classification (#14)
+
+`python -m app.cli.eval` saves each finished case, resumes, keeps a 24-hour token budget, audits every model call and renders `evals/report.md` from the saved results only. The first suite is email classification, using the flow's own LLM step.
