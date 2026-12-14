@@ -1,0 +1,279 @@
+"""Run the v1 evaluation and render evals/report.md (task 1.10, ADR 0016).
+
+Each finished case is saved at once, and a later run skips it unless its input, prompts or model
+changed. A real model runs only if LLM_PROVIDER chooses one, and needs DATABASE_URL, because every
+call writes an audit row. It stops before the token budget of the last 24 hours is exceeded, and on
+any failed call; run it again to continue. The keyword baseline always runs.
+
+Usage: python -m app.cli.eval [--suite classification|all] [--token-budget N] [--pause SECONDS]
+       [--report-only]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import time
+import uuid
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.config import Settings
+from app.db.audit import record
+from app.db.session import make_engine, make_sessionmaker
+from app.domain.eval_cases import ClassificationCase, parse_jsonl
+from app.domain.eval_report import render, render_classification
+from app.domain.eval_run import Call, Result, Spend, fingerprint, is_finished, upsert, within_budget
+from app.domain.triage import Classification, Urgency
+from app.flow import prompts
+from app.flow.graph import llm_step
+from app.flow.state import AuditBuffer, FlowDeps, MessageView
+from app.llm.base import LLMConfigError, LLMProvider
+from app.llm.factory import make_llm
+from app.llm.keyword import KeywordLLM
+from app.retrieval.stub import EmptyContactMemory
+
+EVALS_DIR = Path(__file__).resolve().parents[3] / "evals"
+ORG_ID = "eval"
+SENDER = "customer@example.com"
+DAILY_BUDGET = 60_000  # the live demo shares the account
+CASE_RESERVE = 2_500  # the largest measured email, three calls (ADR 0015)
+
+
+class StopRun(RuntimeError):
+    """The batch cannot go on; what is finished is saved."""
+
+
+class Store:
+    """The result files. Written after every case, through a temporary file."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+
+    def _read[T: BaseModel](self, name: str, model: type[T]) -> list[T]:
+        path = self.directory / f"{name}.json"
+        return [model.model_validate(r) for r in json.loads(path.read_text())] if path.exists() else []
+
+    def _write(self, name: str, rows: Sequence[BaseModel]) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        path = self.directory / f"{name}.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps([r.model_dump(mode="json") for r in rows], indent=1) + "\n")
+        temporary.replace(path)
+
+    def results(self, suite: str) -> list[Result]:
+        return self._read(suite, Result)
+
+    def save(self, suite: str, result: Result) -> None:
+        self._write(suite, upsert(self.results(suite), result))
+
+    def spend(self) -> list[Spend]:
+        return self._read("spend", Spend)
+
+    def spent(self, tokens: int) -> None:
+        self._write("spend", [*self.spend(), Spend(at=datetime.now(UTC), tokens=tokens)])
+
+
+class Runner:
+    """Runs one backend: the budget, the pause between cases and the audit rows."""
+
+    def __init__(
+        self,
+        llm: LLMProvider,
+        settings: Settings,
+        store: Store,
+        sessions: sessionmaker[Session] | None,
+        *,
+        budget: int = DAILY_BUDGET,
+        pause_s: float = 0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.llm, self.settings, self.store, self.sessions = llm, settings, store, sessions
+        self.budget, self.pause_s, self._sleep = budget, pause_s, sleep
+        self.commit = _commit()
+        self._ran = False
+
+    def mark(self, *parts: object) -> str:
+        """The fingerprint of a case for this backend and its settings."""
+        s = self.settings
+        config = (
+            None
+            if self.llm.is_baseline
+            else (s.llm_reasoning_effort, s.llm_max_output_tokens, s.llm_provider)
+        )
+        return fingerprint(self.llm.model, config, *parts)
+
+    def before_case(self) -> None:
+        if self.llm.is_baseline:
+            return
+        if not within_budget(self.store.spend(), datetime.now(UTC), budget=self.budget, reserve=CASE_RESERVE):
+            raise StopRun(f"the budget of {self.budget} tokens in 24 hours is used up")
+        if self._ran:
+            self._sleep(self.pause_s)
+        self._ran = True
+
+    def deps(self, **kwargs: Any) -> FlowDeps:
+        return FlowDeps(
+            llm=self.llm,
+            memory=EmptyContactMemory(),
+            max_output_tokens=self.settings.llm_max_output_tokens,
+            actor="system:eval",
+            **kwargs,
+        )
+
+    def finish_calls(self, audit: AuditBuffer) -> tuple[Call, ...]:
+        """Write the audit rows and the spend of the buffered calls, and empty the buffer."""
+        calls = []
+        for entry in audit.entries:
+            if entry["action"] != "llm.call":
+                continue
+            refs = entry["refs"]
+            calls.append(
+                Call(
+                    step=refs["step"],
+                    input_tokens=refs.get("input_tokens"),
+                    output_tokens=refs.get("output_tokens"),
+                    latency_ms=entry["latency_ms"],
+                )
+            )
+            if not self.llm.is_baseline:
+                # A call that failed reports no usage but may have used some.
+                self.store.spent(entry.get("tokens") or CASE_RESERVE)
+        if self.sessions is not None:
+            with self.sessions() as session:
+                for entry in audit.entries:
+                    record(session, **entry)
+                session.commit()
+        audit.entries.clear()
+        return tuple(calls)
+
+
+def run_classification(runner: Runner, cases: Sequence[ClassificationCase]) -> None:
+    """The flow's first two steps on each email. An unusable reply is a wrong answer; a failed call
+    stops the batch and leaves the case unfinished."""
+    deps = runner.deps(kb=None)
+    for case in cases:
+        view = MessageView(uuid.uuid4(), ORG_ID, SENDER, case.subject, case.body)
+        mark = runner.mark(prompts.CLASSIFY_SYSTEM, prompts.URGENCY_SYSTEM, prompts.email_section(view))
+        if is_finished(runner.store.results("classification"), runner.llm.model, case.id, mark):
+            continue
+        runner.before_case()
+        audit = AuditBuffer()
+        state = {"message": view}
+        output, error = None, None
+        try:
+            found, error, _ = llm_step(
+                deps,
+                audit,
+                state,
+                step="classify",
+                system=prompts.CLASSIFY_SYSTEM,
+                prompt=prompts.classify_prompt(view),
+                schema=Classification,
+            )
+            if found:
+                output = {"category": found.category.value}
+                level, error, _ = llm_step(
+                    deps,
+                    audit,
+                    state,
+                    step="urgency",
+                    system=prompts.URGENCY_SYSTEM,
+                    prompt=prompts.urgency_prompt(view, found),
+                    schema=Urgency,
+                )
+                if level:
+                    output["urgency"] = level.level.value
+        except Exception as exc:
+            runner.finish_calls(audit)
+            raise StopRun(f"{case.id}: the call failed ({type(exc).__name__})") from exc
+        runner.store.save(
+            "classification",
+            Result(
+                backend=runner.llm.model,
+                case_id=case.id,
+                fingerprint=mark,
+                at=datetime.now(UTC),
+                commit=runner.commit,
+                output=output,
+                calls=runner.finish_calls(audit),
+                error=error,
+            ),
+        )
+
+
+def write_report(evals: Path, store: Store) -> str:
+    cases = parse_jsonl(ClassificationCase, (evals / "classification.jsonl").read_text())
+    results = store.results("classification")
+    days = sorted({r.at.date().isoformat() for r in results})
+    text = render(
+        [render_classification(cases, results)],
+        run_dates=" to ".join(dict.fromkeys([days[0], days[-1]])) if days else "not yet",
+    )
+    (evals / "report.md").write_text(text)
+    return text
+
+
+def _commit() -> str:
+    try:
+        command = ["git", "-C", str(EVALS_DIR), "rev-parse", "--short", "HEAD"]
+        return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def _backends(settings: Settings) -> list[LLMProvider]:
+    try:
+        configured = make_llm(settings)
+    except LLMConfigError as exc:
+        raise SystemExit(f"error: {exc}") from None
+    return [KeywordLLM()] if configured.is_baseline else [KeywordLLM(), configured]
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--suite", choices=("classification", "all"), default="all")
+    parser.add_argument("--token-budget", type=int, default=DAILY_BUDGET, help="tokens in any 24 hours")
+    parser.add_argument("--pause", type=float, default=15.0, help="seconds between real-model cases")
+    parser.add_argument("--report-only", action="store_true", help="render saved results, run nothing")
+    args = parser.parse_args(argv)
+
+    store = Store(EVALS_DIR / "results")
+    if args.report_only:
+        print(write_report(EVALS_DIR, store))
+        return
+    settings = Settings.from_env(dict(os.environ))
+    backends = _backends(settings)
+    if len(backends) > 1 and not settings.database_url:
+        raise SystemExit("error: a real model needs DATABASE_URL, because every call is audited")
+    engine = make_engine(settings.database_url) if settings.database_url else None
+    cases = parse_jsonl(ClassificationCase, (EVALS_DIR / "classification.jsonl").read_text())
+    stopped = None
+    try:
+        for llm in backends:
+            sessions = make_sessionmaker(engine) if engine else None
+            runner = Runner(llm, settings, store, sessions, budget=args.token_budget, pause_s=args.pause)
+            print(f"classification: {llm.model}")
+            run_classification(runner, cases)
+    except StopRun as exc:
+        stopped = str(exc)
+    finally:
+        if engine:
+            engine.dispose()
+    write_report(EVALS_DIR, store)
+    print(f"report written to {EVALS_DIR / 'report.md'}")
+    if stopped:
+        raise SystemExit(f"stopped: {stopped}. Run again to continue.")
+
+
+if __name__ == "__main__":
+    main()

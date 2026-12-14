@@ -40,7 +40,7 @@ def _validation_summary(exc: ValidationError) -> str:
     return f"{len(errors)} validation error(s): " + "; ".join(parts)
 
 
-def _llm_step[S: BaseModel](
+def llm_step[S: BaseModel](
     deps: FlowDeps,
     audit: AuditBuffer,
     state: TriageState,
@@ -109,7 +109,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
     """Compile the triage graph. `audit` collects the entries of one run."""
 
     def classify(state: TriageState) -> dict[str, Any]:
-        out, err, _ = _llm_step(
+        out, err, _ = llm_step(
             deps,
             audit,
             state,
@@ -121,7 +121,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
         return {"classification": out} if out else _failed("classify", err)
 
     def urgency(state: TriageState) -> dict[str, Any]:
-        out, err, _ = _llm_step(
+        out, err, _ = llm_step(
             deps,
             audit,
             state,
@@ -180,7 +180,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
             state["passages"],
             state["memories"],
         )
-        out, err, model = _llm_step(
+        out, err, model = llm_step(
             deps, audit, state, step="draft", system=prompts.DRAFT_SYSTEM, prompt=prompt, schema=DraftReply
         )
         return {"draft": out, "draft_model": model} if out else _failed("draft", err)
