@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
-from app.domain.eval_cases import ClassificationCase
+from app.domain.eval_cases import ClassificationCase, RetrievalCase
 from app.domain.eval_run import Result
 from app.domain.triage import Category
 
@@ -82,6 +82,141 @@ def render_classification(cases: Sequence[ClassificationCase], results: Sequence
 
 def _got(result: Result, key: str) -> str | None:
     return (result.output or {}).get(key)
+
+
+THRESHOLDS = tuple(round(0.05 * i, 2) for i in range(17))  # 0.00 to 0.80
+
+
+def mode_key(mode: str, threshold: float) -> str:
+    return f"{mode}@{threshold:.2f}"
+
+
+def hits_and_abstentions(cases: Sequence[RetrievalCase], found: dict[str, list[str]]) -> tuple[int, int]:
+    """Gold passages found, and unanswerable cases that got none. `found`: case id -> passages."""
+    hits = sum(len(set(c.gold) & set(found[c.id])) for c in cases)
+    return hits, sum(not c.gold and not found[c.id] for c in cases)
+
+
+def choose_threshold(cases: Sequence[RetrievalCase], found: dict[str, dict[str, list[str]]]) -> float:
+    """On the dev cases only, by vector search: most gold passages in the top 3, then most
+    unanswerable cases left empty. Among equals the lowest, the least likely to drop a match."""
+    scores = {
+        t: hits_and_abstentions(cases, {c.id: found[c.id][mode_key("vector", t)] for c in cases})
+        for t in THRESHOLDS
+    }
+    return max(THRESHOLDS, key=lambda t: (scores[t], -t))
+
+
+def retrieval_metrics(cases: Sequence[RetrievalCase], found: dict[str, list[str]]) -> dict[str, str]:
+    """hit@1, hit@3 and MRR over the cases with one answer or more; recall@3 over those with two;
+    and the unanswerable ones that got no passage."""
+    answerable = [c for c in cases if c.gold]
+    ranks = [next((i for i, p in enumerate(found[c.id], 1) if p in c.gold), 0) for c in answerable]
+    two = [c for c in cases if len(c.gold) > 1]
+    none = [c for c in cases if not c.gold]
+    mrr = sum(1 / r for r in ranks if r) / len(ranks) if ranks else 0
+    return {
+        "hit@1": share(sum(r == 1 for r in ranks), len(ranks)),
+        "hit@3": share(sum(r > 0 for r in ranks), len(ranks)),
+        "MRR": f"{mrr:.2f}",
+        "recall@3, two passages": share(
+            sum(len(set(c.gold) & set(found[c.id])) for c in two), sum(len(c.gold) for c in two)
+        ),
+        "no answer, nothing returned": share(sum(not found[c.id] for c in none), len(none)),
+    }
+
+
+def render_retrieval(
+    cases: Sequence[RetrievalCase],
+    dev: Sequence[RetrievalCase],
+    results: Sequence[Result],
+    dev_results: Sequence[Result],
+) -> str:
+    backends = sorted({r.backend for r in results})
+    if not backends:
+        return "## Retrieval\n\nNot run yet.\n"
+    parts = [
+        "## Retrieval\n",
+        f"Top 3 of {len(cases)} emails. The minimum vector similarity was chosen on {len(dev)} separate "
+        'dev emails, by vector search; "default" is the value the code had when the run was made.\n',
+    ]
+    kinds = list(dict.fromkeys(c.kind for c in cases if c.gold))
+    for backend in backends:
+        mine = {r.case_id: r.output for r in results if r.backend == backend}
+        tuning = {r.case_id: r.output["found"] for r in dev_results if r.backend == backend}
+        if set(mine) != {c.id for c in cases} or set(tuning) != {c.id for c in dev}:
+            parts.append(f"### {backend}\n\nUnfinished.\n")
+            continue
+        chosen = choose_threshold(dev, tuning)
+        default = next(iter(mine.values()))["default_threshold"]
+        rows = [("full-text", "full-text", "full-text")]
+        for label, threshold in (("default", default), ("tuned", chosen)):
+            for mode in ("vector", "hybrid"):
+                name = f"{mode}, {label} {threshold:.2f}"
+                rows.append((name, mode, mode_key(mode, threshold)))
+        metrics, by_kind = [], []
+        for name, mode, key in rows:
+            found = {i: output["found"][key] for i, output in mine.items()}
+            latency = statistics.median(o["latency_ms"][mode] for o in mine.values())
+            values = retrieval_metrics(cases, found)
+            metrics.append([name, *values.values(), f"{latency:.0f} ms"])
+            row = [name]
+            for kind in kinds:
+                of = [c for c in cases if c.kind == kind]
+                row.append(share(*_found_of(of, found)))
+            by_kind.append(row)
+        header = ("Mode", *retrieval_metrics(cases, {c.id: [] for c in cases}), "Median latency")
+        parts += [
+            f"### {backend}\n",
+            table(header, metrics),
+            "Gold passages in the top 3, by kind of query:\n",
+            table(("Mode", *kinds), by_kind),
+        ]
+    return "\n".join(parts)
+
+
+def _found_of(cases: Sequence[RetrievalCase], found: dict[str, list[str]]) -> tuple[int, int]:
+    return hits_and_abstentions(cases, found)[0], sum(len(c.gold) for c in cases)
+
+
+def render_citation(cases: Sequence[RetrievalCase], results: Sequence[Result]) -> str:
+    by_id = {c.id: c for c in cases}
+    backends = sorted({r.backend for r in results})
+    if not backends:
+        return "## Citation\n\nNot run yet.\n"
+    rows, usage = [], []
+    for backend in backends:
+        mine = [r for r in results if r.backend == backend and r.case_id in by_id]
+        cited = {r.case_id: set((r.output or {}).get("cited", [])) for r in mine}
+        answerable = [r for r in mine if by_id[r.case_id].gold]
+        none = [r for r in mine if not by_id[r.case_id].gold]
+        rows.append(
+            [
+                backend,
+                f"{len(mine)}/{len(cases)}",
+                share(
+                    sum(bool(cited[r.case_id] & set(by_id[r.case_id].gold)) for r in answerable),
+                    len(answerable),
+                ),
+                share(
+                    sum(bool(cited[r.case_id] - set(by_id[r.case_id].gold)) for r in answerable),
+                    len(answerable),
+                ),
+                share(sum(bool(cited[r.case_id]) for r in none), len(none)),
+                str(sum(r.output is None for r in mine)),
+            ]
+        )
+        usage.append([backend, *usage_rows(backend, mine)])
+    header = (
+        "Backend",
+        "Cases run",
+        "Cites a gold passage",
+        "Also cites another passage",
+        "No answer, but cites",
+        "No draft",
+    )
+    intro = "The whole flow with hybrid retrieval at the tuned similarity.\n"
+    return "\n".join(["## Citation\n", intro, table(header, rows), table(("Backend", *USAGE_HEADER), usage)])
 
 
 def render(sections: Sequence[str], *, run_dates: str) -> str:
