@@ -1,0 +1,61 @@
+{"id": "quote-process", "text": "Quotes are prepared by the sales team after a site visit or a call. We send a written quote with a price breakdown; staff do not give prices by email before that."}
+{"id": "quote-validity", "text": "A written quote stays valid for 30 days from the date on it. After that the sales team checks the prices again and issues a new one."}
+{"id": "site-visit", "text": "A site visit takes about half an hour and is free of charge. Someone who can show us all the rooms and floors to be covered should be there."}
+{"id": "quote-changes", "text": "To add or remove rooms or services from a quote, ask the sales team for a revised version. We do not edit a quote by hand or agree changes verbally."}
+{"id": "quote-acceptance", "text": "To accept a quote, reply in writing with its quote number. Work is scheduled once the acceptance has been recorded."}
+{"id": "deposit", "text": "Jobs that need materials ordered specially require a deposit before we order. The amount is stated on the quote."}
+{"id": "recurring-discount", "text": "Customers who book a weekly or fortnightly service are priced differently from one-off jobs. The sales team sets this out in the written quote."}
+{"id": "office-cleaning", "text": "Regular office cleaning covers desks, floors, kitchens and washrooms. Desks are wiped only where they are clear of papers and equipment."}
+{"id": "window-cleaning", "text": "Window cleaning covers inside and outside panes up to the third floor. Higher windows need a rope access survey first."}
+{"id": "carpet-care", "text": "Deep carpet extraction leaves carpets damp for four to six hours. Book it at the end of the day so the floor can dry overnight."}
+{"id": "hard-floor-care", "text": "Vinyl and stone floors can be stripped, sealed and polished. The area must be emptied of movable furniture beforehand."}
+{"id": "kitchen-deep-clean", "text": "A kitchen deep clean includes the inside of the oven, extractor filters and the fridge. Please throw out or remove food before we arrive."}
+{"id": "washroom-supplies", "text": "We can restock soap, paper towels and toilet tissue on each visit. Consumables are listed separately from labour on the invoice."}
+{"id": "post-construction", "text": "After building work we offer a dust removal clean once all trades have left. Paint splashes on glass are removed; damaged surfaces are not repaired."}
+{"id": "green-products", "text": "On request we use plant-based cleaning products with an eco label. Tell us about allergies so the supervisor can note them for the site."}
+{"id": "waste-removal", "text": "Cleaners take ordinary office waste to your building's bins. We do not carry confidential paper, batteries or electrical items."}
+{"id": "disinfection", "text": "After a case of illness at your office we can disinfect touch points such as handles, switches and shared keyboards. Staff should be out of the room while it is done."}
+{"id": "scrubber-rc200", "text": "The RC-200 floor scrubber needs a standard socket and a water point. It is too wide for doorways under 70 cm."}
+{"id": "extractor-hx45", "text": "The HX-45 carpet extractor is used on wool and synthetic carpets. It is not used on silk rugs."}
+{"id": "purifier-ap9", "text": "The AP-9 air purifier we supply needs its filter changed every six months. A blinking amber light means the filter is due."}
+{"id": "dispenser-sd3", "text": "Refill pouches for the SD-3 soap dispenser are not interchangeable with older models. Press the side clips to open the cover."}
+{"id": "coffee-machine-cm7", "text": "We service the CM-7 coffee machine under the equipment plan. Error E14 means the water tank sensor needs cleaning."}
+{"id": "booking-hours", "text": "Appointments can be booked or moved Monday to Friday. Confirm the new time only after the scheduling team has checked the calendar."}
+{"id": "reschedule-notice", "text": "Please give at least two working days' notice to move a visit. With less notice the slot may still be charged."}
+{"id": "cancellation", "text": "A booking cancelled less than 24 hours before the start time is charged in full. The service lead may waive this in an emergency."}
+{"id": "missed-visit", "text": "If a technician misses a booked appointment, apologise, log the incident and offer to book a new slot. The scheduling team confirms new times."}
+{"id": "late-arrival", "text": "If a team is running more than 20 minutes late, the dispatcher phones the site contact with a new arrival time. The visit still goes ahead."}
+{"id": "access-keys", "text": "Keys and access cards are signed for and kept in a locked cabinet. Tell us at once if a lock or alarm code changes."}
+{"id": "after-hours", "text": "Evening and weekend visits can be arranged for offices that cannot be cleaned during the day. They must be agreed in advance."}
+{"id": "holidays", "text": "We do not work on public holidays. A visit that falls on one is moved to the next working day unless agreed otherwise."}
+{"id": "site-contact", "text": "Every site needs a named contact who can be reached during visits. Let us know when that person changes."}
+{"id": "parking", "text": "Our vans need a parking space near the entrance for loading equipment. Any paid parking is added to the invoice."}
+{"id": "invoice-timing", "text": "Invoices are issued at the start of each month for the work done in the month before."}
+{"id": "payment-terms", "text": "Invoices are due 14 days after the invoice date. The due date is printed at the top."}
+{"id": "payment-methods", "text": "We accept bank transfer and card payment. We do not accept cash or cheques."}
+{"id": "late-payment", "text": "If a payment is overdue the accounts team sends a reminder first. Service is paused only after a second reminder and a call."}
+{"id": "duplicate-charge", "text": "Billing questions about duplicate charges go to the accounts team, who check the payment record before replying."}
+{"id": "invoice-copy", "text": "The accounts team can resend a copy of any invoice. Ask with the invoice number or the month it covers."}
+{"id": "purchase-order", "text": "If your company needs a purchase order number on invoices, send it before the month ends. An issued invoice has to be credited and raised again to add one."}
+{"id": "vat", "text": "Prices on quotes exclude VAT, which is shown as its own line on the invoice."}
+{"id": "billing-address", "text": "To change the company name or billing address on future invoices, write to the accounts team with the new details and the date they take effect."}
+{"id": "credit-note", "text": "When an invoice was wrong, the accounts team issues a credit note and a corrected invoice. The original is not altered."}
+{"id": "damaged-item", "text": "If an order arrives damaged, ask for a photo and the order number. The customer service lead decides between a replacement and a refund."}
+{"id": "property-damage", "text": "If our staff damaged something on site, record what, where and when, and ask for photos. It goes to the operations manager and our insurer."}
+{"id": "quality-reclean", "text": "If a clean was not up to standard, report it within two working days with photos. We return to redo the affected areas at no charge."}
+{"id": "lost-item", "text": "If something is missing after a visit, the supervisor speaks to the team on that shift and replies within two working days."}
+{"id": "staff-conduct", "text": "Complaints about the behaviour of a staff member go directly to the operations manager and are handled in confidence."}
+{"id": "refunds", "text": "Refunds are decided by the customer service lead after the facts are checked. Nobody else may promise one."}
+{"id": "escalation", "text": "If a complaint has not been resolved within five working days, it is escalated to the director, who contacts the customer personally."}
+{"id": "supply-orders", "text": "Supply orders placed before noon on a working day are dispatched the same day. Later orders go out the next working day."}
+{"id": "delivery-times", "text": "Deliveries arrive between 9 and 5. We cannot promise an exact hour, but the driver can leave parcels with reception."}
+{"id": "returns-unopened", "text": "Unopened supplies can be returned within 30 days. Opened chemicals cannot be taken back."}
+{"id": "minimum-order", "text": "Supply orders under the minimum value carry a delivery fee. The fee is shown before the order is confirmed."}
+{"id": "backorder", "text": "If an item is out of stock we send the rest of the order and tell you when the missing item is expected."}
+{"id": "insurance", "text": "We carry public liability insurance. A certificate can be sent to your facilities team on request."}
+{"id": "background-checks", "text": "All cleaners have identity and reference checks before their first shift and wear a photo badge."}
+{"id": "data-privacy", "text": "We keep contact details only to run the service. A request to delete personal data goes to the office manager and is answered within a month."}
+{"id": "contract-notice", "text": "A regular service contract can be ended by either side with 30 days' written notice."}
+{"id": "pause-service", "text": "A regular service can be paused for up to six weeks a year, for example over a refurbishment, with two weeks' notice."}
+{"id": "safety-sheets", "text": "Safety data sheets for every product we use on your site are kept in the site folder and can be emailed on request."}
+{"id": "careers", "text": "Job applications go to the recruitment address on our website, not to the customer service inbox."}

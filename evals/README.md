@@ -9,4 +9,20 @@ not a general accuracy claim.
 
 The vision results use `qwen3-vl:8b`, which needs a current Ollama (tested on 0.40.21).
 
-The eval over emails and more PDFs is task 1.10; see [`SPEC.md`](../SPEC.md).
+## Task 1.10 data
+
+All synthetic, written before the first run ([ADR 0016](../docs/decisions/0016-eval-design.md)). After that, a label changes only if it is plainly wrong, with a line in `CHANGES.md`.
+
+| File | Content |
+|---|---|
+| `kb.jsonl` | 61 passages of an invented cleaning and supplies business, one document each |
+| `classification.jsonl` | 25 emails, 5 per category, with category and urgency |
+| `retrieval.jsonl` | 20 emails with the passages that answer them; reported, never used for tuning |
+| `retrieval_dev.jsonl` | 12 more, only for choosing the minimum vector similarity |
+
+Read the numbers with these limits:
+
+- One person wrote the cases and the system.
+- The hard classification cases were written knowing the keyword baseline's word lists, so they are harder for it than random mail.
+- `invoice-5` (billed twice, plus a holiday question) is labelled `invoice`, because the knowledge base sends duplicate charges to accounts. `complaint` would also be defensible.
+- Small sets: one retrieval case is 5 points, one classification case within a category is 20.

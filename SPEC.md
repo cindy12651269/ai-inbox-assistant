@@ -49,7 +49,7 @@ Every other open task below is marked **v2**: deferred, not dropped.
 - [x] 1.7 RAG knowledge base: pgvector + Postgres full-text (hybrid), cited sources (#11)
 - [ ] 1.8 Long-term contact memory: preferences, past decisions, human corrections; view/edit/delete; source per memory (#12) · **v2**
 - [ ] 1.9 Slack webhook for urgent items and extracted tasks (#13) · **v2**
-- [ ] 1.10 v1 evaluation: 40–60 synthetic cases (classification, retrieval, documents), per-category accuracy, cost and latency; full-text vs vector vs hybrid; 2–3 embedding models (#14)
+- [ ] 1.10 v1 evaluation: 40–60 synthetic cases (classification, retrieval, documents), per-category accuracy, cost and latency; full-text vs vector vs hybrid; comparing embedding models is v2 (#14)
 - [ ] 1.11 Retries on timeout / invalid JSON; fall back to human (#15) · **v2**
 
 Acceptance: a new email reaches "pending draft" automatically with a full audit trail; eval report renders as a table.
