@@ -170,7 +170,8 @@ def _scanned_pdf(spec: Spec) -> bytes:
         draw.text((130, 180 + n * 56), line, font=ImageFont.load_default(28), fill=60)
     sheet = sheet.rotate(spec.angle, resample=Image.Resampling.BICUBIC, fillcolor=246)
     rng = random.Random(981)
-    noise = Image.frombytes("L", A4_PX, bytes(rng.randrange(0, spec.noise) for _ in range(A4_PX[0] * A4_PX[1])))
+    speckles = bytes(rng.randrange(0, spec.noise) for _ in range(A4_PX[0] * A4_PX[1]))
+    noise = Image.frombytes("L", A4_PX, speckles)
     sheet = ImageChops.subtract(sheet, noise)
 
     if spec.scale != 1.0:
