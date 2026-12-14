@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | parts 1–5: data, harness, suites | In Progress |
+| 1.10 v1 evaluation | #14 | parts 1–6: data, harness, suites, local results | In Progress |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -539,3 +539,7 @@ Full-text, vector and hybrid search are compared with the product's own function
 ### 2026-12-14 — 1.10 evaluation, part 5: documents (#14)
 
 The 15 documents are read by Tesseract and, if configured, a local vision model, with the OCR eval's scoring. A vision model's finished documents are skipped on a later run.
+
+### 2026-12-14 — 1.10 evaluation, part 6: results without a hosted model (#14)
+
+First real run of the keyword baseline, hashing retrieval, Tesseract and `qwen3-vl:8b`, in [evals/report.md](../../evals/report.md). Still to run: `gpt-oss-20b` and `nomic-embed-text`. Neither retrieval method leaves an unanswerable email without passages.

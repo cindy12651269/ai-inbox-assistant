@@ -2,6 +2,7 @@
 
 | Report | Command (from `api/`) | Content |
 |---|---|---|
+| [report.md](report.md) | `python -m app.cli.eval` | The v1 evaluation (task 1.10): classification, retrieval, citation, documents |
 | [ocr.md](ocr.md) | `python -m app.cli.eval_ocr` | OCR backends on the five synthetic PDFs (task 1.6b, [ADR 0010](../docs/decisions/0010-vision-ocr-and-eval.md)) |
 
 **Sample size: 5 synthetic documents.** The numbers in `ocr.md` describe those five files only. They are

@@ -118,6 +118,11 @@ def test_report_scores_accuracy_and_estimates_cost():
     assert "| openai/gpt-oss-20b | c-1 | plain | complaint | quote |" in text
 
 
+def test_the_baseline_reports_no_tokens():
+    text = render_classification(CASES, [result("keyword-baseline-v1")])
+    assert "none (no model)" in text and "100 in" not in text
+
+
 def test_report_from_saved_results(tmp_path):
     for name in ("retrieval", "retrieval_dev"):
         (tmp_path / f"{name}.jsonl").write_text("")

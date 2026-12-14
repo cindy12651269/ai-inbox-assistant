@@ -1,0 +1,762 @@
+[
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-exact-1",
+  "fingerprint": "50bc7e34d0c69763",
+  "at": "2026-12-14T11:30:03.503133Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "scrubber-rc200",
+    "dispenser-sd3",
+    "payment-terms"
+   ],
+   "cited": [
+    "scrubber-rc200"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 88,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 80,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 186,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-exact-2",
+  "fingerprint": "0e6edd667feaf984",
+  "at": "2026-12-14T11:30:03.511602Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "coffee-machine-cm7",
+    "property-damage",
+    "site-visit"
+   ],
+   "cited": [
+    "coffee-machine-cm7"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 91,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 83,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 203,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-exact-3",
+  "fingerprint": "57bfd573661bb4fa",
+  "at": "2026-12-14T11:30:03.519924Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "purifier-ap9",
+    "delivery-times",
+    "duplicate-charge"
+   ],
+   "cited": [
+    "purifier-ap9"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 88,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 80,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 186,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-exact-4",
+  "fingerprint": "afbcb62d9b4767d7",
+  "at": "2026-12-14T11:30:03.528313Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "dispenser-sd3",
+    "safety-sheets",
+    "extractor-hx45"
+   ],
+   "cited": [
+    "dispenser-sd3"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 90,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 82,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 191,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-exact-5",
+  "fingerprint": "4a119e460eef6a5f",
+  "at": "2026-12-14T11:30:03.536673Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "extractor-hx45",
+    "holidays",
+    "vat"
+   ],
+   "cited": [
+    "extractor-hx45"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 88,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 80,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 183,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-near-1",
+  "fingerprint": "8f832a73fe00dc3e",
+  "at": "2026-12-14T11:30:03.545581Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "quote-validity",
+    "recurring-discount",
+    "quote-acceptance"
+   ],
+   "cited": [
+    "quote-validity"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 95,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 87,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 205,
+    "output_tokens": 22,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-near-2",
+  "fingerprint": "cbcdb18eeb30fcc7",
+  "at": "2026-12-14T11:30:03.554163Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "late-arrival",
+    "invoice-timing",
+    "office-cleaning"
+   ],
+   "cited": [
+    "late-arrival"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 98,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 90,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 201,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-near-3",
+  "fingerprint": "5bb7f18c5d255da7",
+  "at": "2026-12-14T11:30:03.563283Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "reschedule-notice",
+    "site-contact",
+    "purchase-order"
+   ],
+   "cited": [
+    "reschedule-notice"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 94,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 86,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 202,
+    "output_tokens": 22,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-near-4",
+  "fingerprint": "4f34f291c1e1ee97",
+  "at": "2026-12-14T11:30:03.572463Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "access-keys",
+    "purchase-order",
+    "quote-validity"
+   ],
+   "cited": [
+    "access-keys"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 100,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 92,
+    "output_tokens": 5,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 219,
+    "output_tokens": 25,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-none-1",
+  "fingerprint": "c98c51c90e5fb6a2",
+  "at": "2026-12-14T11:30:03.604020Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "site-visit",
+    "disinfection",
+    "reschedule-notice"
+   ],
+   "cited": [
+    "site-visit"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 94,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 86,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 214,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-none-2",
+  "fingerprint": "be3d042882ec714f",
+  "at": "2026-12-14T11:30:03.614806Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "quote-process",
+    "reschedule-notice",
+    "holidays"
+   ],
+   "cited": [
+    "quote-process"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 93,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 85,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 208,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-none-3",
+  "fingerprint": "3397e4c48fad7ba6",
+  "at": "2026-12-14T11:30:03.624305Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "quote-changes",
+    "invoice-copy",
+    "credit-note"
+   ],
+   "cited": [
+    "quote-changes"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 91,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 83,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 201,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-para-1",
+  "fingerprint": "86c2a974ef1b17e2",
+  "at": "2026-12-14T11:30:03.451683Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "carpet-care",
+    "careers",
+    "scrubber-rc200"
+   ],
+   "cited": [
+    "carpet-care"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 97,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 89,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 198,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-para-2",
+  "fingerprint": "55b76ec545d659e2",
+  "at": "2026-12-14T11:30:03.461099Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "reschedule-notice",
+    "site-visit",
+    "carpet-care"
+   ],
+   "cited": [
+    "reschedule-notice"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 102,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 94,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 216,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-para-3",
+  "fingerprint": "10c5691d7b430fbb",
+  "at": "2026-12-14T11:30:03.469378Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "delivery-times",
+    "purchase-order",
+    "quote-changes"
+   ],
+   "cited": [
+    "delivery-times"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 91,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 83,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 209,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-para-4",
+  "fingerprint": "c6a98b2c21551288",
+  "at": "2026-12-14T11:30:03.477744Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "post-construction",
+    "data-privacy",
+    "late-arrival"
+   ],
+   "cited": [
+    "post-construction"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 98,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 90,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 214,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-para-5",
+  "fingerprint": "6f17a03825064926",
+  "at": "2026-12-14T11:30:03.486347Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "scrubber-rc200",
+    "site-visit",
+    "purchase-order"
+   ],
+   "cited": [
+    "scrubber-rc200"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 102,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 94,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 220,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-para-6",
+  "fingerprint": "29124d2e3528d687",
+  "at": "2026-12-14T11:30:03.494918Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "lost-item",
+    "recurring-discount",
+    "escalation"
+   ],
+   "cited": [
+    "lost-item"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 99,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 91,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 206,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-two-1",
+  "fingerprint": "4d619886ecfca622",
+  "at": "2026-12-14T11:30:03.582825Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "quality-reclean",
+    "lost-item",
+    "disinfection"
+   ],
+   "cited": [
+    "quality-reclean"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 109,
+    "output_tokens": 9,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 101,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 227,
+    "output_tokens": 18,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "keyword-baseline-v1",
+  "case_id": "r-two-2",
+  "fingerprint": "8ef45701f4310bb3",
+  "at": "2026-12-14T11:30:03.593497Z",
+  "commit": "22008c3",
+  "output": {
+   "retrieved": [
+    "damaged-item",
+    "purchase-order",
+    "billing-address"
+   ],
+   "cited": [
+    "damaged-item"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 103,
+    "output_tokens": 8,
+    "latency_ms": 0
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 95,
+    "output_tokens": 4,
+    "latency_ms": 0
+   },
+   {
+    "step": "draft",
+    "input_tokens": 221,
+    "output_tokens": 21,
+    "latency_ms": 0
+   }
+  ],
+  "error": null
+ }
+]

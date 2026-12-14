@@ -1,0 +1,671 @@
+[
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-0981.pdf",
+  "fingerprint": "9699268dba8daf01",
+  "at": "2026-12-14T11:30:04.127920Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "document_number:low_confidence"
+   ],
+   "latency_ms": 244
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-1107.pdf",
+  "fingerprint": "20bff743ae5ffcdd",
+  "at": "2026-12-14T11:30:03.882224Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [
+    "document_number"
+   ],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "document_number:low_confidence",
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 225
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-1152-no-total.pdf",
+  "fingerprint": "f7a35b8060de4d3e",
+  "at": "2026-12-14T11:30:04.503194Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "total:missing",
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 187
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-2087-eur.pdf",
+  "fingerprint": "67880bd297e51230",
+  "at": "2026-12-14T11:30:04.683806Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 180
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-3302-vat.pdf",
+  "fingerprint": "d2ddfecce91c6f21",
+  "at": "2026-12-14T11:30:05.053895Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 192
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-4410-credit.pdf",
+  "fingerprint": "6a7b16ea0f0baded",
+  "at": "2026-12-14T11:30:05.788631Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "total:low_confidence",
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 190
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-5120-scan.pdf",
+  "fingerprint": "ddaed4b19716bc7f",
+  "at": "2026-12-14T11:30:06.027397Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 237
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-6001-lowres.pdf",
+  "fingerprint": "d77f864e12170c8b",
+  "at": "2026-12-14T11:30:06.494325Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [
+    "document_number"
+   ],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "document_number:missing"
+   ],
+   "latency_ms": 225
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-2026-6002-poor.pdf",
+  "fingerprint": "47bc08934f677b35",
+  "at": "2026-12-14T11:30:06.748382Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [
+    "issue_date",
+    "total"
+   ],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "issue_date:missing",
+    "total:low_confidence",
+    "currency:low_confidence"
+   ],
+   "latency_ms": 234
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "INV-7731.pdf",
+  "fingerprint": "919d1d60c8d85c59",
+  "at": "2026-12-14T11:30:04.860995Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [
+    "total",
+    "currency"
+   ],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "currency:missing",
+    "total:missing",
+    "vendor:low_confidence",
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 176
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "Q-2026-0114.pdf",
+  "fingerprint": "1528aa438ed496f4",
+  "at": "2026-12-14T11:30:04.315001Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 186
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "Q-2026-0207-open.pdf",
+  "fingerprint": "300acc244a36cd8e",
+  "at": "2026-12-14T11:30:05.233866Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "total:low_confidence",
+    "currency:low_confidence",
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 179
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "Q-2026-0311.pdf",
+  "fingerprint": "e324a74e0bdbdc2f",
+  "at": "2026-12-14T11:30:05.597277Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [
+    "document_number"
+   ],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "vendor:low_confidence",
+    "document_number:low_confidence",
+    "due_date:low_confidence"
+   ],
+   "latency_ms": 187
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "Q-2026-0388-scan.pdf",
+  "fingerprint": "9d433d6b6cf48a15",
+  "at": "2026-12-14T11:30:06.267771Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 238
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "tesseract",
+  "case_id": "RE-2026-0456.pdf",
+  "fingerprint": "74fdd2577fc5ce76",
+  "at": "2026-12-14T11:30:05.409628Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "doc_type:low_confidence"
+   ],
+   "latency_ms": 175
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-0981.pdf",
+  "fingerprint": "e5861c9b16a05562",
+  "at": "2026-12-14T11:31:42.749780Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 16259
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 381,
+    "latency_ms": 16130
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-1107.pdf",
+  "fingerprint": "b15a22bcba27075c",
+  "at": "2026-12-14T11:31:26.485647Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "vendor:low_confidence",
+    "document_number:low_confidence",
+    "issue_date:low_confidence",
+    "due_date:low_confidence",
+    "total:low_confidence",
+    "currency:low_confidence",
+    "text:low_confidence"
+   ],
+   "latency_ms": 79735
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 2800,
+    "latency_ms": 79657
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-1152-no-total.pdf",
+  "fingerprint": "a7a176c4348f289c",
+  "at": "2026-12-14T11:32:18.611105Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "total:missing"
+   ],
+   "latency_ms": 19641
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 516,
+    "latency_ms": 19513
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-2087-eur.pdf",
+  "fingerprint": "9349b682d9b461ff",
+  "at": "2026-12-14T11:37:29.725401Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 17685
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 422,
+    "latency_ms": 17524
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-3302-vat.pdf",
+  "fingerprint": "10328e5d1dc2b787",
+  "at": "2026-12-14T11:38:55.616439Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 34123
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 1130,
+    "latency_ms": 33962
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-4410-credit.pdf",
+  "fingerprint": "f71c827599e3cc97",
+  "at": "2026-12-14T11:40:27.012764Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "total:low_confidence"
+   ],
+   "latency_ms": 18054
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 452,
+    "latency_ms": 17869
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-5120-scan.pdf",
+  "fingerprint": "03362a3194c8068b",
+  "at": "2026-12-14T11:40:43.341121Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 16319
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 377,
+    "latency_ms": 16197
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-6001-lowres.pdf",
+  "fingerprint": "3a091a800aae19af",
+  "at": "2026-12-14T11:41:20.690498Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 21154
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 587,
+    "latency_ms": 21029
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-2026-6002-poor.pdf",
+  "fingerprint": "1db8bd2b6d17329e",
+  "at": "2026-12-14T11:41:41.496831Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 20801
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 569,
+    "latency_ms": 20674
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "INV-7731.pdf",
+  "fingerprint": "d15bfe40a0c15fd2",
+  "at": "2026-12-14T11:38:21.489635Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [
+    "total",
+    "currency"
+   ],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "currency:missing",
+    "total:missing",
+    "vendor:low_confidence",
+    "document_number:low_confidence",
+    "issue_date:low_confidence",
+    "due_date:low_confidence",
+    "text:low_confidence"
+   ],
+   "latency_ms": 51761
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 1892,
+    "latency_ms": 51587
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "Q-2026-0114.pdf",
+  "fingerprint": "9fb45acb605a7927",
+  "at": "2026-12-14T11:31:58.966324Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 16213
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 377,
+    "latency_ms": 16078
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "Q-2026-0207-open.pdf",
+  "fingerprint": "4adf66f057330406",
+  "at": "2026-12-14T11:39:14.032184Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "total:low_confidence",
+    "currency:low_confidence"
+   ],
+   "latency_ms": 18412
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 459,
+    "latency_ms": 18242
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "Q-2026-0311.pdf",
+  "fingerprint": "a21c3ce7fcfcc19d",
+  "at": "2026-12-14T11:40:08.954327Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": false,
+   "failed": false,
+   "issues": [
+    "vendor:low_confidence",
+    "document_number:low_confidence",
+    "issue_date:low_confidence",
+    "due_date:low_confidence",
+    "total:low_confidence",
+    "currency:low_confidence",
+    "text:low_confidence"
+   ],
+   "latency_ms": 38546
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 1319,
+    "latency_ms": 38395
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "Q-2026-0388-scan.pdf",
+  "fingerprint": "bacc0562ddef7106",
+  "at": "2026-12-14T11:40:59.531179Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 16183
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 373,
+    "latency_ms": 16054
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "vision qwen3-vl:8b",
+  "case_id": "RE-2026-0456.pdf",
+  "fingerprint": "a7feffc19b92c91e",
+  "at": "2026-12-14T11:39:30.403218Z",
+  "commit": "22008c3",
+  "output": {
+   "wrong": [],
+   "validated": true,
+   "failed": false,
+   "issues": [],
+   "latency_ms": 16367
+  },
+  "calls": [
+   {
+    "step": "vision_ocr",
+    "input_tokens": 1939,
+    "output_tokens": 373,
+    "latency_ms": 16197
+   }
+  ],
+  "error": null
+ }
+]

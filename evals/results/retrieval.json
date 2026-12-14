@@ -1,0 +1,875 @@
+[
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-exact-1",
+  "fingerprint": "7d80f3b835c305a5",
+  "at": "2026-12-14T11:30:03.276062Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "scrubber-rc200"
+    ],
+    "vector@0.00": [
+     "dispenser-sd3",
+     "payment-terms",
+     "invoice-timing"
+    ],
+    "hybrid@0.00": [
+     "scrubber-rc200",
+     "dispenser-sd3",
+     "payment-terms"
+    ],
+    "vector@0.15": [
+     "dispenser-sd3",
+     "payment-terms",
+     "invoice-timing"
+    ],
+    "hybrid@0.15": [
+     "scrubber-rc200",
+     "dispenser-sd3",
+     "payment-terms"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-exact-2",
+  "fingerprint": "b98650075c04abf7",
+  "at": "2026-12-14T11:30:03.280332Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "coffee-machine-cm7",
+     "site-visit",
+     "purifier-ap9"
+    ],
+    "vector@0.00": [
+     "property-damage",
+     "coffee-machine-cm7",
+     "deposit"
+    ],
+    "hybrid@0.00": [
+     "coffee-machine-cm7",
+     "property-damage",
+     "site-visit"
+    ],
+    "vector@0.15": [
+     "property-damage",
+     "coffee-machine-cm7",
+     "deposit"
+    ],
+    "hybrid@0.15": [
+     "coffee-machine-cm7",
+     "property-damage",
+     "site-visit"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-exact-3",
+  "fingerprint": "23ff4f641ca60e37",
+  "at": "2026-12-14T11:30:03.284545Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "purifier-ap9",
+     "delivery-times"
+    ],
+    "vector@0.00": [
+     "purifier-ap9",
+     "delivery-times",
+     "duplicate-charge"
+    ],
+    "hybrid@0.00": [
+     "purifier-ap9",
+     "delivery-times",
+     "duplicate-charge"
+    ],
+    "vector@0.15": [
+     "purifier-ap9",
+     "delivery-times",
+     "duplicate-charge"
+    ],
+    "hybrid@0.15": [
+     "purifier-ap9",
+     "delivery-times",
+     "duplicate-charge"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-exact-4",
+  "fingerprint": "2afdf3db9d13ec39",
+  "at": "2026-12-14T11:30:03.289971Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "extractor-hx45",
+     "dispenser-sd3",
+     "green-products"
+    ],
+    "vector@0.00": [
+     "dispenser-sd3",
+     "careers",
+     "billing-address"
+    ],
+    "hybrid@0.00": [
+     "dispenser-sd3",
+     "safety-sheets",
+     "extractor-hx45"
+    ],
+    "vector@0.15": [
+     "dispenser-sd3",
+     "careers",
+     "billing-address"
+    ],
+    "hybrid@0.15": [
+     "dispenser-sd3",
+     "safety-sheets",
+     "extractor-hx45"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 3,
+    "vector": 0,
+    "hybrid": 3
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-exact-5",
+  "fingerprint": "2a2454cba3d78780",
+  "at": "2026-12-14T11:30:03.294395Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "extractor-hx45"
+    ],
+    "vector@0.00": [
+     "extractor-hx45",
+     "holidays",
+     "vat"
+    ],
+    "hybrid@0.00": [
+     "extractor-hx45",
+     "holidays",
+     "vat"
+    ],
+    "vector@0.15": [
+     "extractor-hx45",
+     "holidays",
+     "vat"
+    ],
+    "hybrid@0.15": [
+     "extractor-hx45",
+     "holidays",
+     "vat"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 1,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-near-1",
+  "fingerprint": "f10db25776ed5cf9",
+  "at": "2026-12-14T11:30:03.299090Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "quote-process",
+     "quote-validity",
+     "recurring-discount"
+    ],
+    "vector@0.00": [
+     "deposit",
+     "quote-acceptance",
+     "quote-validity"
+    ],
+    "hybrid@0.00": [
+     "quote-validity",
+     "recurring-discount",
+     "quote-acceptance"
+    ],
+    "vector@0.15": [
+     "deposit",
+     "quote-acceptance",
+     "quote-validity"
+    ],
+    "hybrid@0.15": [
+     "quote-validity",
+     "recurring-discount",
+     "quote-acceptance"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-near-2",
+  "fingerprint": "c856cc0e2690943a",
+  "at": "2026-12-14T11:30:03.303889Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "late-arrival",
+     "cancellation",
+     "reschedule-notice"
+    ],
+    "vector@0.00": [
+     "late-arrival",
+     "office-cleaning",
+     "extractor-hx45"
+    ],
+    "hybrid@0.00": [
+     "late-arrival",
+     "invoice-timing",
+     "office-cleaning"
+    ],
+    "vector@0.15": [
+     "late-arrival",
+     "office-cleaning",
+     "extractor-hx45"
+    ],
+    "hybrid@0.15": [
+     "late-arrival",
+     "invoice-timing",
+     "office-cleaning"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-near-3",
+  "fingerprint": "5e59fa815c8268c6",
+  "at": "2026-12-14T11:30:03.309789Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "reschedule-notice",
+     "site-contact",
+     "holidays"
+    ],
+    "vector@0.00": [
+     "reschedule-notice",
+     "site-visit",
+     "purchase-order"
+    ],
+    "hybrid@0.00": [
+     "reschedule-notice",
+     "site-contact",
+     "purchase-order"
+    ],
+    "vector@0.15": [
+     "reschedule-notice",
+     "site-visit",
+     "purchase-order"
+    ],
+    "hybrid@0.15": [
+     "reschedule-notice",
+     "site-contact",
+     "purchase-order"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 3,
+    "vector": 0,
+    "hybrid": 3
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-near-4",
+  "fingerprint": "cb38d0df0adc84ee",
+  "at": "2026-12-14T11:30:03.314769Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "site-contact",
+     "purchase-order",
+     "scrubber-rc200"
+    ],
+    "vector@0.00": [
+     "quote-changes",
+     "quote-process",
+     "disinfection"
+    ],
+    "hybrid@0.00": [
+     "access-keys",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.15": [
+     "quote-changes",
+     "quote-process",
+     "disinfection"
+    ],
+    "hybrid@0.15": [
+     "access-keys",
+     "purchase-order",
+     "quote-validity"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-none-1",
+  "fingerprint": "b68b4d65b945836b",
+  "at": "2026-12-14T11:30:03.330903Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "quote-changes",
+     "disinfection",
+     "site-visit"
+    ],
+    "vector@0.00": [
+     "reschedule-notice",
+     "purchase-order",
+     "access-keys"
+    ],
+    "hybrid@0.00": [
+     "site-visit",
+     "disinfection",
+     "reschedule-notice"
+    ],
+    "vector@0.15": [
+     "reschedule-notice",
+     "purchase-order",
+     "access-keys"
+    ],
+    "hybrid@0.15": [
+     "site-visit",
+     "disinfection",
+     "reschedule-notice"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 2,
+    "hybrid": 3
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-none-2",
+  "fingerprint": "311d3fb7b2dfa53d",
+  "at": "2026-12-14T11:30:03.335362Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "reschedule-notice",
+     "quote-process"
+    ],
+    "vector@0.00": [
+     "quote-process",
+     "holidays",
+     "quote-changes"
+    ],
+    "hybrid@0.00": [
+     "quote-process",
+     "reschedule-notice",
+     "holidays"
+    ],
+    "vector@0.15": [
+     "quote-process",
+     "holidays",
+     "quote-changes"
+    ],
+    "hybrid@0.15": [
+     "quote-process",
+     "reschedule-notice",
+     "holidays"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-none-3",
+  "fingerprint": "8932d25ee66e5145",
+  "at": "2026-12-14T11:30:03.340751Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "parking",
+     "billing-address",
+     "lost-item"
+    ],
+    "vector@0.00": [
+     "insurance",
+     "quote-changes",
+     "credit-note"
+    ],
+    "hybrid@0.00": [
+     "quote-changes",
+     "invoice-copy",
+     "credit-note"
+    ],
+    "vector@0.15": [
+     "insurance",
+     "quote-changes",
+     "credit-note"
+    ],
+    "hybrid@0.15": [
+     "quote-changes",
+     "invoice-copy",
+     "credit-note"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 1,
+    "hybrid": 3
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-para-1",
+  "fingerprint": "495f95bd725b3862",
+  "at": "2026-12-14T11:30:03.249099Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "scrubber-rc200",
+     "office-cleaning",
+     "extractor-hx45"
+    ],
+    "vector@0.00": [
+     "careers",
+     "billing-address",
+     "staff-conduct"
+    ],
+    "hybrid@0.00": [
+     "carpet-care",
+     "careers",
+     "scrubber-rc200"
+    ],
+    "vector@0.15": [
+     "careers",
+     "billing-address",
+     "staff-conduct"
+    ],
+    "hybrid@0.15": [
+     "carpet-care",
+     "careers",
+     "scrubber-rc200"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-para-2",
+  "fingerprint": "e6976c9949ad4adb",
+  "at": "2026-12-14T11:30:03.253717Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "reschedule-notice",
+     "cancellation",
+     "staff-conduct"
+    ],
+    "vector@0.00": [
+     "data-privacy",
+     "purchase-order",
+     "quality-reclean"
+    ],
+    "hybrid@0.00": [
+     "reschedule-notice",
+     "site-visit",
+     "carpet-care"
+    ],
+    "vector@0.15": [
+     "data-privacy",
+     "purchase-order",
+     "quality-reclean"
+    ],
+    "hybrid@0.15": [
+     "reschedule-notice",
+     "site-visit",
+     "carpet-care"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-para-3",
+  "fingerprint": "9e0d74c553b7fc8e",
+  "at": "2026-12-14T11:30:03.258028Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "quote-changes",
+     "green-products",
+     "credit-note"
+    ],
+    "vector@0.00": [
+     "purchase-order",
+     "quality-reclean",
+     "property-damage"
+    ],
+    "hybrid@0.00": [
+     "delivery-times",
+     "purchase-order",
+     "quote-changes"
+    ],
+    "vector@0.15": [
+     "purchase-order",
+     "quality-reclean",
+     "property-damage"
+    ],
+    "hybrid@0.15": [
+     "delivery-times",
+     "purchase-order",
+     "quote-changes"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-para-4",
+  "fingerprint": "633097d6d941c5f8",
+  "at": "2026-12-14T11:30:03.262431Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "waste-removal",
+     "post-construction",
+     "data-privacy"
+    ],
+    "vector@0.00": [
+     "invoice-timing",
+     "quote-process",
+     "kitchen-deep-clean"
+    ],
+    "hybrid@0.00": [
+     "post-construction",
+     "data-privacy",
+     "late-arrival"
+    ],
+    "vector@0.15": [
+     "invoice-timing",
+     "quote-process",
+     "kitchen-deep-clean"
+    ],
+    "hybrid@0.15": [
+     "post-construction",
+     "data-privacy",
+     "late-arrival"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-para-5",
+  "fingerprint": "e7b19b571e7a8e18",
+  "at": "2026-12-14T11:30:03.267231Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "invoice-timing",
+     "site-visit",
+     "billing-address"
+    ],
+    "vector@0.00": [
+     "access-keys",
+     "property-damage",
+     "damaged-item"
+    ],
+    "hybrid@0.00": [
+     "scrubber-rc200",
+     "site-visit",
+     "purchase-order"
+    ],
+    "vector@0.15": [
+     "access-keys",
+     "property-damage",
+     "damaged-item"
+    ],
+    "hybrid@0.15": [
+     "scrubber-rc200",
+     "site-visit",
+     "purchase-order"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-para-6",
+  "fingerprint": "11b69c7c9ef76ae8",
+  "at": "2026-12-14T11:30:03.271769Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "lost-item",
+     "property-damage"
+    ],
+    "vector@0.00": [
+     "recurring-discount",
+     "escalation",
+     "disinfection"
+    ],
+    "hybrid@0.00": [
+     "lost-item",
+     "recurring-discount",
+     "escalation"
+    ],
+    "vector@0.15": [
+     "recurring-discount",
+     "escalation",
+     "disinfection"
+    ],
+    "hybrid@0.15": [
+     "recurring-discount",
+     "lost-item",
+     "escalation"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 2
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-two-1",
+  "fingerprint": "9a718be4ad268ca5",
+  "at": "2026-12-14T11:30:03.319915Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "office-cleaning",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "vector@0.00": [
+     "property-damage",
+     "hard-floor-care",
+     "disinfection"
+    ],
+    "hybrid@0.00": [
+     "quality-reclean",
+     "lost-item",
+     "disinfection"
+    ],
+    "vector@0.15": [
+     "property-damage",
+     "hard-floor-care",
+     "disinfection"
+    ],
+    "hybrid@0.15": [
+     "quality-reclean",
+     "lost-item",
+     "disinfection"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 3
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "hashing-baseline-v1",
+  "case_id": "r-two-2",
+  "fingerprint": "327a36283dd3ce8f",
+  "at": "2026-12-14T11:30:03.325153Z",
+  "commit": "22008c3",
+  "output": {
+   "found": {
+    "full-text": [
+     "purchase-order",
+     "billing-address",
+     "damaged-item"
+    ],
+    "vector@0.00": [
+     "property-damage",
+     "safety-sheets",
+     "access-keys"
+    ],
+    "hybrid@0.00": [
+     "damaged-item",
+     "purchase-order",
+     "billing-address"
+    ],
+    "vector@0.15": [
+     "property-damage",
+     "safety-sheets",
+     "access-keys"
+    ],
+    "hybrid@0.15": [
+     "damaged-item",
+     "purchase-order",
+     "billing-address"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 2,
+    "vector": 0,
+    "hybrid": 3
+   },
+   "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ }
+]
