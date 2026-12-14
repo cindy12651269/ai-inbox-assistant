@@ -100,14 +100,19 @@ def hits_and_abstentions(cases: Sequence[RetrievalCase], found: dict[str, list[s
     return hits, sum(not c.gold and not found[c.id] for c in cases)
 
 
-def choose_threshold(cases: Sequence[RetrievalCase], found: dict[str, dict[str, list[str]]]) -> float:
-    """On the dev cases only, by vector search: most gold passages in the top 3, then most
-    unanswerable cases left empty. Among equals the lowest, the least likely to drop a match."""
+def best_thresholds(cases: Sequence[RetrievalCase], found: dict[str, dict[str, list[str]]]) -> list[float]:
+    """On the dev cases only, by vector search: the values with the most gold passages in the top 3,
+    then the most unanswerable cases left empty. Ascending."""
     scores = {
         t: hits_and_abstentions(cases, {c.id: found[c.id][mode_key("vector", t)] for c in cases})
         for t in THRESHOLDS
     }
-    return max(THRESHOLDS, key=lambda t: (scores[t], -t))
+    return [t for t in THRESHOLDS if scores[t] == max(scores.values())]
+
+
+def choose_threshold(cases: Sequence[RetrievalCase], found: dict[str, dict[str, list[str]]]) -> float:
+    """The lowest of the best values, the least likely to drop a match."""
+    return best_thresholds(cases, found)[0]
 
 
 def retrieval_metrics(cases: Sequence[RetrievalCase], found: dict[str, list[str]]) -> dict[str, str]:
@@ -150,7 +155,8 @@ def render_retrieval(
         if set(mine) != {c.id for c in cases} or set(tuning) != {c.id for c in dev}:
             parts.append(f"### {backend}\n\nUnfinished.\n")
             continue
-        chosen = choose_threshold(dev, tuning)
+        best = best_thresholds(dev, tuning)
+        chosen = best[0]
         default = next(iter(mine.values()))["default_threshold"]
         rows = [("full-text", "full-text", "full-text")]
         for label, threshold in (("default", default), ("tuned", chosen)):
@@ -171,6 +177,8 @@ def render_retrieval(
         header = ("Mode", *retrieval_metrics(cases, {c.id: [] for c in cases}), "Median latency")
         parts += [
             f"### {backend}\n",
+            f"Dev emails: {len(best)} of the {len(THRESHOLDS)} values tried, from {best[0]:.2f} to "
+            f'{best[-1]:.2f}, gave the same best result; "tuned" is the lowest of them.\n',
             table(header, metrics),
             "Gold passages in the top 3, by kind of query:\n",
             table(("Mode", *kinds), by_kind),
@@ -218,7 +226,8 @@ def render_citation(cases: Sequence[RetrievalCase], results: Sequence[Result]) -
         "No answer, but cites",
         "No draft",
     )
-    intro = "The whole flow with hybrid retrieval at the tuned similarity.\n"
+    embedders = sorted({r.output["embedder"] for r in results if r.output and "embedder" in r.output})
+    intro = f"The whole flow with hybrid retrieval ({', '.join(embedders)}) at the tuned similarity.\n"
     return "\n".join(["## Citation\n", intro, table(header, rows), table(("Backend", *USAGE_HEADER), usage)])
 
 

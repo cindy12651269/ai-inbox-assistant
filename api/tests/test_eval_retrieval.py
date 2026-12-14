@@ -1,5 +1,11 @@
 from app.domain.eval_cases import RetrievalCase
-from app.domain.eval_report import THRESHOLDS, choose_threshold, mode_key, retrieval_metrics
+from app.domain.eval_report import (
+    THRESHOLDS,
+    best_thresholds,
+    choose_threshold,
+    mode_key,
+    retrieval_metrics,
+)
 
 
 def case(case_id, kind="paraphrase", gold=("a",)):
@@ -33,3 +39,4 @@ def test_threshold_prefers_hits_then_abstention_then_the_lowest():
         }
 
     assert choose_threshold(CASES, found_by(lists)) == 0.3
+    assert best_thresholds(CASES, found_by(lists)) == [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]

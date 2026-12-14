@@ -3,8 +3,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-exact-1",
   "fingerprint": "cd0f6a78e912bdc4",
-  "at": "2026-12-14T11:30:03.117087Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.186238Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -140,7 +140,7 @@
    "latency_ms": {
     "full-text": 2,
     "vector": 0,
-    "hybrid": 2
+    "hybrid": 3
    },
    "default_threshold": 0.15
   },
@@ -151,8 +151,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-exact-2",
   "fingerprint": "60a266c75dacf202",
-  "at": "2026-12-14T11:30:03.134362Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.207205Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -316,8 +316,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-exact-3",
   "fingerprint": "ac097ff96141da9c",
-  "at": "2026-12-14T11:30:03.151588Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.228114Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -476,8 +476,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-near-1",
   "fingerprint": "9488f5a5c6dd535d",
-  "at": "2026-12-14T11:30:03.170580Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.248912Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -633,8 +633,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-near-2",
   "fingerprint": "fd32854e7dbb7ec8",
-  "at": "2026-12-14T11:30:03.189758Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.267014Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -795,8 +795,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-none-1",
   "fingerprint": "15b9f10d3ae16daf",
-  "at": "2026-12-14T11:30:03.226493Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.302866Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [],
@@ -904,9 +904,9 @@
     "hybrid@0.80": []
    },
    "latency_ms": {
-    "full-text": 2,
+    "full-text": 1,
     "vector": 0,
-    "hybrid": 2
+    "hybrid": 1
    },
    "default_threshold": 0.15
   },
@@ -917,8 +917,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-none-2",
   "fingerprint": "533a77ced6b659fa",
-  "at": "2026-12-14T11:30:03.243722Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.321322Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [],
@@ -1004,9 +1004,9 @@
     "hybrid@0.80": []
    },
    "latency_ms": {
-    "full-text": 2,
+    "full-text": 1,
     "vector": 0,
-    "hybrid": 2
+    "hybrid": 1
    },
    "default_threshold": 0.15
   },
@@ -1017,8 +1017,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-para-1",
   "fingerprint": "956f8e5ff89982d3",
-  "at": "2026-12-14T11:30:03.044688Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.101480Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -1168,7 +1168,7 @@
     ]
    },
    "latency_ms": {
-    "full-text": 1,
+    "full-text": 2,
     "vector": 0,
     "hybrid": 2
    },
@@ -1181,8 +1181,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-para-2",
   "fingerprint": "52236f3dbfdc31b7",
-  "at": "2026-12-14T11:30:03.062301Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.122518Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -1329,8 +1329,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-para-3",
   "fingerprint": "ded5b1d1c9aefa58",
-  "at": "2026-12-14T11:30:03.080025Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.143114Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -1467,8 +1467,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-para-4",
   "fingerprint": "8052c355b5a3aa11",
-  "at": "2026-12-14T11:30:03.099277Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.163692Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -1597,9 +1597,9 @@
     ]
    },
    "latency_ms": {
-    "full-text": 3,
+    "full-text": 2,
     "vector": 0,
-    "hybrid": 3
+    "hybrid": 2
    },
    "default_threshold": 0.15
   },
@@ -1610,8 +1610,8 @@
   "backend": "hashing-baseline-v1",
   "case_id": "d-two-1",
   "fingerprint": "60089ffcfcd1d087",
-  "at": "2026-12-14T11:30:03.207820Z",
-  "commit": "22008c3",
+  "at": "2026-12-14T11:49:59.284675Z",
+  "commit": "e7f75df",
   "output": {
    "found": {
     "full-text": [
@@ -1764,11 +1764,2119 @@
     ]
    },
    "latency_ms": {
-    "full-text": 2,
+    "full-text": 1,
     "vector": 0,
     "hybrid": 2
    },
    "default_threshold": 0.15
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-exact-1",
+  "fingerprint": "cd0f6a78e912bdc4",
+  "at": "2026-12-14T11:50:02.803080Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "quote-process",
+     "vat",
+     "recurring-discount"
+    ],
+    "vector@0.00": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.00": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.05": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.05": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.10": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.10": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.15": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.15": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.20": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.20": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.25": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.25": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.30": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.30": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.35": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.35": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.40": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.40": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.45": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.45": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.50": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.50": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.55": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.55": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.60": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "hybrid@0.60": [
+     "vat",
+     "quote-process",
+     "quote-changes"
+    ],
+    "vector@0.65": [
+     "vat"
+    ],
+    "hybrid@0.65": [
+     "vat",
+     "quote-process",
+     "recurring-discount"
+    ],
+    "vector@0.70": [
+     "vat"
+    ],
+    "hybrid@0.70": [
+     "vat",
+     "quote-process",
+     "recurring-discount"
+    ],
+    "vector@0.75": [
+     "vat"
+    ],
+    "hybrid@0.75": [
+     "vat",
+     "quote-process",
+     "recurring-discount"
+    ],
+    "vector@0.80": [
+     "vat"
+    ],
+    "hybrid@0.80": [
+     "vat",
+     "quote-process",
+     "recurring-discount"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 12,
+    "vector": 120,
+    "hybrid": 132
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-exact-2",
+  "fingerprint": "60a266c75dacf202",
+  "at": "2026-12-14T11:50:02.957836Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "insurance",
+     "holidays",
+     "property-damage"
+    ],
+    "vector@0.00": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.00": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.05": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.05": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.10": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.10": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.15": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.15": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.20": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.20": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.25": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.25": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.30": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.30": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.35": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.35": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.40": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.40": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.45": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.45": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.50": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.50": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.55": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.55": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.60": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.60": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.65": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "hybrid@0.65": [
+     "insurance",
+     "property-damage",
+     "purchase-order"
+    ],
+    "vector@0.70": [
+     "insurance"
+    ],
+    "hybrid@0.70": [
+     "insurance",
+     "holidays",
+     "property-damage"
+    ],
+    "vector@0.75": [
+     "insurance"
+    ],
+    "hybrid@0.75": [
+     "insurance",
+     "holidays",
+     "property-damage"
+    ],
+    "vector@0.80": [
+     "insurance"
+    ],
+    "hybrid@0.80": [
+     "insurance",
+     "holidays",
+     "property-damage"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 10,
+    "vector": 21,
+    "hybrid": 32
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-exact-3",
+  "fingerprint": "ac097ff96141da9c",
+  "at": "2026-12-14T11:50:03.103067Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.00": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.00": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.05": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.05": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.10": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.10": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.15": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.15": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.20": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.20": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.25": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.25": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.30": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.30": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.35": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.35": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.40": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.40": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.45": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.45": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.50": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.50": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.55": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.55": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.60": [
+     "safety-sheets",
+     "property-damage",
+     "washroom-supplies"
+    ],
+    "hybrid@0.60": [
+     "safety-sheets",
+     "green-products",
+     "property-damage"
+    ],
+    "vector@0.65": [
+     "safety-sheets"
+    ],
+    "hybrid@0.65": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.70": [
+     "safety-sheets"
+    ],
+    "hybrid@0.70": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.75": [
+     "safety-sheets"
+    ],
+    "hybrid@0.75": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ],
+    "vector@0.80": [
+     "safety-sheets"
+    ],
+    "hybrid@0.80": [
+     "safety-sheets",
+     "green-products",
+     "data-privacy"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 13,
+    "vector": 28,
+    "hybrid": 41
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-near-1",
+  "fingerprint": "9488f5a5c6dd535d",
+  "at": "2026-12-14T11:50:03.194061Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "payment-terms",
+     "supply-orders",
+     "purchase-order"
+    ],
+    "vector@0.00": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.00": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.05": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.05": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.10": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.10": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.15": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.15": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.20": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.20": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.25": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.25": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.30": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.30": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.35": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.35": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.40": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.40": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.45": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.45": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.50": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.50": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.55": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.55": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.60": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.60": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.65": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.65": [
+     "payment-terms",
+     "purchase-order",
+     "quote-validity"
+    ],
+    "vector@0.70": [
+     "payment-terms",
+     "invoice-timing",
+     "purchase-order"
+    ],
+    "hybrid@0.70": [
+     "payment-terms",
+     "purchase-order",
+     "invoice-timing"
+    ],
+    "vector@0.75": [
+     "payment-terms"
+    ],
+    "hybrid@0.75": [
+     "payment-terms",
+     "supply-orders",
+     "purchase-order"
+    ],
+    "vector@0.80": [
+     "payment-terms"
+    ],
+    "hybrid@0.80": [
+     "payment-terms",
+     "supply-orders",
+     "purchase-order"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 4,
+    "vector": 22,
+    "hybrid": 26
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-near-2",
+  "fingerprint": "fd32854e7dbb7ec8",
+  "at": "2026-12-14T11:50:03.287150Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "washroom-supplies",
+     "returns-unopened",
+     "office-cleaning"
+    ],
+    "vector@0.00": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.00": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.05": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.05": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.10": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.10": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.15": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.15": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.20": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.20": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.25": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.25": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.30": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.30": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.35": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.35": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.40": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.40": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.45": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.45": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.50": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.50": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.55": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.55": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.60": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.60": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.65": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "hybrid@0.65": [
+     "returns-unopened",
+     "washroom-supplies",
+     "waste-removal"
+    ],
+    "vector@0.70": [
+     "returns-unopened"
+    ],
+    "hybrid@0.70": [
+     "returns-unopened",
+     "washroom-supplies",
+     "office-cleaning"
+    ],
+    "vector@0.75": [],
+    "hybrid@0.75": [
+     "washroom-supplies",
+     "returns-unopened",
+     "office-cleaning"
+    ],
+    "vector@0.80": [],
+    "hybrid@0.80": [
+     "washroom-supplies",
+     "returns-unopened",
+     "office-cleaning"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 4,
+    "vector": 30,
+    "hybrid": 34
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-none-1",
+  "fingerprint": "15b9f10d3ae16daf",
+  "at": "2026-12-14T11:50:03.512659Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [],
+    "vector@0.00": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.00": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.05": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.05": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.10": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.10": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.15": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.15": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.20": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.20": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.25": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.25": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.30": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.30": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.35": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.35": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.40": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.40": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.45": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.45": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.50": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.50": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.55": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.55": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.60": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "hybrid@0.60": [
+     "scrubber-rc200",
+     "post-construction",
+     "coffee-machine-cm7"
+    ],
+    "vector@0.65": [],
+    "hybrid@0.65": [],
+    "vector@0.70": [],
+    "hybrid@0.70": [],
+    "vector@0.75": [],
+    "hybrid@0.75": [],
+    "vector@0.80": [],
+    "hybrid@0.80": []
+   },
+   "latency_ms": {
+    "full-text": 6,
+    "vector": 26,
+    "hybrid": 32
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-none-2",
+  "fingerprint": "533a77ced6b659fa",
+  "at": "2026-12-14T11:50:03.637908Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [],
+    "vector@0.00": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.00": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.05": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.05": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.10": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.10": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.15": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.15": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.20": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.20": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.25": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.25": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.30": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.30": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.35": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.35": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.40": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.40": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.45": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.45": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.50": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "hybrid@0.50": [
+     "after-hours",
+     "washroom-supplies",
+     "booking-hours"
+    ],
+    "vector@0.55": [
+     "after-hours"
+    ],
+    "hybrid@0.55": [
+     "after-hours"
+    ],
+    "vector@0.60": [],
+    "hybrid@0.60": [],
+    "vector@0.65": [],
+    "hybrid@0.65": [],
+    "vector@0.70": [],
+    "hybrid@0.70": [],
+    "vector@0.75": [],
+    "hybrid@0.75": [],
+    "vector@0.80": [],
+    "hybrid@0.80": []
+   },
+   "latency_ms": {
+    "full-text": 9,
+    "vector": 23,
+    "hybrid": 32
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-para-1",
+  "fingerprint": "956f8e5ff89982d3",
+  "at": "2026-12-14T11:50:02.173057Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "carpet-care",
+     "purchase-order",
+     "after-hours"
+    ],
+    "vector@0.00": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.00": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.05": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.05": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.10": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.10": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.15": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.15": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.20": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.20": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.25": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.25": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.30": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.30": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.35": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.35": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.40": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.40": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.45": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.45": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.50": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.50": [
+     "contract-notice",
+     "after-hours",
+     "carpet-care"
+    ],
+    "vector@0.55": [
+     "contract-notice",
+     "disinfection",
+     "late-payment"
+    ],
+    "hybrid@0.55": [
+     "contract-notice",
+     "carpet-care",
+     "disinfection"
+    ],
+    "vector@0.60": [
+     "contract-notice"
+    ],
+    "hybrid@0.60": [
+     "contract-notice",
+     "carpet-care",
+     "purchase-order"
+    ],
+    "vector@0.65": [],
+    "hybrid@0.65": [
+     "carpet-care",
+     "purchase-order",
+     "after-hours"
+    ],
+    "vector@0.70": [],
+    "hybrid@0.70": [
+     "carpet-care",
+     "purchase-order",
+     "after-hours"
+    ],
+    "vector@0.75": [],
+    "hybrid@0.75": [
+     "carpet-care",
+     "purchase-order",
+     "after-hours"
+    ],
+    "vector@0.80": [],
+    "hybrid@0.80": [
+     "carpet-care",
+     "purchase-order",
+     "after-hours"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 9,
+    "vector": 25,
+    "hybrid": 34
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-para-2",
+  "fingerprint": "52236f3dbfdc31b7",
+  "at": "2026-12-14T11:50:02.329714Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "office-cleaning",
+     "escalation",
+     "reschedule-notice"
+    ],
+    "vector@0.00": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.00": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.05": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.05": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.10": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.10": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.15": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.15": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.20": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.20": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.25": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.25": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.30": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.30": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.35": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.35": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.40": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.40": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.45": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.45": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.50": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.50": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.55": [
+     "background-checks",
+     "data-privacy",
+     "disinfection"
+    ],
+    "hybrid@0.55": [
+     "office-cleaning",
+     "data-privacy",
+     "background-checks"
+    ],
+    "vector@0.60": [],
+    "hybrid@0.60": [
+     "office-cleaning",
+     "escalation",
+     "reschedule-notice"
+    ],
+    "vector@0.65": [],
+    "hybrid@0.65": [
+     "office-cleaning",
+     "escalation",
+     "reschedule-notice"
+    ],
+    "vector@0.70": [],
+    "hybrid@0.70": [
+     "office-cleaning",
+     "escalation",
+     "reschedule-notice"
+    ],
+    "vector@0.75": [],
+    "hybrid@0.75": [
+     "office-cleaning",
+     "escalation",
+     "reschedule-notice"
+    ],
+    "vector@0.80": [],
+    "hybrid@0.80": [
+     "office-cleaning",
+     "escalation",
+     "reschedule-notice"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 13,
+    "vector": 30,
+    "hybrid": 43
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-para-3",
+  "fingerprint": "ded5b1d1c9aefa58",
+  "at": "2026-12-14T11:50:02.456753Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "pause-service",
+     "recurring-discount"
+    ],
+    "vector@0.00": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.00": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.05": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.05": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.10": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.10": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.15": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.15": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.20": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.20": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.25": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.25": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.30": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.30": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.35": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.35": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.40": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.40": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.45": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.45": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.50": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.50": [
+     "pause-service",
+     "recurring-discount",
+     "holidays"
+    ],
+    "vector@0.55": [
+     "holidays",
+     "pause-service",
+     "washroom-supplies"
+    ],
+    "hybrid@0.55": [
+     "pause-service",
+     "holidays",
+     "recurring-discount"
+    ],
+    "vector@0.60": [],
+    "hybrid@0.60": [
+     "pause-service",
+     "recurring-discount"
+    ],
+    "vector@0.65": [],
+    "hybrid@0.65": [
+     "pause-service",
+     "recurring-discount"
+    ],
+    "vector@0.70": [],
+    "hybrid@0.70": [
+     "pause-service",
+     "recurring-discount"
+    ],
+    "vector@0.75": [],
+    "hybrid@0.75": [
+     "pause-service",
+     "recurring-discount"
+    ],
+    "vector@0.80": [],
+    "hybrid@0.80": [
+     "pause-service",
+     "recurring-discount"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 10,
+    "vector": 29,
+    "hybrid": 40
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-para-4",
+  "fingerprint": "8052c355b5a3aa11",
+  "at": "2026-12-14T11:50:02.547221Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "parking"
+    ],
+    "vector@0.00": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.00": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.05": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.05": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.10": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.10": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.15": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.15": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.20": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.20": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.25": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.25": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.30": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.30": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.35": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.35": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.40": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.40": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.45": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.45": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.50": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.50": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.55": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "hybrid@0.55": [
+     "parking",
+     "late-payment",
+     "late-arrival"
+    ],
+    "vector@0.60": [
+     "parking"
+    ],
+    "hybrid@0.60": [
+     "parking"
+    ],
+    "vector@0.65": [
+     "parking"
+    ],
+    "hybrid@0.65": [
+     "parking"
+    ],
+    "vector@0.70": [
+     "parking"
+    ],
+    "hybrid@0.70": [
+     "parking"
+    ],
+    "vector@0.75": [],
+    "hybrid@0.75": [
+     "parking"
+    ],
+    "vector@0.80": [],
+    "hybrid@0.80": [
+     "parking"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 6,
+    "vector": 22,
+    "hybrid": 29
+   },
+   "default_threshold": 0.5
+  },
+  "calls": [],
+  "error": null
+ },
+ {
+  "backend": "nomic-embed-text",
+  "case_id": "d-two-1",
+  "fingerprint": "60089ffcfcd1d087",
+  "at": "2026-12-14T11:50:03.391247Z",
+  "commit": "e7f75df",
+  "output": {
+   "found": {
+    "full-text": [
+     "kitchen-deep-clean",
+     "office-cleaning",
+     "after-hours"
+    ],
+    "vector@0.00": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.00": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.05": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.05": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.10": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.10": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.15": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.15": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.20": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.20": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.25": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.25": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.30": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.30": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.35": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.35": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.40": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.40": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.45": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.45": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.50": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.50": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.55": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.55": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.60": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.60": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "hard-floor-care"
+    ],
+    "vector@0.65": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "hybrid@0.65": [
+     "kitchen-deep-clean",
+     "after-hours",
+     "quality-reclean"
+    ],
+    "vector@0.70": [
+     "kitchen-deep-clean"
+    ],
+    "hybrid@0.70": [
+     "kitchen-deep-clean",
+     "office-cleaning",
+     "after-hours"
+    ],
+    "vector@0.75": [],
+    "hybrid@0.75": [
+     "kitchen-deep-clean",
+     "office-cleaning",
+     "after-hours"
+    ],
+    "vector@0.80": [],
+    "hybrid@0.80": [
+     "kitchen-deep-clean",
+     "office-cleaning",
+     "after-hours"
+    ]
+   },
+   "latency_ms": {
+    "full-text": 5,
+    "vector": 28,
+    "hybrid": 33
+   },
+   "default_threshold": 0.5
   },
   "calls": [],
   "error": null

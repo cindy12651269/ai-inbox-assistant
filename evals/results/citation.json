@@ -2,14 +2,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-exact-1",
-  "fingerprint": "50bc7e34d0c69763",
-  "at": "2026-12-14T11:30:03.503133Z",
-  "commit": "22008c3",
+  "fingerprint": "bc76fd1b420879d1",
+  "at": "2026-12-14T11:50:29.952744Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "scrubber-rc200",
-    "dispenser-sd3",
-    "payment-terms"
+    "extractor-hx45",
+    "dispenser-sd3"
    ],
    "cited": [
     "scrubber-rc200"
@@ -30,7 +31,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 186,
+    "input_tokens": 187,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -40,14 +41,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-exact-2",
-  "fingerprint": "0e6edd667feaf984",
-  "at": "2026-12-14T11:30:03.511602Z",
-  "commit": "22008c3",
+  "fingerprint": "dede0f8efe0bc128",
+  "at": "2026-12-14T11:50:29.985660Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "coffee-machine-cm7",
-    "property-damage",
-    "site-visit"
+    "purifier-ap9",
+    "missed-visit"
    ],
    "cited": [
     "coffee-machine-cm7"
@@ -68,7 +70,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 203,
+    "input_tokens": 195,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -78,14 +80,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-exact-3",
-  "fingerprint": "57bfd573661bb4fa",
-  "at": "2026-12-14T11:30:03.519924Z",
-  "commit": "22008c3",
+  "fingerprint": "1c6d3c53f2b690bf",
+  "at": "2026-12-14T11:50:30.018553Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "purifier-ap9",
-    "delivery-times",
-    "duplicate-charge"
+    "coffee-machine-cm7",
+    "delivery-times"
    ],
    "cited": [
     "purifier-ap9"
@@ -106,7 +109,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 186,
+    "input_tokens": 188,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -116,10 +119,11 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-exact-4",
-  "fingerprint": "afbcb62d9b4767d7",
-  "at": "2026-12-14T11:30:03.528313Z",
-  "commit": "22008c3",
+  "fingerprint": "2bbc0a4762f6bc70",
+  "at": "2026-12-14T11:50:30.051384Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "dispenser-sd3",
     "safety-sheets",
@@ -154,14 +158,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-exact-5",
-  "fingerprint": "4a119e460eef6a5f",
-  "at": "2026-12-14T11:30:03.536673Z",
-  "commit": "22008c3",
+  "fingerprint": "9970ac26c2346110",
+  "at": "2026-12-14T11:50:30.089896Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "extractor-hx45",
-    "holidays",
-    "vat"
+    "scrubber-rc200",
+    "carpet-care"
    ],
    "cited": [
     "extractor-hx45"
@@ -182,7 +187,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 183,
+    "input_tokens": 191,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -192,17 +197,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-near-1",
-  "fingerprint": "8f832a73fe00dc3e",
-  "at": "2026-12-14T11:30:03.545581Z",
-  "commit": "22008c3",
+  "fingerprint": "2ba570eb43fd2a74",
+  "at": "2026-12-14T11:50:30.125956Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
+    "quote-process",
     "quote-validity",
-    "recurring-discount",
-    "quote-acceptance"
+    "recurring-discount"
    ],
    "cited": [
-    "quote-validity"
+    "quote-process"
    ]
   },
   "calls": [
@@ -220,7 +226,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 205,
+    "input_tokens": 217,
     "output_tokens": 22,
     "latency_ms": 0
    }
@@ -230,14 +236,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-near-2",
-  "fingerprint": "cbcdb18eeb30fcc7",
-  "at": "2026-12-14T11:30:03.554163Z",
-  "commit": "22008c3",
+  "fingerprint": "d53e3070efe2d364",
+  "at": "2026-12-14T11:50:30.169973Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "late-arrival",
-    "invoice-timing",
-    "office-cleaning"
+    "cancellation",
+    "reschedule-notice"
    ],
    "cited": [
     "late-arrival"
@@ -258,7 +265,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 201,
+    "input_tokens": 208,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -268,14 +275,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-near-3",
-  "fingerprint": "5bb7f18c5d255da7",
-  "at": "2026-12-14T11:30:03.563283Z",
-  "commit": "22008c3",
+  "fingerprint": "8246feda717881ef",
+  "at": "2026-12-14T11:50:30.214109Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "reschedule-notice",
-    "site-contact",
-    "purchase-order"
+    "booking-hours",
+    "holidays"
    ],
    "cited": [
     "reschedule-notice"
@@ -296,7 +304,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 202,
+    "input_tokens": 199,
     "output_tokens": 22,
     "latency_ms": 0
    }
@@ -306,17 +314,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-near-4",
-  "fingerprint": "4f34f291c1e1ee97",
-  "at": "2026-12-14T11:30:03.572463Z",
-  "commit": "22008c3",
+  "fingerprint": "26d58294e5e92beb",
+  "at": "2026-12-14T11:50:30.281559Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "access-keys",
-    "purchase-order",
-    "quote-validity"
+    "waste-removal",
+    "green-products",
+    "purchase-order"
    ],
    "cited": [
-    "access-keys"
+    "waste-removal"
    ]
   },
   "calls": [
@@ -334,7 +343,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 219,
+    "input_tokens": 211,
     "output_tokens": 25,
     "latency_ms": 0
    }
@@ -344,17 +353,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-none-1",
-  "fingerprint": "c98c51c90e5fb6a2",
-  "at": "2026-12-14T11:30:03.604020Z",
-  "commit": "22008c3",
+  "fingerprint": "3e39bcc7ddacdd37",
+  "at": "2026-12-14T11:50:30.436219Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "site-visit",
     "disinfection",
-    "reschedule-notice"
+    "quote-changes",
+    "site-visit"
    ],
    "cited": [
-    "site-visit"
+    "disinfection"
    ]
   },
   "calls": [
@@ -372,7 +382,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 214,
+    "input_tokens": 223,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -382,14 +392,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-none-2",
-  "fingerprint": "be3d042882ec714f",
-  "at": "2026-12-14T11:30:03.614806Z",
-  "commit": "22008c3",
+  "fingerprint": "972717607052e034",
+  "at": "2026-12-14T11:50:30.484866Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "quote-process",
     "reschedule-notice",
-    "holidays"
+    "insurance"
    ],
    "cited": [
     "quote-process"
@@ -410,7 +421,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 208,
+    "input_tokens": 201,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -420,17 +431,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-none-3",
-  "fingerprint": "3397e4c48fad7ba6",
-  "at": "2026-12-14T11:30:03.624305Z",
-  "commit": "22008c3",
+  "fingerprint": "998238c05c5e4a30",
+  "at": "2026-12-14T11:50:30.527583Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "quote-changes",
-    "invoice-copy",
-    "credit-note"
+    "parking",
+    "insurance",
+    "late-arrival"
    ],
    "cited": [
-    "quote-changes"
+    "parking"
    ]
   },
   "calls": [
@@ -448,7 +460,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 201,
+    "input_tokens": 192,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -458,14 +470,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-para-1",
-  "fingerprint": "86c2a974ef1b17e2",
-  "at": "2026-12-14T11:30:03.451683Z",
-  "commit": "22008c3",
+  "fingerprint": "5ac0da141dc95c17",
+  "at": "2026-12-14T11:50:29.764936Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "carpet-care",
-    "careers",
-    "scrubber-rc200"
+    "hard-floor-care",
+    "site-visit"
    ],
    "cited": [
     "carpet-care"
@@ -486,7 +499,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 198,
+    "input_tokens": 209,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -496,17 +509,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-para-2",
-  "fingerprint": "55b76ec545d659e2",
-  "at": "2026-12-14T11:30:03.461099Z",
-  "commit": "22008c3",
+  "fingerprint": "e813b431c78ba12b",
+  "at": "2026-12-14T11:50:29.797772Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
+    "cancellation",
     "reschedule-notice",
-    "site-visit",
-    "carpet-care"
+    "late-payment"
    ],
    "cited": [
-    "reschedule-notice"
+    "cancellation"
    ]
   },
   "calls": [
@@ -524,7 +538,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 216,
+    "input_tokens": 209,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -534,17 +548,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-para-3",
-  "fingerprint": "10c5691d7b430fbb",
-  "at": "2026-12-14T11:30:03.469378Z",
-  "commit": "22008c3",
+  "fingerprint": "108bdfebf0494f45",
+  "at": "2026-12-14T11:50:29.826558Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "delivery-times",
-    "purchase-order",
-    "quote-changes"
+    "credit-note",
+    "late-payment",
+    "green-products"
    ],
    "cited": [
-    "delivery-times"
+    "credit-note"
    ]
   },
   "calls": [
@@ -562,7 +577,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 209,
+    "input_tokens": 198,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -572,17 +587,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-para-4",
-  "fingerprint": "c6a98b2c21551288",
-  "at": "2026-12-14T11:30:03.477744Z",
-  "commit": "22008c3",
+  "fingerprint": "f4636d1c6dae61e4",
+  "at": "2026-12-14T11:50:29.858185Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "post-construction",
-    "data-privacy",
-    "late-arrival"
+    "waste-removal",
+    "late-arrival",
+    "post-construction"
    ],
    "cited": [
-    "post-construction"
+    "waste-removal"
    ]
   },
   "calls": [
@@ -600,7 +616,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 214,
+    "input_tokens": 207,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -610,17 +626,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-para-5",
-  "fingerprint": "6f17a03825064926",
-  "at": "2026-12-14T11:30:03.486347Z",
-  "commit": "22008c3",
+  "fingerprint": "efd2183d11affe98",
+  "at": "2026-12-14T11:50:29.890110Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "scrubber-rc200",
-    "site-visit",
+    "hard-floor-care",
+    "carpet-care",
     "purchase-order"
    ],
    "cited": [
-    "scrubber-rc200"
+    "hard-floor-care"
    ]
   },
   "calls": [
@@ -638,7 +655,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 220,
+    "input_tokens": 214,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -648,17 +665,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-para-6",
-  "fingerprint": "29124d2e3528d687",
-  "at": "2026-12-14T11:30:03.494918Z",
-  "commit": "22008c3",
+  "fingerprint": "a79bbb3ca0df3079",
+  "at": "2026-12-14T11:50:29.921456Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
+    "property-damage",
     "lost-item",
-    "recurring-discount",
-    "escalation"
+    "disinfection"
    ],
    "cited": [
-    "lost-item"
+    "property-damage"
    ]
   },
   "calls": [
@@ -676,7 +694,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 206,
+    "input_tokens": 216,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -686,14 +704,15 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-two-1",
-  "fingerprint": "4d619886ecfca622",
-  "at": "2026-12-14T11:30:03.582825Z",
-  "commit": "22008c3",
+  "fingerprint": "f06ddaa891d85312",
+  "at": "2026-12-14T11:50:30.337381Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
     "quality-reclean",
-    "lost-item",
-    "disinfection"
+    "after-hours",
+    "washroom-supplies"
    ],
    "cited": [
     "quality-reclean"
@@ -714,7 +733,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 227,
+    "input_tokens": 217,
     "output_tokens": 18,
     "latency_ms": 0
    }
@@ -724,17 +743,18 @@
  {
   "backend": "keyword-baseline-v1",
   "case_id": "r-two-2",
-  "fingerprint": "8ef45701f4310bb3",
-  "at": "2026-12-14T11:30:03.593497Z",
-  "commit": "22008c3",
+  "fingerprint": "f4e6d06066f2c307",
+  "at": "2026-12-14T11:50:30.386873Z",
+  "commit": "e7f75df",
   "output": {
+   "embedder": "nomic-embed-text",
    "retrieved": [
-    "damaged-item",
     "purchase-order",
-    "billing-address"
+    "billing-address",
+    "invoice-copy"
    ],
    "cited": [
-    "damaged-item"
+    "purchase-order"
    ]
   },
   "calls": [
@@ -752,7 +772,7 @@
    },
    {
     "step": "draft",
-    "input_tokens": 221,
+    "input_tokens": 217,
     "output_tokens": 21,
     "latency_ms": 0
    }
