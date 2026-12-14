@@ -781,6 +781,355 @@
  },
  {
   "backend": "openai/gpt-oss-20b",
+  "case_id": "r-exact-1",
+  "fingerprint": "53667e9e8d53dcba",
+  "at": "2026-12-14T12:21:05.244443Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "scrubber-rc200",
+    "extractor-hx45",
+    "dispenser-sd3"
+   ],
+   "cited": [
+    "scrubber-rc200"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 368,
+    "output_tokens": 141,
+    "latency_ms": 639
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 328,
+    "output_tokens": 51,
+    "latency_ms": 6889
+   },
+   {
+    "step": "draft",
+    "input_tokens": 540,
+    "output_tokens": 164,
+    "latency_ms": 7033
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-exact-2",
+  "fingerprint": "26986eff5b697926",
+  "at": "2026-12-14T12:21:25.732312Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "coffee-machine-cm7",
+    "purifier-ap9",
+    "missed-visit"
+   ],
+   "cited": [
+    "coffee-machine-cm7"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 370,
+    "output_tokens": 69,
+    "latency_ms": 6373
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 331,
+    "output_tokens": 49,
+    "latency_ms": 6973
+   },
+   {
+    "step": "draft",
+    "input_tokens": 536,
+    "output_tokens": 145,
+    "latency_ms": 7051
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-exact-3",
+  "fingerprint": "d75d287864a3ad57",
+  "at": "2026-12-14T12:21:47.024131Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "purifier-ap9",
+    "coffee-machine-cm7",
+    "delivery-times"
+   ],
+   "cited": [
+    "purifier-ap9"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 368,
+    "output_tokens": 77,
+    "latency_ms": 6929
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 329,
+    "output_tokens": 60,
+    "latency_ms": 6933
+   },
+   {
+    "step": "draft",
+    "input_tokens": 533,
+    "output_tokens": 159,
+    "latency_ms": 7335
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-exact-4",
+  "fingerprint": "8d92acfacd11f5a6",
+  "at": "2026-12-14T12:22:08.014605Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "dispenser-sd3",
+    "safety-sheets",
+    "extractor-hx45"
+   ],
+   "cited": [
+    "dispenser-sd3"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 372,
+    "output_tokens": 106,
+    "latency_ms": 6936
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 332,
+    "output_tokens": 48,
+    "latency_ms": 6627
+   },
+   {
+    "step": "draft",
+    "input_tokens": 542,
+    "output_tokens": 108,
+    "latency_ms": 7342
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-exact-5",
+  "fingerprint": "1cbf9ea527e5bf7a",
+  "at": "2026-12-14T12:22:29.007580Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "extractor-hx45",
+    "scrubber-rc200",
+    "carpet-care"
+   ],
+   "cited": [
+    "extractor-hx45"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 368,
+    "output_tokens": 84,
+    "latency_ms": 6935
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 328,
+    "output_tokens": 62,
+    "latency_ms": 6894
+   },
+   {
+    "step": "draft",
+    "input_tokens": 536,
+    "output_tokens": 88,
+    "latency_ms": 7083
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-near-1",
+  "fingerprint": "688da164a32882d8",
+  "at": "2026-12-14T12:22:50.206173Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "quote-process",
+    "quote-validity",
+    "recurring-discount"
+   ],
+   "cited": [
+    "quote-validity"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 372,
+    "output_tokens": 66,
+    "latency_ms": 6886
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 332,
+    "output_tokens": 50,
+    "latency_ms": 7013
+   },
+   {
+    "step": "draft",
+    "input_tokens": 556,
+    "output_tokens": 109,
+    "latency_ms": 7214
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-near-2",
+  "fingerprint": "60d3ca53607ae789",
+  "at": "2026-12-14T12:23:11.095856Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "late-arrival",
+    "cancellation",
+    "reschedule-notice"
+   ],
+   "cited": [
+    "late-arrival"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 376,
+    "output_tokens": 73,
+    "latency_ms": 6839
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 337,
+    "output_tokens": 66,
+    "latency_ms": 6961
+   },
+   {
+    "step": "draft",
+    "input_tokens": 551,
+    "output_tokens": 118,
+    "latency_ms": 7006
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-near-3",
+  "fingerprint": "9eb377f8d1c534c5",
+  "at": "2026-12-14T12:23:31.772229Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "reschedule-notice",
+    "booking-hours",
+    "holidays"
+   ],
+   "cited": [
+    "reschedule-notice"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 371,
+    "output_tokens": 57,
+    "latency_ms": 6632
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 332,
+    "output_tokens": 39,
+    "latency_ms": 7445
+   },
+   {
+    "step": "draft",
+    "input_tokens": 535,
+    "output_tokens": 124,
+    "latency_ms": 6503
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-near-4",
+  "fingerprint": "74d82659f73d4266",
+  "at": "2026-12-14T12:23:53.079079Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "waste-removal",
+    "green-products",
+    "purchase-order"
+   ],
+   "cited": []
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 377,
+    "output_tokens": 51,
+    "latency_ms": 6890
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 338,
+    "output_tokens": 60,
+    "latency_ms": 7320
+   },
+   {
+    "step": "draft",
+    "input_tokens": 552,
+    "output_tokens": 101,
+    "latency_ms": 7013
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
   "case_id": "r-para-1",
   "fingerprint": "51db97464374f563",
   "at": "2026-12-14T12:06:35.495512Z",
@@ -1004,6 +1353,45 @@
     "input_tokens": 553,
     "output_tokens": 172,
     "latency_ms": 749
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-two-1",
+  "fingerprint": "5d354ac902afecad",
+  "at": "2026-12-14T12:24:14.174710Z",
+  "commit": "227e18a",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "quality-reclean",
+    "after-hours",
+    "washroom-supplies"
+   ],
+   "cited": [
+    "quality-reclean"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 388,
+    "output_tokens": 51,
+    "latency_ms": 6942
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 349,
+    "output_tokens": 68,
+    "latency_ms": 6750
+   },
+   {
+    "step": "draft",
+    "input_tokens": 559,
+    "output_tokens": 192,
+    "latency_ms": 7309
    }
   ],
   "error": null

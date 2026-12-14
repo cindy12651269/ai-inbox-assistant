@@ -96,10 +96,12 @@ The whole flow with hybrid retrieval (nomic-embed-text) at the tuned similarity.
 | Backend | Cases run | Cites a gold passage | Also cites another passage | No answer, but cites | No draft |
 | --- | --- | --- | --- | --- | --- |
 | keyword-baseline-v1 | 20/20 | 11/17 (65%) | 6/17 (35%) | 3/3 (100%) | 0 |
+| openai/gpt-oss-20b | 16/20 | 12/16 (75%) | 1/16 (6%) | n/a | 0 |
 
 | Backend | Tokens | Median latency per case | Paid | Measured tokens × Groq list price |
 | --- | --- | --- | --- | --- |
 | keyword-baseline-v1 | none (no model) | 0.00 s | $0 | none (no model) |
+| openai/gpt-oss-20b | 20060 in, 4120 out | 20.49 s | $0 | $0.0049 (estimate) |
 
 ## Document fields
 
