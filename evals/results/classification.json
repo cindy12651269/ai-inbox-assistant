@@ -648,5 +648,655 @@
    }
   ],
   "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "complaint-1",
+  "fingerprint": "4aab993052b4686e",
+  "at": "2026-12-14T12:01:12.163219Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "high"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 375,
+    "output_tokens": 51,
+    "latency_ms": 539
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 336,
+    "output_tokens": 49,
+    "latency_ms": 282
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "complaint-2",
+  "fingerprint": "577ecf10ec9f9c8e",
+  "at": "2026-12-14T12:01:28.135149Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "high"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 377,
+    "output_tokens": 47,
+    "latency_ms": 344
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 338,
+    "output_tokens": 69,
+    "latency_ms": 611
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "complaint-3",
+  "fingerprint": "c742d600e104dfd0",
+  "at": "2026-12-14T12:01:44.109573Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 383,
+    "output_tokens": 49,
+    "latency_ms": 342
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 344,
+    "output_tokens": 80,
+    "latency_ms": 612
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "complaint-4",
+  "fingerprint": "9b32cb64cd5e225a",
+  "at": "2026-12-14T12:02:00.138679Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 384,
+    "output_tokens": 51,
+    "latency_ms": 530
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 345,
+    "output_tokens": 49,
+    "latency_ms": 477
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "complaint-5",
+  "fingerprint": "a718dc6cead303e0",
+  "at": "2026-12-14T12:02:16.366130Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "high"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 383,
+    "output_tokens": 51,
+    "latency_ms": 647
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 344,
+    "output_tokens": 48,
+    "latency_ms": 557
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "invoice-1",
+  "fingerprint": "f3797f78b9b3e8c4",
+  "at": "2026-12-14T12:02:49.004633Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "invoice",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 376,
+    "output_tokens": 52,
+    "latency_ms": 582
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 336,
+    "output_tokens": 48,
+    "latency_ms": 504
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "invoice-2",
+  "fingerprint": "fc5ff0b5f0cbd73a",
+  "at": "2026-12-14T12:03:05.057700Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "invoice",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 373,
+    "output_tokens": 72,
+    "latency_ms": 521
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 333,
+    "output_tokens": 47,
+    "latency_ms": 510
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "invoice-3",
+  "fingerprint": "65802795188a81d1",
+  "at": "2026-12-14T12:03:21.349652Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "other",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 374,
+    "output_tokens": 119,
+    "latency_ms": 804
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 334,
+    "output_tokens": 41,
+    "latency_ms": 467
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "invoice-4",
+  "fingerprint": "cc849a6948bacbdd",
+  "at": "2026-12-14T12:03:37.366617Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "invoice",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 379,
+    "output_tokens": 58,
+    "latency_ms": 687
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 339,
+    "output_tokens": 45,
+    "latency_ms": 304
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "invoice-5",
+  "fingerprint": "e2c56f726e31b260",
+  "at": "2026-12-14T12:03:53.170199Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "high"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 380,
+    "output_tokens": 105,
+    "latency_ms": 546
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 341,
+    "output_tokens": 60,
+    "latency_ms": 233
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "other-1",
+  "fingerprint": "f00942d023f25d4a",
+  "at": "2026-12-14T12:05:28.419644Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 370,
+    "output_tokens": 58,
+    "latency_ms": 580
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 330,
+    "output_tokens": 51,
+    "latency_ms": 217
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "other-2",
+  "fingerprint": "053070a25a6ec04f",
+  "at": "2026-12-14T12:05:44.177859Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "other",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 373,
+    "output_tokens": 60,
+    "latency_ms": 529
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 333,
+    "output_tokens": 45,
+    "latency_ms": 207
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "other-3",
+  "fingerprint": "d2d63f6cbca55132",
+  "at": "2026-12-14T12:06:00.317977Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "other",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 371,
+    "output_tokens": 68,
+    "latency_ms": 612
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 331,
+    "output_tokens": 69,
+    "latency_ms": 508
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "other-4",
+  "fingerprint": "27554e7766aecd14",
+  "at": "2026-12-14T12:06:16.396475Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "other",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 372,
+    "output_tokens": 77,
+    "latency_ms": 567
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 332,
+    "output_tokens": 49,
+    "latency_ms": 495
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "other-5",
+  "fingerprint": "5378f3a0c1bffdcb",
+  "at": "2026-12-14T12:06:33.001818Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "complaint",
+   "urgency": "urgent"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 378,
+    "output_tokens": 74,
+    "latency_ms": 1149
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 339,
+    "output_tokens": 35,
+    "latency_ms": 436
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "quote-1",
+  "fingerprint": "c6611c39cdeae509",
+  "at": "2026-12-14T11:59:51.691456Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 378,
+    "output_tokens": 52,
+    "latency_ms": 571
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 338,
+    "output_tokens": 55,
+    "latency_ms": 473
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "quote-2",
+  "fingerprint": "8edcef2e15755c58",
+  "at": "2026-12-14T12:00:07.924584Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 377,
+    "output_tokens": 47,
+    "latency_ms": 723
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 337,
+    "output_tokens": 39,
+    "latency_ms": 479
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "quote-3",
+  "fingerprint": "a09100fa37f301a5",
+  "at": "2026-12-14T12:00:24.441493Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 392,
+    "output_tokens": 90,
+    "latency_ms": 956
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 352,
+    "output_tokens": 71,
+    "latency_ms": 533
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "quote-4",
+  "fingerprint": "0d897c963e49720b",
+  "at": "2026-12-14T12:00:40.723158Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "quote",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 374,
+    "output_tokens": 58,
+    "latency_ms": 650
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 334,
+    "output_tokens": 49,
+    "latency_ms": 612
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "quote-5",
+  "fingerprint": "d28e7d8a1b2a0aea",
+  "at": "2026-12-14T12:00:56.324941Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "quote",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 384,
+    "output_tokens": 54,
+    "latency_ms": 339
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 344,
+    "output_tokens": 55,
+    "latency_ms": 240
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "scheduling-1",
+  "fingerprint": "064a32132f107389",
+  "at": "2026-12-14T12:04:09.007854Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "scheduling",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 368,
+    "output_tokens": 59,
+    "latency_ms": 515
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 329,
+    "output_tokens": 46,
+    "latency_ms": 301
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "scheduling-2",
+  "fingerprint": "e255c0167888d2c3",
+  "at": "2026-12-14T12:04:24.800650Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "scheduling",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 374,
+    "output_tokens": 48,
+    "latency_ms": 351
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 335,
+    "output_tokens": 36,
+    "latency_ms": 429
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "scheduling-3",
+  "fingerprint": "9f201bb9247159e8",
+  "at": "2026-12-14T12:04:40.741334Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "scheduling",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 376,
+    "output_tokens": 106,
+    "latency_ms": 451
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 337,
+    "output_tokens": 47,
+    "latency_ms": 477
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "scheduling-4",
+  "fingerprint": "c91a85c4413a9238",
+  "at": "2026-12-14T12:04:56.502232Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "scheduling",
+   "urgency": "normal"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 382,
+    "output_tokens": 90,
+    "latency_ms": 506
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 343,
+    "output_tokens": 54,
+    "latency_ms": 229
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "scheduling-5",
+  "fingerprint": "5bfd9914f8d3be58",
+  "at": "2026-12-14T12:05:12.600802Z",
+  "commit": "3f700bc",
+  "output": {
+   "category": "scheduling",
+   "urgency": "low"
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 381,
+    "output_tokens": 73,
+    "latency_ms": 576
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 342,
+    "output_tokens": 47,
+    "latency_ms": 510
+   }
+  ],
+  "error": null
  }
 ]

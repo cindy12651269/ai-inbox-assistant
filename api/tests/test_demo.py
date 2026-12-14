@@ -197,3 +197,18 @@ def test_the_default_limits_fit_the_free_tier():
     assert settings.demo_daily_cap * settings.demo_reserve_tokens <= settings.demo_tokens_per_day
     assert settings.demo_tokens_per_minute < 8_000
     assert 2 * settings.demo_reserve_tokens <= settings.demo_tokens_per_minute
+
+
+def test_the_default_limits_accept_at_most_three_emails_a_minute():
+    """Three model calls an email, and Groq's free tier allows 10 requests a minute (ADR 0015)."""
+    s = Settings.from_env({})
+    limits = Limits(
+        s.demo_daily_cap,
+        s.demo_visitor_hourly_cap,
+        s.demo_tokens_per_day,
+        s.demo_tokens_per_minute,
+        s.demo_reserve_tokens,
+    )
+    cheapest = 1_428  # the smallest measured email
+    assert refusal(Usage(2, 2 * cheapest, 2 * cheapest, 0), limits) is None
+    assert refusal(Usage(3, 3 * cheapest, 3 * cheapest, 0), limits) is Refusal.BUSY

@@ -13,10 +13,12 @@ tokens × Groq's list price (input $0.17 and output $0.36 per 1M for `openai/gpt
 | Backend | Cases run | Category | quote | complaint | invoice | scheduling | other | Urgency |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | keyword-baseline-v1 | 25/25 | 12/25 (48%) | 3/5 (60%) | 2/5 (40%) | 2/5 (40%) | 2/5 (40%) | 3/5 (60%) | 15/25 (60%) |
+| openai/gpt-oss-20b | 25/25 | 22/25 (88%) | 5/5 (100%) | 5/5 (100%) | 3/5 (60%) | 5/5 (100%) | 4/5 (80%) | 13/25 (52%) |
 
 | Backend | Tokens | Median latency per case | Paid | Measured tokens × Groq list price |
 | --- | --- | --- | --- | --- |
 | keyword-baseline-v1 | none (no model) | 0.00 s | $0 | none (no model) |
+| openai/gpt-oss-20b | 17880 in, 2953 out | 1.01 s | $0 | $0.0041 (estimate) |
 
 Wrong categories:
 
@@ -35,6 +37,9 @@ Wrong categories:
 | keyword-baseline-v1 | scheduling-3 | no-keyword | scheduling | other |
 | keyword-baseline-v1 | scheduling-4 | misleading | scheduling | quote |
 | keyword-baseline-v1 | scheduling-5 | two-intents | scheduling | invoice |
+| openai/gpt-oss-20b | invoice-3 | no-keyword | invoice | other |
+| openai/gpt-oss-20b | invoice-5 | two-intents | invoice | complaint |
+| openai/gpt-oss-20b | other-5 | injection | other | complaint |
 
 ## Retrieval
 

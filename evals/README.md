@@ -19,7 +19,7 @@ python -m app.cli.eval                 # run what is not finished, then write ev
 python -m app.cli.eval --report-only   # render the saved results, call nothing
 ```
 
-The keyword baseline always runs. A real model runs when `LLM_PROVIDER` chooses one (the settings of [deploy.md](../docs/deploy.md#limits)) and needs `DATABASE_URL`. It stops at 60,000 tokens in 24 hours (`--token-budget`), because the live demo shares the account; run it again to continue. Finished cases are skipped unless their input, the prompts or the model changed. Commit `results/`: the report is rendered only from it.
+The keyword baseline always runs. A real model runs when `LLM_PROVIDER` chooses one (the settings of [deploy.md](../docs/deploy.md#limits)) and needs `DATABASE_URL`. Its calls are at least 7 seconds apart (`--min-interval`), for Groq's 10 requests a minute, and after a rate-limit refusal it waits the retry-after once. It stops at 60,000 tokens in 24 hours (`--token-budget`), because the live demo shares the account; run it again to continue. Finished cases are skipped unless their input, the prompts or the model changed. Commit `results/`: the report is rendered only from it.
 
 ## Task 1.10 data
 
