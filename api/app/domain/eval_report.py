@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from app.domain.eval_cases import ClassificationCase, RetrievalCase
 from app.domain.eval_run import Result
+from app.domain.ocr_eval import ITEMS
 from app.domain.triage import Category
 
 # List prices in USD per 1M input and output tokens. A model that is not here gets no estimate.
@@ -217,6 +218,76 @@ def render_citation(cases: Sequence[RetrievalCase], results: Sequence[Result]) -
     )
     intro = "The whole flow with hybrid retrieval at the tuned similarity.\n"
     return "\n".join(["## Citation\n", intro, table(header, rows), table(("Backend", *USAGE_HEADER), usage)])
+
+
+def render_documents(groups: dict[str, str], doc_types: dict[str, str], results: Sequence[Result]) -> str:
+    """`groups` and `doc_types` are by file name. A failed document has every item wrong."""
+    backends = sorted({r.backend for r in results})
+    if not backends:
+        return "## Document fields\n\nNot run yet.\n"
+    summary, by_item, by_group, wrong = [], [], [], []
+    kinds = sorted(set(doc_types.values()))
+    names = list(dict.fromkeys(groups.values()))
+
+    def accuracy(rows: Sequence[Result]) -> str:
+        return share(sum(len(ITEMS) - len(r.output["wrong"]) for r in rows), len(ITEMS) * len(rows))
+
+    for backend in backends:
+        mine = [r for r in results if r.backend == backend and r.case_id in groups]
+        skipped = sum(len(r.output["wrong"]) for r in mine if r.output["validated"])
+        latency = statistics.median(r.output["latency_ms"] for r in mine)
+        calls = [c for r in mine for c in r.calls]
+        counts = [(c.input_tokens, c.output_tokens) for c in calls]
+        if any(i is None or o is None for i, o in counts):
+            tokens = "unknown"
+        else:
+            tokens = str(sum(i + o for i, o in counts))
+        summary.append(
+            [
+                backend,
+                f"{len(mine)}/{len(groups)}",
+                accuracy(mine),
+                *(accuracy([r for r in mine if doc_types[r.case_id] == k]) for k in kinds),
+                share(sum(r.output["validated"] for r in mine), len(mine)),
+                str(skipped),
+                str(sum(r.output["failed"] for r in mine)),
+                tokens,
+                f"{latency / 1000:.2f} s",
+                "$0",
+            ]
+        )
+        by_item.append(
+            [backend, *(share(sum(i not in r.output["wrong"] for r in mine), len(mine)) for i in ITEMS)]
+        )
+        by_group.append([backend, *(accuracy([r for r in mine if groups[r.case_id] == g]) for g in names)])
+        for r in mine:
+            if r.output["wrong"]:
+                result = "validated (skipped review)" if r.output["validated"] else "sent to review"
+                wrong.append([backend, r.case_id, ", ".join(r.output["wrong"]), result])
+    header = (
+        "Backend",
+        "Cases run",
+        "Field accuracy",
+        *(f"{k} fields" for k in kinds),
+        "Auto-validated",
+        "Wrong values that skipped review",
+        "Failed",
+        "Tokens",
+        "Median latency",
+        "Paid",
+    )
+    parts = [
+        "## Document fields\n",
+        f"Each document has {len(ITEMS)} items: its fields and its type.\n",
+        table(header, summary),
+        "By item:\n",
+        table(("Backend", *ITEMS), by_item),
+        "By source:\n",
+        table(("Backend", *names), by_group),
+        "Documents with a wrong item:\n",
+        table(("Backend", "Document", "Wrong items", "Result"), wrong) if wrong else "None.\n",
+    ]
+    return "\n".join(parts)
 
 
 def render(sections: Sequence[str], *, run_dates: str) -> str:

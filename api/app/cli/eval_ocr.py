@@ -13,9 +13,10 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -44,11 +45,18 @@ def no_audit(name: str, call: ModelCall) -> None:
     """For a backend that makes no model call."""
 
 
-def evaluate(label: str, backend: OcrBackend, audit: Audit = no_audit) -> BackendReport:
+def evaluate(
+    label: str,
+    backend: OcrBackend,
+    audit: Audit = no_audit,
+    cases: Mapping[str, tuple[bytes, Mapping[str, Any]]] | None = None,  # default: the five fixtures
+) -> BackendReport:
     """Skipped only if the first document finds the backend unavailable. A later failure counts as
     errors, so a wrong value that was already seen is never hidden behind "skipped"."""
     scores: list[DocumentScore] = []
-    for name, expected in gold().items():
+    if cases is None:
+        cases = {name: (document_bytes(name), expected) for name, expected in gold().items()}
+    for name, (content, expected) in cases.items():
         calls: list[ModelCall] = []
 
         def on_call(call: ModelCall, name: str = name, calls: list[ModelCall] = calls) -> None:
@@ -57,7 +65,7 @@ def evaluate(label: str, backend: OcrBackend, audit: Audit = no_audit) -> Backen
 
         started = time.monotonic()
         try:
-            reading = read_document(backend, document_bytes(name), PDF, on_call)
+            reading = read_document(backend, content, PDF, on_call)
         except SQLAlchemyError:
             raise  # the audit row was not written: stop, do not call the model again
         except Exception as exc:
