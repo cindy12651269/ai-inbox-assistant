@@ -1,5 +1,7 @@
 # Deploying the public demo
 
+Live: <https://ai-inbox-demo.onrender.com>
+
 Free hosting: the app on Render, Postgres with pgvector on Neon, the model on Groq. Nothing needs a payment method. Design and limits: [ADR 0015](decisions/0015-public-demo.md).
 
 ## Before you start
@@ -34,6 +36,8 @@ It tells the per-visitor limit where the visitor's address is. Render does not d
 2. In the Render logs, find `x-forwarded-for entries: N`.
 3. Set `DEMO_PROXY_HOPS` to `N` and redeploy.
 
+On Render (Oregon, 2026-12) the log showed 3, so the live demo runs with `DEMO_PROXY_HOPS=3`.
+
 At `0` the limit goes by the address of Render's proxy, so visitors are likely to share one limit of 5 emails an hour: safe but tight.
 
 ## 5. Check it
@@ -43,6 +47,16 @@ python3 scripts/smoke_demo.py https://<your-service>.onrender.com
 ```
 
 It sends one synthetic email and expects a cited draft. Then time a first visit after 15 idle minutes, and update the sentence about the cold start on the page.
+
+## Cold start
+
+Measured once on the live demo (2026-12-14, after a night idle; Render and Neon both in Oregon), from the first request:
+
+| Step | Seconds |
+|---|---|
+| Page arrives | 42.6 |
+| Demo usable (page, assets, session started) | 50.4 |
+| Cited draft for one email | 54.6 |
 
 ## What the free plans mean
 
