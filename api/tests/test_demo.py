@@ -12,14 +12,29 @@ from app.config import Settings
 from app.db.audit import record
 from app.db.base import Base
 from app.db.models import AuditLog, DemoSession, DemoUsage
-from app.domain.demo import Limits, Refusal, Usage, hash_address, read_visitor, refusal, sign_visitor
+from app.domain.demo import (
+    CALLS_PER_EMAIL,
+    Limits,
+    Refusal,
+    Usage,
+    hash_address,
+    read_visitor,
+    refusal,
+    sign_visitor,
+)
+from app.flow.state import LLM_CALLS_PER_RUN
 from app.services import demo
 from tests.demo_factories import NOW, audit_ids, fill_org, org_rows
 
 SECRET = "s" * 32
 TTL = timedelta(hours=24)
 LIMITS = Limits(
-    daily_emails=30, visitor_hourly_emails=5, daily_tokens=140_000, minute_tokens=8000, reserve_tokens=4000
+    daily_emails=30,
+    visitor_hourly_emails=5,
+    daily_tokens=140_000,
+    minute_tokens=8000,
+    reserve_tokens=4000,
+    daily_requests=1000,
 )
 IDLE = Usage(0, 0, 0, 0)
 
@@ -185,7 +200,7 @@ def test_demo_settings_need_a_secret_and_bound_each_call():
     with pytest.raises(ValueError):
         Settings.from_env({"DEMO_MODE": "true", "DEMO_SECRET": "short"})
     on = Settings.from_env({"DEMO_MODE": "true", "DEMO_SECRET": SECRET})
-    assert on.demo_daily_cap == 40 and on.llm_max_output_tokens == 1024 and SECRET not in repr(on)
+    assert on.demo_daily_cap == 25 and on.llm_max_output_tokens == 1024 and SECRET not in repr(on)
     off = Settings.from_env({})
     assert not off.demo_mode and off.llm_max_output_tokens is None and off.llm_reasoning_effort is None
     with pytest.raises(ValueError):
@@ -208,7 +223,20 @@ def test_the_default_limits_accept_at_most_three_emails_a_minute():
         s.demo_tokens_per_day,
         s.demo_tokens_per_minute,
         s.demo_reserve_tokens,
+        s.demo_requests_per_day,
     )
     cheapest = 1_428  # the smallest measured email
     assert refusal(Usage(2, 2 * cheapest, 2 * cheapest, 0), limits) is None
     assert refusal(Usage(3, 3 * cheapest, 3 * cheapest, 0), limits) is Refusal.BUSY
+
+
+def test_requests_a_day_are_guarded_even_with_a_higher_email_cap():
+    assert CALLS_PER_EMAIL == LLM_CALLS_PER_RUN - 1  # the fourth is the local query embedding
+    limits = replace(LIMITS, daily_emails=1000, daily_requests=75)
+    assert refusal(replace(IDLE, day_emails=24), limits) is None
+    assert refusal(replace(IDLE, day_emails=25), limits) is Refusal.DAILY
+
+
+def test_the_default_day_fits_the_request_limit():
+    s = Settings.from_env({})
+    assert s.demo_daily_cap * CALLS_PER_EMAIL <= s.demo_requests_per_day <= 75

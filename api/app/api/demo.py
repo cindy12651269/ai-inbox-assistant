@@ -259,6 +259,7 @@ def submit(
         daily_tokens=settings.demo_tokens_per_day,
         minute_tokens=settings.demo_tokens_per_minute,
         reserve_tokens=settings.demo_reserve_tokens,
+        daily_requests=settings.demo_requests_per_day,
     )
     address = hash_address(settings.demo_secret, _address(request, settings.demo_proxy_hops))
     # Asked first, so that a refused new visitor does not use up one of the day's emails.

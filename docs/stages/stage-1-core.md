@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | parts 1–8: data, harness, suites, results | In Progress |
+| 1.10 v1 evaluation | #14 | parts 1–9: data, harness, suites, results | In Progress |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -551,3 +551,7 @@ Vector alone found 15/17 gold passages in the top 3, hybrid 13/17, full-text 12/
 ### 2026-12-14 — 1.10 evaluation, part 8: request limit (#14)
 
 Groq allows 10 requests a minute. The eval now spaces its calls 7 seconds apart and waits out one refusal; the demo still never retries, and its token limit already keeps it to 3 emails a minute ([ADR 0015](../decisions/0015-public-demo.md)). `gpt-oss-20b` classified 22 of 25; citation is 6 of 20 run.
+
+### 2026-12-14 — 1.10 evaluation, part 9: requests a day (#14)
+
+Groq allows this account 100 requests a day. The demo now takes 25 emails a day and guards 75 requests; the eval stops at 60 requests a run and says what is left. Citation: 16 of 20 run.

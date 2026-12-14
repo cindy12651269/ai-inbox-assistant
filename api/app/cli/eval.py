@@ -4,8 +4,9 @@ Each finished case is saved at once, and a later run skips it unless its input, 
 changed. A real model runs only if LLM_PROVIDER chooses one, and needs DATABASE_URL, because every
 call writes an audit row. Its calls are spaced (--min-interval), and after a rate-limit refusal the
 eval waits the provider's retry-after and calls once more. It stops before the token budget of the
-last 24 hours is exceeded, and on any other failed call; run it again to continue. The keyword
-baseline always runs.
+last 24 hours is exceeded, at --max-requests calls in one run, and on any other failed call; run it
+again to continue. It ends by saying what is left, e.g. "citation: 4 cases left" or
+"citation COMPLETE". The keyword baseline always runs.
 
 The retrieval and citation suites need Postgres with pgvector (DATABASE_URL, migrated), and are
 skipped without it. EMBEDDING_PROVIDER=ollama adds a real embedding model to the hashing baseline.
@@ -14,7 +15,7 @@ The documents suite runs Tesseract, and the Ollama vision model if OLLAMA_VISION
 (whatever LLM_PROVIDER says; it needs DATABASE_URL).
 
 Usage: python -m app.cli.eval [--suite classification|retrieval|citation|documents|all] [--token-budget N]
-       [--min-interval SECONDS] [--report-only]
+       [--min-interval SECONDS] [--max-requests N] [--report-only]
 """
 
 from __future__ import annotations
@@ -34,7 +35,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.cli import eval_documents, eval_retrieval
-from app.cli.eval_pacing import MIN_INTERVAL_S, PacedLLM, Pacer
+from app.cli.eval_pacing import (
+    MAX_REQUESTS,
+    MIN_INTERVAL_S,
+    PacedLLM,
+    Pacer,
+    RequestCapReached,
+    retry_after,
+)
 from app.config import Settings
 from app.db.audit import record
 from app.db.session import make_engine, make_sessionmaker
@@ -70,6 +78,16 @@ SUITES = ("classification", "retrieval", "citation", "documents")
 
 class StopRun(RuntimeError):
     """The batch cannot go on; what is finished is saved."""
+
+
+def stop_reason(case_id: str, exc: Exception) -> StopRun:
+    if isinstance(exc, RequestCapReached):
+        return StopRun("--max-requests reached during a retry")
+    if isinstance(exc, LLMRateLimited):
+        return StopRun(
+            f"{case_id}: the provider's rate limit (429); it asks to wait {retry_after(exc):.0f} s"
+        )
+    return StopRun(f"{case_id}: the call failed ({type(exc).__name__})")
 
 
 class Store:
@@ -116,7 +134,9 @@ class Runner:
         pacer: Pacer | None = None,
     ) -> None:
         self.settings, self.store, self.sessions, self.budget = settings, store, sessions, budget
-        self.llm = llm if llm.is_baseline else PacedLLM(llm, pacer or Pacer(0), self._refused)
+        self.pacer = pacer or Pacer(0)
+        self.llm = llm if llm.is_baseline else PacedLLM(llm, self.pacer, self._refused)
+        self.left: int | None = None  # cases of the last suite still to run
         self.commit = _commit()
 
     def _refused(self, request: LLMRequest) -> None:
@@ -149,9 +169,12 @@ class Runner:
         )
         return fingerprint(self.llm.model, config, *parts)
 
-    def before_case(self) -> None:
+    def before_case(self, calls: int) -> None:
+        """Stop here rather than start a case of `calls` requests that cannot finish."""
         if self.llm.is_baseline:
             return
+        if not self.pacer.has_room(calls):
+            raise StopRun(f"--max-requests {self.pacer.max_requests} reached")
         if not within_budget(self.store.spend(), datetime.now(UTC), budget=self.budget, reserve=CASE_RESERVE):
             raise StopRun(f"the budget of {self.budget} tokens in 24 hours is used up")
 
@@ -195,12 +218,16 @@ def run_classification(runner: Runner, cases: Sequence[ClassificationCase]) -> N
     """The flow's first two steps on each email. An unusable reply is a wrong answer; a failed call
     stops the batch and leaves the case unfinished."""
     deps = runner.deps(kb=None)
+    done = runner.store.results("classification")
+    pending = []
     for case in cases:
         view = MessageView(uuid.uuid4(), ORG_ID, SENDER, case.subject, case.body)
         mark = runner.mark(prompts.CLASSIFY_SYSTEM, prompts.URGENCY_SYSTEM, prompts.email_section(view))
-        if is_finished(runner.store.results("classification"), runner.llm.model, case.id, mark):
-            continue
-        runner.before_case()
+        if not is_finished(done, runner.llm.model, case.id, mark):
+            pending.append((case, view, mark))
+    runner.left = len(pending)
+    for case, view, mark in pending:
+        runner.before_case(2)
         audit = AuditBuffer()
         state = {"message": view}
         output, error = None, None
@@ -229,7 +256,7 @@ def run_classification(runner: Runner, cases: Sequence[ClassificationCase]) -> N
                     output["urgency"] = level.level.value
         except Exception as exc:
             runner.finish_calls(audit)
-            raise StopRun(f"{case.id}: the call failed ({type(exc).__name__})") from exc
+            raise stop_reason(case.id, exc) from exc
         runner.store.save(
             "classification",
             Result(
@@ -243,6 +270,19 @@ def run_classification(runner: Runner, cases: Sequence[ClassificationCase]) -> N
                 error=error,
             ),
         )
+        runner.left -= 1
+
+
+def outcome(suite: str, runner: Runner) -> str:
+    """COMPLETE is only said of a real model, so that a run without one cannot look finished."""
+    if runner.left is None:
+        return f"{suite}: not run"
+    if runner.left:
+        baseline = " (keyword baseline; no real model ran)" if runner.llm.is_baseline else ""
+        return f"{suite}: {runner.left} cases left{baseline}"
+    if runner.llm.is_baseline:
+        return f"{suite}: {runner.llm.model} done"
+    return f"{suite} COMPLETE ({runner.llm.model})"
 
 
 def write_report(evals: Path, store: Store) -> str:
@@ -329,6 +369,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--min-interval", type=float, default=MIN_INTERVAL_S, help="seconds between real-model calls"
     )
+    parser.add_argument("--max-requests", type=int, default=MAX_REQUESTS, help="real-model calls in this run")
     parser.add_argument("--report-only", action="store_true", help="render saved results, run nothing")
     args = parser.parse_args(argv)
 
@@ -350,17 +391,19 @@ def main(argv: list[str] | None = None) -> None:
         print("retrieval and citation skipped: they need DATABASE_URL to name a Postgres database")
     embedders = _embedders(settings) if postgres and {"retrieval", "citation"} & set(wanted) else []
 
-    pacer = Pacer(args.min_interval)
+    pacer = Pacer(args.min_interval, max_requests=args.max_requests)
 
     def runner(llm: LLMProvider) -> Runner:
         return Runner(llm, settings, store, sessions, budget=args.token_budget, pacer=pacer)
 
     stopped = None
+    ran: dict[str, Runner] = {}  # suite -> the runner of its last, so the real, model
     try:
         if "classification" in wanted:
             for llm in backends:
                 print(f"classification: {llm.model}")
-                run_classification(runner(llm), cases)
+                ran["classification"] = runner(llm)
+                run_classification(ran["classification"], cases)
         if "retrieval" in wanted:
             for embedder in embedders:
                 print(f"retrieval: {embedder.model}")
@@ -371,7 +414,8 @@ def main(argv: list[str] | None = None) -> None:
             threshold = tuned_threshold(store, EVALS_DIR, embedder)
             for llm in backends:
                 print(f"citation: {llm.model} with {embedder.model}")
-                eval_retrieval.run_citation(runner(llm), embedder, EVALS_DIR, threshold=threshold)
+                ran["citation"] = runner(llm)
+                eval_retrieval.run_citation(ran["citation"], embedder, EVALS_DIR, threshold=threshold)
         if "documents" in wanted:
             _run_documents(settings, runner(KeywordLLM()))
     except StopRun as exc:
@@ -382,7 +426,14 @@ def main(argv: list[str] | None = None) -> None:
     write_report(EVALS_DIR, store)
     print(f"report written to {EVALS_DIR / 'report.md'}")
     if stopped:
-        raise SystemExit(f"stopped: {stopped}. Run again to continue.")
+        print(f"stopped: {stopped}. Run again to continue.")
+    if ran:
+        print(f"model requests in this run: {pacer.requests}")
+    for suite, last in ran.items():
+        print(outcome(suite, last))
+    # Reaching --max-requests is how a run is meant to end; anything else is a failure to a script.
+    if stopped and not stopped.startswith("--max-requests"):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
