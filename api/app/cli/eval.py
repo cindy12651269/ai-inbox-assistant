@@ -2,8 +2,10 @@
 
 Each finished case is saved at once, and a later run skips it unless its input, prompts or model
 changed. A real model runs only if LLM_PROVIDER chooses one, and needs DATABASE_URL, because every
-call writes an audit row. It stops before the token budget of the last 24 hours is exceeded, and on
-any failed call; run it again to continue. The keyword baseline always runs.
+call writes an audit row. Its calls are spaced (--min-interval), and after a rate-limit refusal the
+eval waits the provider's retry-after and calls once more. It stops before the token budget of the
+last 24 hours is exceeded, and on any other failed call; run it again to continue. The keyword
+baseline always runs.
 
 The retrieval and citation suites need Postgres with pgvector (DATABASE_URL, migrated), and are
 skipped without it. EMBEDDING_PROVIDER=ollama adds a real embedding model to the hashing baseline.
@@ -12,7 +14,7 @@ The documents suite runs Tesseract, and the Ollama vision model if OLLAMA_VISION
 (whatever LLM_PROVIDER says; it needs DATABASE_URL).
 
 Usage: python -m app.cli.eval [--suite classification|retrieval|citation|documents|all] [--token-budget N]
-       [--pause SECONDS] [--report-only]
+       [--min-interval SECONDS] [--report-only]
 """
 
 from __future__ import annotations
@@ -21,9 +23,8 @@ import argparse
 import json
 import os
 import subprocess
-import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +34,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.cli import eval_documents, eval_retrieval
+from app.cli.eval_pacing import MIN_INTERVAL_S, PacedLLM, Pacer
 from app.config import Settings
 from app.db.audit import record
 from app.db.session import make_engine, make_sessionmaker
@@ -50,7 +52,7 @@ from app.domain.triage import Classification, Urgency
 from app.flow import prompts
 from app.flow.graph import llm_step
 from app.flow.state import AuditBuffer, FlowDeps, MessageView
-from app.llm.base import LLMConfigError, LLMProvider
+from app.llm.base import LLMConfigError, LLMProvider, LLMRateLimited, LLMRequest
 from app.llm.embeddings import Embedder, HashingEmbedder, make_embedder
 from app.llm.factory import make_llm
 from app.llm.keyword import KeywordLLM
@@ -101,7 +103,7 @@ class Store:
 
 
 class Runner:
-    """Runs one backend: the budget, the pause between cases and the audit rows."""
+    """Runs one backend: the budget, the pacing of its calls and the audit rows."""
 
     def __init__(
         self,
@@ -111,13 +113,31 @@ class Runner:
         sessions: sessionmaker[Session] | None,
         *,
         budget: int = DAILY_BUDGET,
-        pause_s: float = 0,
-        sleep: Callable[[float], None] = time.sleep,
+        pacer: Pacer | None = None,
     ) -> None:
-        self.llm, self.settings, self.store, self.sessions = llm, settings, store, sessions
-        self.budget, self.pause_s, self._sleep = budget, pause_s, sleep
+        self.settings, self.store, self.sessions, self.budget = settings, store, sessions, budget
+        self.llm = llm if llm.is_baseline else PacedLLM(llm, pacer or Pacer(0), self._refused)
         self.commit = _commit()
-        self._ran = False
+
+    def _refused(self, request: LLMRequest) -> None:
+        """The audit row of a call the provider refused. It used no tokens."""
+        if self.sessions is None:
+            return
+        with self.sessions() as session:
+            record(
+                session,
+                actor="system:eval",
+                action="llm.call",
+                entity="eval:rate-limit",
+                model=self.llm.model,
+                refs={
+                    "org_id": ORG_ID,
+                    "step": request.task,
+                    "valid": False,
+                    "error": LLMRateLimited.__name__,
+                },
+            )
+            session.commit()
 
     def mark(self, *parts: object) -> str:
         """The fingerprint of a case for this backend and its settings."""
@@ -134,9 +154,6 @@ class Runner:
             return
         if not within_budget(self.store.spend(), datetime.now(UTC), budget=self.budget, reserve=CASE_RESERVE):
             raise StopRun(f"the budget of {self.budget} tokens in 24 hours is used up")
-        if self._ran:
-            self._sleep(self.pause_s)
-        self._ran = True
 
     def deps(self, **kwargs: Any) -> FlowDeps:
         return FlowDeps(
@@ -162,8 +179,8 @@ class Runner:
                     latency_ms=entry["latency_ms"],
                 )
             )
-            if not self.llm.is_baseline:
-                # A call that failed reports no usage but may have used some.
+            if not self.llm.is_baseline and refs.get("error") != LLMRateLimited.__name__:
+                # A call that failed reports no usage but may have used some; a refused one did not.
                 self.store.spent(entry.get("tokens") or CASE_RESERVE)
         if self.sessions is not None:
             with self.sessions() as session:
@@ -309,7 +326,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--suite", choices=(*SUITES, "all"), default="all")
     parser.add_argument("--token-budget", type=int, default=DAILY_BUDGET, help="tokens in any 24 hours")
-    parser.add_argument("--pause", type=float, default=15.0, help="seconds between real-model cases")
+    parser.add_argument(
+        "--min-interval", type=float, default=MIN_INTERVAL_S, help="seconds between real-model calls"
+    )
     parser.add_argument("--report-only", action="store_true", help="render saved results, run nothing")
     args = parser.parse_args(argv)
 
@@ -331,8 +350,10 @@ def main(argv: list[str] | None = None) -> None:
         print("retrieval and citation skipped: they need DATABASE_URL to name a Postgres database")
     embedders = _embedders(settings) if postgres and {"retrieval", "citation"} & set(wanted) else []
 
+    pacer = Pacer(args.min_interval)
+
     def runner(llm: LLMProvider) -> Runner:
-        return Runner(llm, settings, store, sessions, budget=args.token_budget, pause_s=args.pause)
+        return Runner(llm, settings, store, sessions, budget=args.token_budget, pacer=pacer)
 
     stopped = None
     try:

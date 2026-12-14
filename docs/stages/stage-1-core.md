@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | parts 1–7: data, harness, suites, local results | In Progress |
+| 1.10 v1 evaluation | #14 | parts 1–8: data, harness, suites, results | In Progress |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -547,3 +547,7 @@ First real run of the keyword baseline, hashing retrieval, Tesseract and `qwen3-
 ### 2026-12-14 — 1.10 evaluation, part 7: `nomic-embed-text` retrieval (#14)
 
 Vector alone found 15/17 gold passages in the top 3, hybrid 13/17, full-text 12/17: merging in full-text loses paraphrased questions. The similarity sweep on the dev cases is flat from 0.00 to 0.55, so the current 0.50 is as good as any value there. No mode left an unanswerable email without passages.
+
+### 2026-12-14 — 1.10 evaluation, part 8: request limit (#14)
+
+Groq allows 10 requests a minute. The eval now spaces its calls 7 seconds apart and waits out one refusal; the demo still never retries, and its token limit already keeps it to 3 emails a minute ([ADR 0015](../decisions/0015-public-demo.md)). `gpt-oss-20b` classified 22 of 25; citation is 6 of 20 run.

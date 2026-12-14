@@ -5,12 +5,14 @@ import pytest
 from sqlalchemy import select
 
 from app.cli import eval as eval_cli
+from app.cli.eval_pacing import PacedLLM, Pacer, retry_after
 from app.config import Settings
 from app.db.models import AuditLog
 from app.domain.eval_cases import ClassificationCase
 from app.domain.eval_report import render_classification
 from app.domain.eval_run import Call, Result, Spend, upsert, within_budget
-from app.llm.base import LLMRateLimited, LLMResponse
+from app.domain.triage import Classification
+from app.llm.base import LLMRateLimited, LLMRequest, LLMResponse
 from app.llm.keyword import KeywordLLM
 
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)
@@ -56,6 +58,7 @@ class Fake:
 
 
 def runner(llm, tmp_path, sessions=None, **kwargs):
+    kwargs.setdefault("pacer", Pacer(0, sleep=lambda s: None))
     return eval_cli.Runner(llm, Settings.from_env({}), eval_cli.Store(tmp_path), sessions, **kwargs)
 
 
@@ -86,8 +89,9 @@ def test_a_refused_call_stops_the_run_and_leaves_the_case_unfinished(tmp_path, s
     store = eval_cli.Store(tmp_path)
     assert [r.case_id for r in store.results("classification")] == ["q-1"]
     # Every call was spent and audited, the refused one included.
-    assert [s.tokens for s in store.spend()] == [500, 500, 500, eval_cli.CASE_RESERVE]
-    assert len(session.scalars(select(AuditLog).where(AuditLog.action == "llm.call")).all()) == 4
+    assert [s.tokens for s in store.spend()] == [500, 500, 500]  # the refused calls used none
+    # Three answered calls, the refusal that was waited out, and the one that stopped the run.
+    assert len(session.scalars(select(AuditLog).where(AuditLog.action == "llm.call")).all()) == 5
 
 
 def test_the_token_budget_stops_the_run_before_the_call(tmp_path):
@@ -133,3 +137,68 @@ def test_report_from_saved_results(tmp_path):
     assert "keyword-baseline-v1" in text and (tmp_path / "report.md").read_text() == text
     assert json.loads((tmp_path / "results" / "classification.json").read_text())
     assert not (tmp_path / "results" / "spend.json").exists()  # the baseline costs nothing
+
+
+class Clock:
+    def __init__(self):
+        self.now, self.slept = 0.0, []
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def refused(seconds):
+    cause = RuntimeError("429")
+    cause.response = type("Response", (), {"headers": {"retry-after": seconds}})()
+    error = LLMRateLimited("limit")
+    error.__cause__ = cause
+    return error
+
+
+class Refusing(Fake):
+    def __init__(self, *errors):
+        super().__init__()
+        self.errors = list(errors)
+
+    def complete(self, request):
+        if self.errors:
+            raise self.errors.pop(0)
+        return super().complete(request)
+
+
+REQUEST = LLMRequest(task="classify", system="s", prompt="## Email\nquote", schema=Classification)
+
+
+def test_calls_are_at_least_the_interval_apart():
+    clock = Clock()
+    pacer = Pacer(7, sleep=clock.sleep, clock=lambda: clock.now)
+    pacer.wait()
+    clock.now += 2
+    pacer.wait()
+    clock.now += 30
+    pacer.wait()
+    assert clock.slept == [5]
+
+
+def test_a_refusal_is_waited_out_once():
+    clock, seen = Clock(), []
+    pacer = Pacer(7, sleep=clock.sleep, clock=lambda: clock.now)
+    PacedLLM(Refusing(refused("12")), pacer, seen.append).complete(REQUEST)
+    assert clock.slept == [12] and seen == [REQUEST]
+
+
+def test_a_second_refusal_is_not_waited_out():
+    with pytest.raises(LLMRateLimited):
+        PacedLLM(
+            Refusing(refused("1"), refused("1")), Pacer(0, sleep=lambda s: None), lambda r: None
+        ).complete(REQUEST)
+
+
+def test_a_long_wait_is_a_stop():
+    with pytest.raises(LLMRateLimited):
+        PacedLLM(Refusing(refused("3600")), Pacer(0, sleep=pytest.fail), pytest.fail).complete(REQUEST)
+
+
+def test_without_a_retry_after_the_wait_is_a_minute():
+    assert retry_after(LLMRateLimited("x")) == 60

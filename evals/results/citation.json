@@ -778,5 +778,234 @@
    }
   ],
   "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-para-1",
+  "fingerprint": "51db97464374f563",
+  "at": "2026-12-14T12:06:35.495512Z",
+  "commit": "3f700bc",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "carpet-care",
+    "hard-floor-care",
+    "site-visit"
+   ],
+   "cited": [
+    "carpet-care"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 374,
+    "output_tokens": 65,
+    "latency_ms": 582
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 335,
+    "output_tokens": 49,
+    "latency_ms": 312
+   },
+   {
+    "step": "draft",
+    "input_tokens": 545,
+    "output_tokens": 115,
+    "latency_ms": 332
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-para-2",
+  "fingerprint": "0632b626a39b3780",
+  "at": "2026-12-14T12:06:52.445248Z",
+  "commit": "3f700bc",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "cancellation",
+    "reschedule-notice",
+    "late-payment"
+   ],
+   "cited": [
+    "cancellation"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 380,
+    "output_tokens": 69,
+    "latency_ms": 489
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 341,
+    "output_tokens": 54,
+    "latency_ms": 643
+   },
+   {
+    "step": "draft",
+    "input_tokens": 549,
+    "output_tokens": 110,
+    "latency_ms": 713
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-para-3",
+  "fingerprint": "9c8054091bfde44c",
+  "at": "2026-12-14T12:07:09.374038Z",
+  "commit": "3f700bc",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "credit-note",
+    "late-payment",
+    "green-products"
+   ],
+   "cited": []
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 368,
+    "output_tokens": 126,
+    "latency_ms": 636
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 328,
+    "output_tokens": 62,
+    "latency_ms": 610
+   },
+   {
+    "step": "draft",
+    "input_tokens": 530,
+    "output_tokens": 120,
+    "latency_ms": 582
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-para-4",
+  "fingerprint": "5709ffe2fb8aadb6",
+  "at": "2026-12-14T12:07:25.561851Z",
+  "commit": "3f700bc",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "waste-removal",
+    "late-arrival",
+    "post-construction"
+   ],
+   "cited": []
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 375,
+    "output_tokens": 52,
+    "latency_ms": 502
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 336,
+    "output_tokens": 72,
+    "latency_ms": 301
+   },
+   {
+    "step": "draft",
+    "input_tokens": 549,
+    "output_tokens": 97,
+    "latency_ms": 290
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-para-5",
+  "fingerprint": "27d1a3e2a719efbe",
+  "at": "2026-12-14T12:07:41.872140Z",
+  "commit": "3f700bc",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "hard-floor-care",
+    "carpet-care",
+    "purchase-order"
+   ],
+   "cited": []
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 381,
+    "output_tokens": 55,
+    "latency_ms": 600
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 342,
+    "output_tokens": 48,
+    "latency_ms": 302
+   },
+   {
+    "step": "draft",
+    "input_tokens": 553,
+    "output_tokens": 124,
+    "latency_ms": 315
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-para-6",
+  "fingerprint": "748ecbbd76f7a921",
+  "at": "2026-12-14T12:07:58.598432Z",
+  "commit": "3f700bc",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "property-damage",
+    "lost-item",
+    "disinfection"
+   ],
+   "cited": [
+    "property-damage",
+    "lost-item"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 377,
+    "output_tokens": 46,
+    "latency_ms": 674
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 338,
+    "output_tokens": 48,
+    "latency_ms": 213
+   },
+   {
+    "step": "draft",
+    "input_tokens": 553,
+    "output_tokens": 172,
+    "latency_ms": 749
+   }
+  ],
+  "error": null
  }
 ]
