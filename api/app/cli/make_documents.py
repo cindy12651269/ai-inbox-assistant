@@ -27,6 +27,11 @@ class Spec:
     doc_type: str
     fields: dict[str, str | None]
     scanned: bool = False
+    # How bad the scan is; only used when `scanned`.
+    angle: float = 0.7
+    jpeg_quality: int = 45
+    noise: int = 36
+    scale: float = 1.0  # below 1: a lower scan resolution
 
 
 def _fields(vendor, number, issued, due, total, currency) -> dict[str, str | None]:
@@ -163,13 +168,16 @@ def _scanned_pdf(spec: Spec) -> bytes:
     draw.text((130, 150), spec.title, font=ImageFont.load_default(46), fill=45)
     for n, line in enumerate(spec.lines, start=1):
         draw.text((130, 180 + n * 56), line, font=ImageFont.load_default(28), fill=60)
-    sheet = sheet.rotate(0.7, resample=Image.Resampling.BICUBIC, fillcolor=246)
+    sheet = sheet.rotate(spec.angle, resample=Image.Resampling.BICUBIC, fillcolor=246)
     rng = random.Random(981)
-    noise = Image.frombytes("L", A4_PX, bytes(rng.randrange(0, 36) for _ in range(A4_PX[0] * A4_PX[1])))
+    speckles = bytes(rng.randrange(0, spec.noise) for _ in range(A4_PX[0] * A4_PX[1]))
+    noise = Image.frombytes("L", A4_PX, speckles)
     sheet = ImageChops.subtract(sheet, noise)
 
+    if spec.scale != 1.0:
+        sheet = sheet.resize((round(A4_PX[0] * spec.scale), round(A4_PX[1] * spec.scale)))
     jpeg = io.BytesIO()
-    sheet.save(jpeg, "JPEG", quality=45)
+    sheet.save(jpeg, "JPEG", quality=spec.jpeg_quality)
     out = io.BytesIO()
     canvas = Canvas(out, pagesize=A4, invariant=1)
     canvas.setTitle(spec.filename)
@@ -178,13 +186,13 @@ def _scanned_pdf(spec: Spec) -> bytes:
     return out.getvalue()
 
 
-def write_all(out_dir: Path) -> list[str]:
+def write_all(out_dir: Path, specs: tuple[Spec, ...] = SPECS) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    for spec in SPECS:
+    for spec in specs:
         (out_dir / spec.filename).write_bytes(_scanned_pdf(spec) if spec.scanned else _text_pdf(spec))
-    gold = {s.filename: {"doc_type": s.doc_type, "fields": s.fields} for s in SPECS}
+    gold = {s.filename: {"doc_type": s.doc_type, "fields": s.fields} for s in specs}
     (out_dir / "gold.json").write_text(json.dumps(gold, indent=2) + "\n")
-    return [s.filename for s in SPECS]
+    return [s.filename for s in specs]
 
 
 def main(argv: list[str] | None = None) -> None:
