@@ -176,6 +176,7 @@ def run_citation(runner, embedder: Embedder, evals: Path, *, threshold: float) -
         if "draft" in state:
             sources = {p.id: p.source.removesuffix(".md") for p in state["passages"]}
             output = {
+                "embedder": embedder.model,
                 "retrieved": list(sources.values()),
                 # An id the draft was not given counts as a citation of nothing real.
                 "cited": [sources.get(i, "(unknown)") for i in state["draft"].cited_passage_ids],

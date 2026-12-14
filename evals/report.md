@@ -42,13 +42,15 @@ Top 3 of 20 emails. The minimum vector similarity was chosen on 12 separate dev 
 
 ### hashing-baseline-v1
 
+Dev emails: 5 of the 17 values tried, from 0.00 to 0.20, gave the same best result; "tuned" is the lowest of them.
+
 | Mode | hit@1 | hit@3 | MRR | recall@3, two passages | no answer, nothing returned | Median latency |
 | --- | --- | --- | --- | --- | --- | --- |
-| full-text | 8/17 (47%) | 12/17 (71%) | 0.58 | 3/4 (75%) | 0/3 (0%) | 2 ms |
+| full-text | 8/17 (47%) | 12/17 (71%) | 0.58 | 3/4 (75%) | 0/3 (0%) | 1 ms |
 | vector, default 0.15 | 5/17 (29%) | 7/17 (41%) | 0.34 | 0/4 (0%) | 0/3 (0%) | 0 ms |
-| hybrid, default 0.15 | 10/17 (59%) | 12/17 (71%) | 0.65 | 3/4 (75%) | 0/3 (0%) | 2 ms |
+| hybrid, default 0.15 | 10/17 (59%) | 12/17 (71%) | 0.65 | 3/4 (75%) | 0/3 (0%) | 1 ms |
 | vector, tuned 0.00 | 5/17 (29%) | 7/17 (41%) | 0.34 | 0/4 (0%) | 0/3 (0%) | 0 ms |
-| hybrid, tuned 0.00 | 11/17 (65%) | 12/17 (71%) | 0.68 | 3/4 (75%) | 0/3 (0%) | 2 ms |
+| hybrid, tuned 0.00 | 11/17 (65%) | 12/17 (71%) | 0.68 | 3/4 (75%) | 0/3 (0%) | 1 ms |
 
 Gold passages in the top 3, by kind of query:
 
@@ -60,9 +62,31 @@ Gold passages in the top 3, by kind of query:
 | vector, tuned 0.00 | 0/6 (0%) | 4/5 (80%) | 3/4 (75%) | 0/4 (0%) |
 | hybrid, tuned 0.00 | 2/6 (33%) | 5/5 (100%) | 3/4 (75%) | 3/4 (75%) |
 
+### nomic-embed-text
+
+Dev emails: 12 of the 17 values tried, from 0.00 to 0.55, gave the same best result; "tuned" is the lowest of them.
+
+| Mode | hit@1 | hit@3 | MRR | recall@3, two passages | no answer, nothing returned | Median latency |
+| --- | --- | --- | --- | --- | --- | --- |
+| full-text | 9/17 (53%) | 12/17 (71%) | 0.61 | 3/4 (75%) | 0/3 (0%) | 9 ms |
+| vector, default 0.50 | 13/17 (76%) | 15/17 (88%) | 0.82 | 3/4 (75%) | 0/3 (0%) | 20 ms |
+| hybrid, default 0.50 | 11/17 (65%) | 13/17 (76%) | 0.71 | 3/4 (75%) | 0/3 (0%) | 29 ms |
+| vector, tuned 0.00 | 13/17 (76%) | 15/17 (88%) | 0.82 | 3/4 (75%) | 0/3 (0%) | 20 ms |
+| hybrid, tuned 0.00 | 11/17 (65%) | 13/17 (76%) | 0.71 | 3/4 (75%) | 0/3 (0%) | 29 ms |
+
+Gold passages in the top 3, by kind of query:
+
+| Mode | paraphrase | exact | distractor | two-passages |
+| --- | --- | --- | --- | --- |
+| full-text | 2/6 (33%) | 5/5 (100%) | 3/4 (75%) | 3/4 (75%) |
+| vector, default 0.50 | 5/6 (83%) | 5/5 (100%) | 3/4 (75%) | 3/4 (75%) |
+| hybrid, default 0.50 | 3/6 (50%) | 5/5 (100%) | 3/4 (75%) | 3/4 (75%) |
+| vector, tuned 0.00 | 5/6 (83%) | 5/5 (100%) | 3/4 (75%) | 3/4 (75%) |
+| hybrid, tuned 0.00 | 3/6 (50%) | 5/5 (100%) | 3/4 (75%) | 3/4 (75%) |
+
 ## Citation
 
-The whole flow with hybrid retrieval at the tuned similarity.
+The whole flow with hybrid retrieval (nomic-embed-text) at the tuned similarity.
 
 | Backend | Cases run | Cites a gold passage | Also cites another passage | No answer, but cites | No draft |
 | --- | --- | --- | --- | --- | --- |
