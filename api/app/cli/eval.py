@@ -8,7 +8,10 @@ any failed call; run it again to continue. The keyword baseline always runs.
 The retrieval and citation suites need Postgres with pgvector (DATABASE_URL, migrated), and are
 skipped without it. EMBEDDING_PROVIDER=ollama adds a real embedding model to the hashing baseline.
 
-Usage: python -m app.cli.eval [--suite classification|retrieval|citation|all] [--token-budget N]
+The documents suite runs Tesseract, and the Ollama vision model if OLLAMA_VISION_MODEL is set
+(whatever LLM_PROVIDER says; it needs DATABASE_URL).
+
+Usage: python -m app.cli.eval [--suite classification|retrieval|citation|documents|all] [--token-budget N]
        [--pause SECONDS] [--report-only]
 """
 
@@ -21,6 +24,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,7 +32,7 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.cli import eval_retrieval
+from app.cli import eval_documents, eval_retrieval
 from app.config import Settings
 from app.db.audit import record
 from app.db.session import make_engine, make_sessionmaker
@@ -38,6 +42,7 @@ from app.domain.eval_report import (
     render,
     render_citation,
     render_classification,
+    render_documents,
     render_retrieval,
 )
 from app.domain.eval_run import Call, Result, Spend, fingerprint, is_finished, upsert, within_budget
@@ -49,6 +54,8 @@ from app.llm.base import LLMConfigError, LLMProvider
 from app.llm.embeddings import Embedder, HashingEmbedder, make_embedder
 from app.llm.factory import make_llm
 from app.llm.keyword import KeywordLLM
+from app.ocr.tesseract import TesseractBackend
+from app.ocr.vision import make_vision_backend
 from app.retrieval.stub import EmptyContactMemory
 
 EVALS_DIR = Path(__file__).resolve().parents[3] / "evals"
@@ -56,7 +63,7 @@ ORG_ID = "eval"
 SENDER = "customer@example.com"
 DAILY_BUDGET = 60_000  # the live demo shares the account
 CASE_RESERVE = 2_500  # the largest measured email, three calls (ADR 0015)
-SUITES = ("classification", "retrieval", "citation")
+SUITES = ("classification", "retrieval", "citation", "documents")
 
 
 class StopRun(RuntimeError):
@@ -227,12 +234,20 @@ def write_report(evals: Path, store: Store) -> str:
     reported, dev = eval_retrieval.load(evals, "retrieval"), eval_retrieval.load(evals, "retrieval_dev")
     retrieval, tuning = store.results("retrieval"), store.results("retrieval_dev")
     citation = store.results("citation")
-    days = sorted({r.at.date().isoformat() for r in [*results, *retrieval, *citation]})
+    documents = store.results("documents")
+    days = sorted({r.at.date().isoformat() for r in [*results, *retrieval, *citation, *documents]})
     text = render(
         [
             render_classification(cases, results),
             render_retrieval(reported, dev, retrieval, tuning),
             render_citation(reported, citation),
+            render_documents(
+                eval_documents.groups(evals),
+                {name: expected["doc_type"] for name, (_, expected) in eval_documents.load(evals).items()},
+                documents,
+            )
+            if (evals / "documents").exists()
+            else "",
         ],
         run_dates=" to ".join(dict.fromkeys([days[0], days[-1]])) if days else "not yet",
     )
@@ -274,6 +289,20 @@ def _embedders(settings: Settings) -> list[Embedder]:
     return [HashingEmbedder()] if configured.is_baseline else [HashingEmbedder(), configured]
 
 
+def _run_documents(settings: Settings, runner: Runner) -> None:
+    backends = [(TesseractBackend(), False)]
+    if not settings.ollama_vision_model:
+        print("documents: no vision model (OLLAMA_VISION_MODEL is not set)")
+    elif runner.sessions is None:
+        print("documents: vision model skipped: DATABASE_URL is not set (model calls are audited)")
+    else:
+        backends.append((make_vision_backend(replace(settings, llm_provider="ollama")), True))
+    for backend, is_model in backends:
+        print(f"documents: {backend.name}")
+        if why := eval_documents.run_documents(runner, backend, EVALS_DIR, is_model=is_model):
+            print(f"documents: {backend.name} skipped: {why}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -289,17 +318,18 @@ def main(argv: list[str] | None = None) -> None:
         print(write_report(EVALS_DIR, store))
         return
     settings = Settings.from_env(dict(os.environ))
-    backends = _backends(settings)
+    wanted = SUITES if args.suite == "all" else (args.suite,)
+    # The LLM settings are only read for the suites that use a text model.
+    backends = _backends(settings) if {"classification", "citation"} & set(wanted) else []
     if len(backends) > 1 and not settings.database_url:
         raise SystemExit("error: a real model needs DATABASE_URL, because every call is audited")
     engine = make_engine(settings.database_url) if settings.database_url else None
     cases = parse_jsonl(ClassificationCase, (EVALS_DIR / "classification.jsonl").read_text())
-    wanted = SUITES if args.suite == "all" else (args.suite,)
     sessions = make_sessionmaker(engine) if engine else None
     postgres = engine is not None and engine.dialect.name == "postgresql"
-    if not postgres:
+    if not postgres and {"retrieval", "citation"} & set(wanted):
         print("retrieval and citation skipped: they need DATABASE_URL to name a Postgres database")
-    embedders = _embedders(settings) if postgres else []
+    embedders = _embedders(settings) if postgres and {"retrieval", "citation"} & set(wanted) else []
 
     def runner(llm: LLMProvider) -> Runner:
         return Runner(llm, settings, store, sessions, budget=args.token_budget, pause_s=args.pause)
@@ -321,6 +351,8 @@ def main(argv: list[str] | None = None) -> None:
             for llm in backends:
                 print(f"citation: {llm.model} with {embedder.model}")
                 eval_retrieval.run_citation(runner(llm), embedder, EVALS_DIR, threshold=threshold)
+        if "documents" in wanted:
+            _run_documents(settings, runner(KeywordLLM()))
     except StopRun as exc:
         stopped = str(exc)
     finally:
