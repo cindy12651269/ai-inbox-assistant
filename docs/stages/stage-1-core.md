@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | | Todo |
+| 1.10 v1 evaluation | #14 | part 1: data | In Progress |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -519,3 +519,7 @@ Gmail itself needs an OAuth client in test mode; see the README. Tests never cal
 - The fixed passages are gone from the app; `seed_demo` ingests five synthetic files instead.
 - Every query filters by org and embedding model. Two-org and two-model tests run on real Postgres in CI.
 - The retrieval eval (part C) is still open.
+
+### 2026-12-14 — 1.10 evaluation, part 1: data (#14)
+
+Added the eval knowledge base, the classification and retrieval cases with a separate tuning set, their format checks, and [ADR 0016](../decisions/0016-eval-design.md). Nothing has been run on them yet.

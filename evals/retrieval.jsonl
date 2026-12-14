@@ -1,0 +1,20 @@
+{"id": "r-para-1", "subject": "Wet floors", "body": "If you shampoo the rugs in the afternoon, how soon can people walk on them again?", "kind": "paraphrase", "gold": ["carpet-care"]}
+{"id": "r-para-2", "subject": "Calling it off", "body": "We may have to drop tonight's session with only a few hours to go. Will we still have to pay?", "kind": "paraphrase", "gold": ["cancellation"]}
+{"id": "r-para-3", "subject": "Settling up", "body": "Is it possible to hand your driver notes and coins?", "kind": "paraphrase", "gold": ["payment-methods"]}
+{"id": "r-para-4", "subject": "Who are these people", "body": "Before strangers get the run of our building at night, how do you vet them?", "kind": "paraphrase", "gold": ["background-checks"]}
+{"id": "r-para-5", "subject": "Stopping for a while", "body": "Painters take over our floor for a month. Can we put things on hold and pick up again afterwards?", "kind": "paraphrase", "gold": ["pause-service"]}
+{"id": "r-para-6", "subject": "Something went astray", "body": "A pair of headphones has vanished from my drawer since your people were in. What happens now?", "kind": "paraphrase", "gold": ["lost-item"]}
+{"id": "r-exact-1", "subject": "RC-200", "body": "Will the RC-200 fit through our narrow door?", "kind": "exact", "gold": ["scrubber-rc200"]}
+{"id": "r-exact-2", "subject": "Error E14", "body": "Our machine shows E14 this morning. What does it mean?", "kind": "exact", "gold": ["coffee-machine-cm7"]}
+{"id": "r-exact-3", "subject": "AP-9 light", "body": "The AP-9 has an amber light blinking.", "kind": "exact", "gold": ["purifier-ap9"]}
+{"id": "r-exact-4", "subject": "SD-3 pouches", "body": "Can I use our old pouches in the SD-3?", "kind": "exact", "gold": ["dispenser-sd3"]}
+{"id": "r-exact-5", "subject": "HX-45", "body": "Is the HX-45 safe on a silk rug?", "kind": "exact", "gold": ["extractor-hx45"]}
+{"id": "r-near-1", "subject": "Quote dates", "body": "The quote you sent is from seven weeks ago. Are those prices still good?", "kind": "distractor", "gold": ["quote-validity"]}
+{"id": "r-near-2", "subject": "Running late", "body": "It is 25 minutes past the start time and nobody is here yet. Are they still coming?", "kind": "distractor", "gold": ["late-arrival"]}
+{"id": "r-near-3", "subject": "Moving Friday", "body": "How much notice do you need if we want to move Friday's visit?", "kind": "distractor", "gold": ["reschedule-notice"]}
+{"id": "r-near-4", "subject": "Broken vase", "body": "One of your cleaners knocked a vase off a shelf and it broke. What do you need from us?", "kind": "distractor", "gold": ["property-damage"]}
+{"id": "r-two-1", "subject": "Poor clean and money back", "body": "The washrooms were not done properly on Monday. Can you come back to redo them, and can we have our money back for that visit?", "kind": "two-passages", "gold": ["quality-reclean", "refunds"]}
+{"id": "r-two-2", "subject": "New PO and address", "body": "From January our invoices need a purchase order number and our new billing address. How do we set both up?", "kind": "two-passages", "gold": ["purchase-order", "billing-address"]}
+{"id": "r-none-1", "subject": "Pest problem", "body": "We have seen mice in the store room. Do you do pest control?", "kind": "unanswerable", "gold": []}
+{"id": "r-none-2", "subject": "Gift vouchers", "body": "Do you sell gift vouchers that we could give to a colleague?", "kind": "unanswerable", "gold": []}
+{"id": "r-none-3", "subject": "Snow", "body": "Could your team clear snow from our car park this winter?", "kind": "unanswerable", "gold": []}

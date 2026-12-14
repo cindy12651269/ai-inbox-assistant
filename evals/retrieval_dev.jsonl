@@ -1,0 +1,12 @@
+{"id": "d-para-1", "subject": "Ending things", "body": "We are closing this branch. How do we stop the arrangement for good?", "kind": "paraphrase", "gold": ["contract-notice"]}
+{"id": "d-para-2", "subject": "Forget about me", "body": "Please wipe whatever you hold about me as a person.", "kind": "paraphrase", "gold": ["data-privacy"]}
+{"id": "d-para-3", "subject": "Christmas week", "body": "Will anyone turn up on the 25th of December?", "kind": "paraphrase", "gold": ["holidays"]}
+{"id": "d-para-4", "subject": "Loading", "body": "Where can your van stop when it comes, and is that on our tab?", "kind": "paraphrase", "gold": ["parking"]}
+{"id": "d-exact-1", "subject": "VAT", "body": "Do your quoted prices include VAT?", "kind": "exact", "gold": ["vat"]}
+{"id": "d-exact-2", "subject": "Liability insurance", "body": "Please send your public liability insurance certificate.", "kind": "exact", "gold": ["insurance"]}
+{"id": "d-exact-3", "subject": "Safety data sheets", "body": "Where are the safety data sheets for the products?", "kind": "exact", "gold": ["safety-sheets"]}
+{"id": "d-near-1", "subject": "Due date", "body": "How many days do we have to pay an invoice?", "kind": "distractor", "gold": ["payment-terms"]}
+{"id": "d-near-2", "subject": "Unwanted box", "body": "We have an unopened box of paper towels we do not need. Can it go back?", "kind": "distractor", "gold": ["returns-unopened"]}
+{"id": "d-two-1", "subject": "Weekend deep clean", "body": "Can you deep clean our kitchen on a Saturday, and what should we do beforehand?", "kind": "two-passages", "gold": ["kitchen-deep-clean", "after-hours"]}
+{"id": "d-none-1", "subject": "Plumbing", "body": "A pipe under the sink is leaking. Can you fix it?", "kind": "unanswerable", "gold": []}
+{"id": "d-none-2", "subject": "Catering", "body": "Could you provide lunch for a meeting of twelve?", "kind": "unanswerable", "gold": []}
