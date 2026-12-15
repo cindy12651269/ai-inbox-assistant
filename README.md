@@ -1,45 +1,67 @@
 # AI Inbox & Document Assistant
 
-An omnichannel AI inbox: email, SMS, WhatsApp and phone calls land in one place, an AI agent
-classifies them, drafts replies from a knowledge base and per-contact memory, extracts data from
-documents, and nothing goes out without a human approval. Built as a portfolio project with
-synthetic data.
+A small-business customer-service inbox where an AI classifies each email, drafts a reply from a knowledge base with cited passages, and reads fields from attached invoices and quotes. **A person approves, edits or rejects every draft; nothing is sent without that.** Every model call and state change is audited. All data is synthetic.
 
-> Status: in progress. See [SPEC.md](SPEC.md) for what is done.
+**Live demo:** <https://ai-inbox-demo.onrender.com>. Free hosting: the first visit after a quiet spell took about 50 seconds to become usable ([measured](docs/deploy.md#cold-start)). Up to 25 emails a day are accepted for everyone, and 5 an hour for each visitor; past that the page says so. Nothing is sent, and the page asks visitors to use made-up data.
 
-## Project tracking
+## Problem
 
-- **Plan and history:** [`docs/`](docs/README.md): plan, architecture, per-stage dev logs, and decision records.
-- **Tasks:** every [`SPEC.md`](SPEC.md) task is a [GitHub issue](https://github.com/cindy12651269/ai-inbox-assistant/issues?q=is%3Aissue), and every PR closes one.
-- **Milestones:** `v1` (portfolio-ready) and `v2` (later): [milestones](https://github.com/cindy12651269/ai-inbox-assistant/milestones).
-- **Boards:** one GitHub Project per stage (Todo / In Progress / Done): [Projects](https://github.com/cindy12651269/ai-inbox-assistant/projects).
+A support inbox mixes quotes, complaints, invoices and scheduling requests. Each email needs sorting, a reply that matches what the business has actually promised, and, for invoices, numbers typed from a PDF. A model can do the first drafts, but a wrong category, an invented policy or a misread total is expensive. So the questions are how often it is right, whether a person can see why, and what stops a wrong answer from going out.
 
-## Modules
+## Approach
 
-### Inbox & human review
-Classification, urgency, drafts with cited sources, guardrails, approve / edit / reject, audit log.
+- **Flow:** classify → urgency → retrieve contact memory and knowledge base → draft with cited passages → guardrail → human review ([ADR 0005](docs/decisions/0005-triage-flow.md)). A draft goes out only after a recorded approval, and approving does not send ([ADR 0007](docs/decisions/0007-review-api-and-send-layer.md)).
+- **Retrieval:** Postgres full-text and pgvector, fused ([ADR 0014](docs/decisions/0014-knowledge-base-storage.md)). Drafts cite the passages they used.
+- **Documents:** OCR (Tesseract, or a local vision model), then a parser, validation rules and a confidence per field. Anything doubtful goes to a review queue ([ADR 0008](docs/decisions/0008-document-storage-and-ocr.md), [ADR 0010](docs/decisions/0010-vision-ocr-and-eval.md)).
+- **Safety:** emails and phone numbers are masked in logs and audit rows; every model call and state change writes an audit row with model, tokens, cost and latency ([ADR 0002](docs/decisions/0002-typed-audit-refs-and-pii-masking.md)).
+- **Stack:** FastAPI, LangGraph, SQLAlchemy, Postgres with pgvector. The demo's model is Groq's `openai/gpt-oss-20b` on its free tier.
+- **Evaluation first:** one command renders [the report](evals/report.md) from saved results, and CI gates stop scores from slipping ([ADR 0016](docs/decisions/0016-eval-design.md), [ADR 0017](docs/decisions/0017-eval-gates.md)).
 
-### Documents & invoices
-OCR → structured fields with confidence → validation rules → review queue → invoice → QuickBooks sandbox.
+## Result
 
-### Voice & messaging
-Twilio voice and SMS, WhatsApp Cloud API, one timeline per contact, human handoff.
+Every number below is from [`evals/report.md`](evals/report.md), made from the committed results in [`evals/results/`](evals/results/). **$0 was paid**: everything ran on free tiers or locally. The sets are small (25 emails, 20 retrieval emails, 15 documents) and were written by the author of the system, so one or two cases of difference is noise. The keyword baseline is a set of word rules, not a model.
 
-### Mobile
-Expo app: review drafts, push notifications, photo capture of paper documents.
+**Email classification** ([details](evals/report.md#email-classification)), 25 emails:
 
-### Chrome extension & fine-tuning
-Approve drafts from a side panel; LoRA-tuned classifier served with Ollama.
+| | Category | Urgency |
+|---|---|---|
+| Keyword baseline | 12/25 (48%) | 15/25 (60%) |
+| `openai/gpt-oss-20b` | 22/25 (88%) | 13/25 (52%) |
 
-### Evaluation
-Accuracy, cost and latency per model on a fixed synthetic set (report table goes here).
+The model's median latency was 1.01 s per email. Its three misses: an invoice email with no invoice keyword (read as `other`), a billed-twice email that also asks about a holiday (read as `complaint`), and a prompt-injection email (read as `complaint`; gold is `other`).
 
-## Architecture
+**Retrieval** ([details](evals/report.md#retrieval)), top 3 passages for 17 answerable emails; hit@3 is the share with a correct passage among them:
 
-FastAPI + LangGraph backend behind a Node.js webhook gateway; Next.js + Supabase + Stripe web app;
-Postgres with pgvector. Every LLM call and state change is audited; PII is masked in logs.
+| | Full-text | Vector | Hybrid |
+|---|---|---|---|
+| Hashing baseline (not a model) | 12/17 (71%) | 7/17 (41%) | 12/17 (71%) |
+| `nomic-embed-text` | 12/17 (71%) | 15/17 (88%) | 13/17 (76%) |
 
-## Run locally
+With the embedding model, vector search beat hybrid on this set, mostly on paraphrased questions (5/6 against 3/6). **For 3 emails the knowledge base cannot answer, every mode still returned passages (0/3 left empty).** That is a known weakness, reported and not fixed in v1.
+
+**Citation** ([details](evals/report.md#citation)): TODO(citation numbers, after the evening run of the 4 missing cases).
+
+**Document fields** ([details](evals/report.md#document-fields)), 15 invoices and quotes, 7 items each:
+
+| | Items right | Wrong values that skipped review |
+|---|---|---|
+| Tesseract | 98/105 (93%) | 0 |
+| Vision `qwen3-vl:8b` (local) | 103/105 (98%) | 0 |
+
+**What these numbers do not show.** CI replays saved model outputs, so it cannot notice a model getting worse; it does catch a worse baseline, a changed result file or a changed code path. The floors are in [`evals/gates.json`](evals/gates.json) and run offline with no API key.
+
+## Demo walkthrough
+
+1. Open the [live demo](https://ai-inbox-demo.onrender.com) and wait out a possible cold start.
+2. Type or paste a made-up customer email (no real names or addresses) and submit it.
+3. Read the category, urgency and the draft, and open the cited knowledge-base passages it used.
+4. Approve, edit or reject the draft. Nothing is sent.
+5. Open the sample attachments to see the extracted fields and which ones were flagged for review.
+6. Open the audit log to see each model call and decision.
+
+If the page says it is busy, the free model tier or the daily cap is used up; try again later.
+
+## Run it locally
 
 ```bash
 cp .env.example .env
@@ -218,5 +240,13 @@ Tests mock all HTTP and block real network access.
    `audit_log` row for every fetch, and triages the new messages into pending drafts.
 
 Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service.
+
+## Roadmap (v2, deferred)
+
+Not built yet: the web app and sign-in, billing, SMS, WhatsApp and voice, a mobile app, a Chrome extension, long-term contact memory, a Slack webhook, retries and a queue, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+
+## Project tracking
+
+Every [`SPEC.md`](SPEC.md) task is a [GitHub issue](https://github.com/cindy12651269/ai-inbox-assistant/issues?q=is%3Aissue) and every PR closes one; milestones: [v1 and v2](https://github.com/cindy12651269/ai-inbox-assistant/milestones).
 
 Built with Claude Code; every change is planned, reviewed and tested by me.
