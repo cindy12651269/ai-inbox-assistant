@@ -34,7 +34,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
 | 2.20 README case study and demo walkthrough | #73 | | Todo |
 | 2.21 Public demo app | #83 | #86, #87, this PR | Done |
-| 2.22 CI regression gates on eval scores | #84 | | Todo |
+| 2.22 CI regression gates on eval scores | #84 | this PR | Done (offline gates; prompt-change check and #71 left open) |
 
 ## Recommended order
 
@@ -83,3 +83,7 @@ Measured token use and set the limits (40 emails a day, 3,500 reserved, 7,500 a 
 ### 2026-12-14 — 2.19 demo live
 
 Deployed at <https://ai-inbox-demo.onrender.com> (Render free, Neon free, Groq). `DEMO_PROXY_HOPS=3`. A cold first visit was usable after 50 seconds ([deploy.md](../deploy.md#cold-start)), now stated on the page. Recorded the accepted masking limits in [ADR 0015](../decisions/0015-public-demo.md).
+
+### 2026-12-15 — 2.22 CI regression gates
+
+`evals/gates.json` holds floors (and ceilings of 0 for wrong values that skip review) on the saved results and on the offline baselines run again (keyword classification, hashing retrieval). Pure scoring in `domain/eval_gates.py`, tests in `test_eval_gates.py` and `test_postgres_eval.py`, no new CI job and no model call ([ADR 0017](../decisions/0017-eval-gates.md)). Floors are the 2026-12-14 baseline minus one case; they need approval. Not done: failing on a changed prompt without a new recording, and the flaky render-timeout test (#71).
