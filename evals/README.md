@@ -40,3 +40,7 @@ Read the numbers with these limits:
 - `invoice-5` (billed twice, plus a holiday question) is labelled `invoice`, because the knowledge base sends duplicate charges to accounts. `complaint` would also be defensible.
 - The 5 fixture PDFs were used while the OCR was built. The 10 new ones were written without looking at the field parser.
 - Small sets: one retrieval case is 5 points, one classification case within a category is 20.
+
+## Task 2.22: CI gates
+
+`gates.json` holds the floors ([ADR 0017](../docs/decisions/0017-eval-gates.md)). They run inside `pytest` with no model, network or key: the saved results in `results/` must keep their schema and meet the floors, and the keyword baseline and the hashing retrieval are run again. After a new recording that is better, raise the floor in the same PR. Saved model outputs cannot show a model getting worse.

@@ -12,6 +12,7 @@ from app.cli import eval_retrieval
 from app.config import Settings
 from app.db.models import AuditLog
 from app.db.session import make_sessionmaker
+from app.domain import eval_gates
 from app.llm.embeddings import HashingEmbedder
 from app.llm.keyword import KeywordLLM
 from tests.pg import URL, drop_everything, empty_database, needs_postgres
@@ -53,3 +54,18 @@ def test_retrieval_then_citation_then_report(sessions, tmp_path):
     assert "hybrid, tuned" in text and "Cites a gold passage" in text
     with sessions() as session:
         assert session.query(AuditLog).filter_by(action="embedding.call").count() > 32
+
+
+def test_hashing_retrieval_still_meets_its_gates(sessions, tmp_path):
+    """The hashing baseline run again on the committed cases, against the gates of task 2.22."""
+    for name in ("kb", "classification", "retrieval", "retrieval_dev"):
+        shutil.copy(eval_cli.EVALS_DIR / f"{name}.jsonl", tmp_path)
+    store = eval_cli.Store(tmp_path / "results")
+    runner = eval_cli.Runner(KeywordLLM(), Settings.from_env({}), store, sessions)
+    eval_retrieval.run_retrieval(runner, HashingEmbedder(), tmp_path)
+
+    reported = eval_retrieval.load(tmp_path, "retrieval")
+    scores = eval_gates.retrieval_scores(reported, store.results("retrieval"))
+    gates = eval_gates.Gates.model_validate_json((eval_cli.EVALS_DIR / "gates.json").read_text())
+    mine = {k: v for k, v in gates.min.items() if k.startswith("retrieval/hashing-baseline-v1/")}
+    assert mine and eval_gates.check(eval_gates.Gates(min=mine), scores) == []
