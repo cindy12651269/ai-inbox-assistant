@@ -587,3 +587,10 @@ Migration 0008 (`contact_memories`, optimistic `version`, downgrade refuses whil
 ### 2026-12-17 — 1.7 follow-up (#79), part 2: stopwords and an early knowledge-base check
 
 Stopwords no longer count toward the 100 search terms. A knowledge base embedded with another model now stops triage before the claim and the first LLM call, with the reason printed by the CLI ([ADR 0014](../decisions/0014-knowledge-base-storage.md) amendment). #79 is complete.
+
+### 2026-12-17 — 1.6b follow-up (#71), part 1
+
+- A quote without "valid until" raises `due_date:not_found` (non-blocking), so it is reviewed ([ADR 0008](../decisions/0008-document-storage-and-ocr.md) amendment).
+- Failed model calls record the HTTP status and the first 200 masked characters of the provider's message (`ocr/errors.py`); any other error stays type-only.
+- `eval_ocr` keeps the last measured results of a backend that was skipped, marked with their date, instead of writing "Skipped".
+- Measured, not changed: Tesseract drops the large title line because `--psm 6` (one uniform block) skips it; `--psm 4` or `3` reads it. On the five PDFs `--psm 4` auto-validates 2/5 instead of 0/5 with 0 wrong values skipping review, but field accuracy falls from 34/35 to 33/35 (one document number). It widens what is validated without a human, so it waits for a decision. Left in #71 as well: `think: false` for qwen3-vl (needs a local Ollama run) and the cross-check of the two backends (a design change).

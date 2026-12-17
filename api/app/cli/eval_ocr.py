@@ -30,6 +30,7 @@ from app.domain.ocr import ModelCall, OcrBackend, OcrUnavailable
 from app.domain.ocr_eval import BackendReport, DocumentScore, failed_document, render_report, score_document
 from app.fixtures import document_bytes, gold
 from app.llm.base import LLMConfigError
+from app.ocr.errors import error_detail
 from app.ocr.tesseract import TesseractBackend
 from app.ocr.vision import make_vision_backend
 from app.services.extraction import read_document, record_model_call
@@ -71,9 +72,9 @@ def evaluate(
         except Exception as exc:
             if isinstance(exc, OcrUnavailable) and not scores:
                 return BackendReport(label, skipped=str(exc))
-            # The type only: a message could quote the document.
+            # `error_detail`: the type, plus status and masked text for an HTTP error only.
             scores.append(
-                failed_document(name, type(exc).__name__, latency_ms=_ms(started), calls=tuple(calls))
+                failed_document(name, error_detail(exc), latency_ms=_ms(started), calls=tuple(calls))
             )
             continue
         scores.append(
@@ -138,7 +139,8 @@ def run(settings: Settings) -> list[BackendReport]:
 
 def finish(reports: Sequence[BackendReport], out: Path) -> int:
     """Print and write the report, then return the exit code."""
-    text = render_report(reports, date=date.today().isoformat())
+    previous = out.read_text() if out.exists() else ""
+    text = render_report(reports, date=date.today().isoformat(), previous=previous)
     print(text)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)

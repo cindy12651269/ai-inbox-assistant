@@ -33,6 +33,7 @@ from app.domain.ocr import (
     ignore_call,
 )
 from app.llm.base import LLMConfigError, LLMProvider, LLMRequest
+from app.ocr.errors import error_detail
 from app.ocr.images import page_images
 
 CERTAIN = 0.9  # above the review threshold, but below a clean Tesseract read
@@ -106,7 +107,7 @@ class VisionBackend:
             response = self._llm.complete(request)
         except BaseException as exc:  # Ctrl-C too: the call was made
             on_call(
-                ModelCall(self._llm.model[:_NAME_MAX], number, _ms(started), False, error=type(exc).__name__)
+                ModelCall(self._llm.model[:_NAME_MAX], number, _ms(started), False, error=error_detail(exc))
             )
             if (known := _known_error(exc)) is not None:
                 raise known from exc

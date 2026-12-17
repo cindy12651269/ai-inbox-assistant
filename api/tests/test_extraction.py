@@ -140,5 +140,8 @@ def test_low_confidence_is_non_blocking_and_needs_review():
     assert status_for(result) is ExtractionStatus.NEEDS_REVIEW
 
 
-def test_quote_without_valid_until_date_is_clean():
-    assert status_for(validate_document(DocType.QUOTE, document(due_date=None))) is ExtractionStatus.VALIDATED
+def test_quote_without_valid_until_date_goes_to_review_but_is_not_blocked():
+    result = validate_document(DocType.QUOTE, document(due_date=None))
+    assert [(i.field, i.problem, i.blocking) for i in result.issues] == [("due_date", "not_found", False)]
+    assert status_for(result) is ExtractionStatus.NEEDS_REVIEW
+    assert status_for(validate_document(DocType.QUOTE, document())) is ExtractionStatus.VALIDATED

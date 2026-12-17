@@ -103,3 +103,7 @@ The count is the number of `extraction.failed` audit rows of that document (no n
 - A character that Tesseract misreads with high confidence, in a value that still looks normal, is not caught. The 1.6b eval should measure how often that happens.
 - Every PDF or image that is not an invoice or quote (a CV, a photo) also reaches the queue, as `doc_type: unknown`. A reviewer rejects it.
 - `validated` extractions are not seen by a human. Later tasks that act on them (2.10, 2.14) must decide whether that is enough.
+
+### Amendment (#71, 2026-12-17): a quote without "valid until"
+
+A quote with no "valid until" date now gets the non-blocking issue `due_date:not_found`, as an invoice without a due date does, so it goes to review instead of being validated unseen when OCR missed the line. A quote that has the date is unchanged.
