@@ -718,3 +718,30 @@ def test_one_attempt_means_no_retry_and_no_fallback_row(session, message):
     result = triage_message(session, message.id, _deps(llm, llm_max_attempts=1))
     assert result.outcome == "needs_human" and len(llm.calls) == 1
     assert not [r for r in _audit(session) if r.action == "triage.fallback"]
+
+
+class UnreadableKB:
+    """A knowledge base embedded with another model: it says so before anything is searched."""
+
+    def check_ready(self, org_id):
+        from app.retrieval.postgres import KnowledgeBaseError
+
+        raise KnowledgeBaseError("the knowledge base was embedded with another model; ingest its files again")
+
+    def search(self, *args, **kwargs):  # pragma: no cover - must never be reached
+        raise AssertionError("searched an unreadable knowledge base")
+
+
+def test_an_unreadable_knowledge_base_stops_triage_before_any_llm_call(session, message):
+    from app.retrieval.postgres import KnowledgeBaseError
+
+    llm = ScriptedLLM()
+    deps = _deps(llm, kb=UnreadableKB())
+    with pytest.raises(KnowledgeBaseError, match="another model"):
+        triage_new(session, deps, org_id="acme")
+    with pytest.raises(KnowledgeBaseError):
+        triage_message(session, message.id, deps)
+    assert llm.calls == []  # nothing billed, nothing claimed
+    session.expire_all()
+    assert session.get(Message, message.id).triage_status == "new"
+    assert _audit(session) == []

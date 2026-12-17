@@ -160,11 +160,26 @@ _LONGEST_PII = 320
 _MASKED = re.compile(r"\*\*\*@|\*{6,}")
 
 
+# Postgres' `english` configuration drops these words from a query anyway. Counting them toward the
+# cap would push words late in a long email out of the search (#79).
+_STOPWORDS = frozenset(
+    "a about above after again against all am an and any are as at be because been before being below "
+    "between both but by can could did do does doing down during each few for from further had has have "
+    "having he her here hers herself him himself his how i if in into is it its itself just me more most "
+    "my myself no nor not now of off on once only or other our ours ourselves out over own same she "
+    "should so some such than that the their theirs them themselves then there these they this those "
+    "through to too under until up very was we were what when where which while who whom why will with "
+    "would you your yours yourself yourselves".split()
+)
+
+
 def search_terms(query: str) -> list[str]:
     """The distinct words of a prepared query, for an OR full-text search. Masked tokens are left
-    out: what is left of an address or a number says nothing about the subject."""
+    out: what is left of an address or a number says nothing about the subject. So are stopwords,
+    before the cap, so that they never use up one of the MAX_SEARCH_TERMS."""
     words = (w for t in query.split() if not _MASKED.search(t) for w in re.findall(r"[^\W_]+", t))
-    return list(dict.fromkeys(w.lower() for w in words))[:MAX_SEARCH_TERMS]
+    lowered = dict.fromkeys(w.lower() for w in words)
+    return [w for w in lowered if w not in _STOPWORDS][:MAX_SEARCH_TERMS]
 
 
 def fuse[T: Hashable](*rankings: Sequence[T]) -> list[T]:

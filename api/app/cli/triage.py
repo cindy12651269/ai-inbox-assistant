@@ -16,6 +16,7 @@ from app.flow.defaults import default_deps
 from app.flow.state import FlowDeps
 from app.llm.base import LLMConfigError
 from app.llm.factory import describe
+from app.retrieval.postgres import KnowledgeBaseError
 from app.services.triage import TriageResult, triage_new
 
 
@@ -46,7 +47,10 @@ def main(argv: list[str] | None = None) -> None:
     deps = deps_or_exit(settings, factory)
     print(describe(deps.llm, settings))
     with factory() as session:
-        results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)
+        try:
+            results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)
+        except KnowledgeBaseError as exc:
+            raise SystemExit(f"error: {exc}") from None
     print(summary(results))
 
 

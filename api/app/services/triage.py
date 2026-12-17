@@ -255,6 +255,7 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
     message = session.get(Message, message_id)
     if message is None:
         raise LookupError("message not found")
+    _check_knowledge_base(session, deps, message.org_id)
     claimed_at = _now()
     if not _claim(session, message, claimed_at, deps):
         _record_skip(session, message, deps.actor)
@@ -338,6 +339,15 @@ def _clean_up_failed_run(
             exc.add_note(f"rollback after that also failed: {type(rollback_exc).__name__}")
 
 
+def _check_knowledge_base(session: Session, deps: FlowDeps, org_id: str) -> None:
+    """Fail before the claim and before any LLM call if the knowledge base cannot be searched (it was
+    embedded with another model). The message stays `new`; the error says why."""
+    check = getattr(deps.kb, "check_ready", None)
+    if check is not None:
+        session.rollback()  # the check reads on its own connection: hold no transaction meanwhile
+        check(org_id)
+
+
 def triage_new(
     session: Session, deps: FlowDeps, *, org_id: str, limit: int | None = None
 ) -> list[TriageResult]:
@@ -350,6 +360,7 @@ def triage_new(
     """
     if not is_valid_org_id(org_id):
         raise ValueError("org_id must be a lowercase slug or a UUID")
+    _check_knowledge_base(session, deps, org_id)  # one clear error, not `failed=N`
     query = (
         select(Message.id)
         .where(Message.org_id == org_id, _claimable(_now(), deps.claim_lease))

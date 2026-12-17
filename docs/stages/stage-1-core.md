@@ -583,3 +583,7 @@ Migration 0008 (`contact_memories`, optimistic `version`, downgrade refuses whil
 ### 2026-12-17 — 1.7 follow-up (#79), part 1: year ranges and dated file names
 
 `mask()` keeps year ranges (`2025-2026`) and still masks numbers next to them; `check_source` accepts `notes_2026_12_13.md`. Amendment in [ADR 0014](../decisions/0014-knowledge-base-storage.md). Left in #79: the late failure after a changed embedding model, and stopwords counting toward the 100 search terms.
+
+### 2026-12-17 — 1.7 follow-up (#79), part 2: stopwords and an early knowledge-base check
+
+Stopwords no longer count toward the 100 search terms. A knowledge base embedded with another model now stops triage before the claim and the first LLM call, with the reason printed by the CLI ([ADR 0014](../decisions/0014-knowledge-base-storage.md) amendment). #79 is complete.

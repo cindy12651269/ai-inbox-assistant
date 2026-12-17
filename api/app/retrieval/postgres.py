@@ -92,6 +92,11 @@ class PgKnowledgeBase:
         params = {"org": org_id, "model": self._embedder.model, "terms": " | ".join(terms), "n": CANDIDATES}
         return list(session.scalars(_FULL_TEXT, params))
 
+    def check_ready(self, org_id: str) -> None:
+        """Raise KnowledgeBaseError now if the org's knowledge base was embedded with another model,
+        so that a run can stop before its first LLM call instead of failing at retrieval."""
+        self._has_chunks(org_id)
+
     def _has_chunks(self, org_id: str) -> bool:
         """False for an empty knowledge base. Chunks of other models only are an error: answering
         with nothing would look like an empty knowledge base."""
