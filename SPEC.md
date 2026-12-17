@@ -24,7 +24,7 @@ Every task has a GitHub issue (number in parentheses after each task below), the
 - Every channel respects per-channel consent, cross-channel opt-out, quiet hours and frequency limits.
 - No secrets in git. No real customer data.
 
-## v1 — Upwork portfolio-ready
+## v1 — Core release
 
 The current goal. v1 is done only when all five are true:
 

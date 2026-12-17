@@ -60,7 +60,7 @@ Each task PR adds an entry here: what shipped, key decisions, review findings an
 
 Added the recommended order and task 2.20 (#73). No code changes.
 
-### 2026-12-13 — Planning: v1 portfolio-ready
+### 2026-12-13 — Planning: v1 — Core release
 
 A small demo page served by FastAPI replaces the Next.js app, auth and billing as the way to a live demo. Added tasks 2.21 (#83) and 2.22 (#84); rewrote #14, #35 and #73; closed #11 with its eval criteria moved to #14. No code changes.
 
