@@ -39,7 +39,16 @@ The model's median latency was 1.01 s per email. Its three misses: an invoice em
 
 With the embedding model, vector search beat hybrid on this set, mostly on paraphrased questions (5/6 against 3/6). **For 3 emails the knowledge base cannot answer, every mode still returned passages (0/3 left empty).** That is a known weakness, reported and not fixed in v1.
 
-**Citation** ([details](evals/report.md#citation)): TODO(citation numbers, after the evening run of the 4 missing cases).
+**Citation** ([details](evals/report.md#citation)), the whole flow (hybrid retrieval with `nomic-embed-text`, then the draft) on 20 emails: 17 the knowledge base can answer and 3 it cannot. All 20 cases ran for both backends.
+
+| | Cites a gold passage | Also cites another passage | No-answer emails that still cite |
+|---|---|---|---|
+| Keyword baseline | 11/17 (65%) | 6/17 (35%) | 3/3 |
+| `openai/gpt-oss-20b` | 13/17 (76%) | 1/17 (6%) | 1/3 |
+
+The model cites a correct passage in two more cases than the baseline and rarely adds a wrong one, but 17 cases is small: 2 cases is within noise. Its median latency was 20.64 s per case. On the 3 emails with no answer it still cited a passage once, and retrieval returned passages for all 3. The baseline cited on all 3.
+
+**Known weaknesses.** Urgency is the weakest result: the model got 13/25 (52%), slightly below the keyword baseline's 15/25. A prompt-injection email fooled the model's classification (`complaint`, gold `other`). Emails the knowledge base cannot answer still get passages back, and the flow does not yet decline to cite them. The data is synthetic and was written by the author, so these numbers do not predict real mail.
 
 **Document fields** ([details](evals/report.md#document-fields)), 15 invoices and quotes, 7 items each:
 
