@@ -19,7 +19,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.5 Review API and send layer | #9 | #65 | Done |
 | 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70, #72 | Done |
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
-| 1.8 Long-term contact memory (3 PRs) | #12 | PR 1: store, rules, recall | In progress |
+| 1.8 Long-term contact memory (3 PRs) | #12 | #111 store, rules, recall; PR 2: API | In progress |
 | 1.9 Slack webhook | #13 | | Todo |
 | 1.10 v1 evaluation | #14 | #14 closed 2026-12-17; citation run finished (20/20) | Done |
 | 1.11 Retries and fallback to human | #15 | #109 (triage flow), #110 (extraction) | Done |
@@ -571,3 +571,7 @@ A document that raises an unexpected error 3 times (counted from its `extraction
 ### 2026-12-17 — 1.8 contact memory, part 1: store and recall (#12)
 
 Migration 0008 (`contact_memories`, optimistic `version`, downgrade refuses while rows exist), pure rules in `domain/memory.py`, service `services/memory.py`, `PgContactMemory` for the flow. No address anywhere: memories hang on `contact_key`, a pseudonymous hash. Consent: SPEC.md covers sending only, so non-manual memories need a consenting contact and manual ones are always allowed ([ADR 0020](../decisions/0020-contact-memory.md)). The demo purge covers the new table. API and `remember` follow in parts 2 and 3.
+
+### 2026-12-17 — 1.8 contact memory, part 2: API (#12)
+
+`GET/POST /memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}?expected_version=N` in `api/memories.py`, with the dev reviewer identity and org scoping of the drafts API. Contacts are named by `contact_key`; a new memory (always `manual`) names a message of the org, never an address. A stale version is 409 and changes nothing; another org's memory or message is 404. Tests cover identity, isolation, versions, validation and that no address or text reaches audit rows, logs or error bodies. The routes are not mounted in the demo (tested). No migration.

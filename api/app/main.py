@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api.demo import add_demo
 from app.api.drafts import router as drafts_router
 from app.api.extractions import router as extractions_router
+from app.api.memories import router as memories_router
 from app.config import Settings
 
 
@@ -43,6 +44,7 @@ def create_app(settings: Settings) -> FastAPI:
         app = FastAPI(title=title)
         app.include_router(drafts_router)
         app.include_router(extractions_router)
+        app.include_router(memories_router)
     app.exception_handler(RequestValidationError)(invalid_request)
     app.get("/health")(health)
     return app

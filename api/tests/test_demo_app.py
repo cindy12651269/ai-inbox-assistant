@@ -105,7 +105,7 @@ def test_the_demo_app_has_no_send_route_review_api_or_docs(world):
     assert "/demo/emails" in paths
     assert not [p for p in paths if "send" in p or "reconcile" in p]
     client = world.client()
-    for path in ("/drafts", "/extractions", "/docs", "/openapi.json"):
+    for path in ("/drafts", "/extractions", "/memories", "/docs", "/openapi.json"):
         assert client.get(path).status_code == 404
     page = client.get("/")
     assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
@@ -119,7 +119,7 @@ def test_the_page_never_builds_html_from_data():
 
 def test_review_api_is_there_without_demo_mode():
     paths = set(create_app(Settings.from_env({})).openapi()["paths"])
-    assert "/drafts" in paths and "/demo/state" not in paths and "/" not in paths
+    assert "/drafts" in paths and "/memories" in paths and "/demo/state" not in paths and "/" not in paths
 
 
 def test_submit_masks_drafts_with_citations_and_can_be_approved(world):
