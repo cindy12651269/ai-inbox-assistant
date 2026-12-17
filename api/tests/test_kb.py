@@ -65,7 +65,16 @@ def chunks(session, org=ORG) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    "name", ["faq.md", "Price list 2026.txt", "returns_policy.MD", "prices_2026-12-13.md"]
+    "name",
+    [
+        "faq.md",
+        "Price list 2026.txt",
+        "returns_policy.MD",
+        "prices_2026-12-13.md",
+        "notes_2026_12_13.md",
+        "minutes_2026-12-13_1.md",
+        "notes_2026.12.13.md",
+    ],
 )
 def test_plain_text_names_are_accepted(name):
     assert rules.check_source(name) == name
@@ -84,6 +93,8 @@ def test_plain_text_names_are_accepted(name):
         "tel_4155550134.md",
         "4155550134_notes.md",
         "tel4155550134.txt",
+        "notes_2026_13_13.md",  # not a calendar date
+        "tel_2026_55_55.md",
     ],
 )
 def test_other_names_are_refused_without_being_quoted(name):

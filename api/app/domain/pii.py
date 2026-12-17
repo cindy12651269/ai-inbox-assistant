@@ -205,7 +205,39 @@ def _mask_visible(text: str) -> str:
     return "".join(parts)
 
 
+# Two years joined by a dash, as in "2025-2026" or "FY2025–2026": eight digits, but a school year or
+# a budget period, not a phone number.
+_YEAR_RANGE = re.compile(rf"(?<!\d)((?:19|20)\d\d)[{_DASHES}]((?:19|20)\d\d)(?!\d)")
+_TOUCHING = re.compile(r"[\d+＋]")
+
+
+def _is_year_range(text: str, match: re.Match[str]) -> bool:
+    """A real range: the second year is the next one or a few later, and no digit, `+` or `(` stands
+    next to it (through a space or a separator), which would make it part of a longer number."""
+    first, last = int(match.group(1)), int(match.group(2))
+    if not 0 < last - first <= 10:
+        return False
+    before = text[max(0, match.start() - 3) : match.start()].rstrip(" ()._/·")
+    after = text[match.end() : match.end() + 3].lstrip(" ()._/·")
+    if (before and (_TOUCHING.match(before[-1]) or before[-1] in _DASHES)) or (
+        after and (after[0].isdigit() or after[0] in _DASHES)
+    ):
+        return False
+    return True
+
+
 def _mask_numbers(text: str) -> str:
+    """Mask the numbers in `text`, leaving year ranges alone (and so not looking across them)."""
+    out, done = [], 0
+    for match in _YEAR_RANGE.finditer(text):
+        if _is_year_range(text, match):
+            out += [_mask_run(text[done : match.start()]), match.group(0)]
+            done = match.end()
+    out.append(_mask_run(text[done:]))
+    return "".join(out)
+
+
+def _mask_run(text: str) -> str:
     text = _LETTER_ID.sub(lambda m: "*" * len(m.group(0)), text)
     text = _PHONE.sub(_mask_phone, text)
     return _LOCAL_PHONE.sub(_mask_phone, text)

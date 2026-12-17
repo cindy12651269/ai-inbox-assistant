@@ -29,12 +29,18 @@ class InvalidDocument(ValueError):
     """The file cannot be used. The message never quotes its name or content."""
 
 
+# A date written with `_` or `.` between its parts, as in "notes_2026_12_13.md": a calendar date, so
+# it is read as one (with dashes) before the name is checked for numbers.
+_UNDERSCORE_DATE = re.compile(r"(?<!\d)((?:19|20)\d\d)[_.](0[1-9]|1[0-2])[_.](0[1-9]|[12]\d|3[01])(?!\d)")
+
+
 def check_source(source: str) -> str:
     """The file name a document is known by. It is stored and cited, so it must carry no PII."""
     if not _SOURCE.fullmatch(source) or not source.lower().endswith(_SUFFIXES):
         raise InvalidDocument("the file name must be a plain .md or .txt name, up to 120 characters")
-    spaced = _NAME_JOINTS.sub(" ", source)
-    if mask(source) != source or mask(spaced) != spaced:
+    dated = _UNDERSCORE_DATE.sub(r"\1-\2-\3", source)
+    spaced = _NAME_JOINTS.sub(" ", dated)
+    if mask(dated) != dated or mask(spaced) != spaced:
         raise InvalidDocument("the file name looks like it holds personal data; rename the file")
     return source
 

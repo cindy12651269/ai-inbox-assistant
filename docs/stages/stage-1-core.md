@@ -579,3 +579,7 @@ Migration 0008 (`contact_memories`, optimistic `version`, downgrade refuses whil
 ### 2026-12-17 — 1.8 contact memory, part 3: `remember` on edit (#12)
 
 `POST /drafts/{id}/edit` takes an optional `remember` note. Nothing is remembered unless it is given and nothing is derived from the edit. The note is checked before the edit changes anything (empty, over 500 characters, or no consenting contact refuses the whole request with 422), then written as a `review_edit` memory with the draft as `source_ref`, in the same transaction as the edit and its audit rows. A stale version, another org's draft and a repeated edit remember nothing. Approving and remembering never send. `SPEC.md` 1.8 ticked.
+
+### 2026-12-17 — 1.7 follow-up (#79), part 1: year ranges and dated file names
+
+`mask()` keeps year ranges (`2025-2026`) and still masks numbers next to them; `check_source` accepts `notes_2026_12_13.md`. Amendment in [ADR 0014](../decisions/0014-knowledge-base-storage.md). Left in #79: the late failure after a changed embedding model, and stopwords counting toward the 100 search terms.
