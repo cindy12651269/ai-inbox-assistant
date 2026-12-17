@@ -471,7 +471,7 @@ def message(session) -> Message:
 
 
 def _deps(llm) -> FlowDeps:
-    return FlowDeps(llm=llm, kb=StaticKnowledgeBase(), memory=EmptyContactMemory())
+    return FlowDeps(llm=llm, kb=StaticKnowledgeBase(), memory=EmptyContactMemory(), sleep=lambda s: None)
 
 
 def test_openai_flow_audits_model_tokens_cost_and_latency_from_real_responses(session, message):
@@ -502,17 +502,19 @@ def test_openai_schema_invalid_reply_goes_to_needs_human(session, message):
     assert list(session.scalars(select(DraftRecord))) == []
 
 
-def test_openai_timeout_is_audited_and_leaves_the_message_new(engine, session, message):
+def test_openai_timeout_is_retried_audited_and_ends_with_a_human(engine, session, message):
     def slow(request):
         raise httpx2.ReadTimeout("slow", request=request)
 
-    with pytest.raises(openai.APITimeoutError):
-        triage_message(session, message.id, _deps(_openai(OpenAIStub(slow))))
+    result = triage_message(session, message.id, _deps(_openai(OpenAIStub(slow))))
+    assert result.outcome == "needs_human" and result.draft_id is None
     with new_session(engine) as check:
-        assert check.get(Message, message.id).triage_status == "new"
-        [call] = check.scalars(select(AuditLog).where(AuditLog.action == "llm.call"))
-        assert call.model == "gpt-test" and call.payload["error"] == "APITimeoutError"
-        assert call.tokens is None and call.cost_usd is None
+        assert check.get(Message, message.id).triage_status == "needs_human"
+        calls = list(check.scalars(select(AuditLog).where(AuditLog.action == "llm.call")))
+        assert len(calls) == 3 and {c.payload["step"] for c in calls} == {"classify"}
+        assert all(c.model == "gpt-test" and c.payload["error"] == "APITimeoutError" for c in calls)
+        assert all(c.tokens is None and c.cost_usd is None for c in calls)
+        assert [c.payload["will_retry"] for c in calls] == [True, True, False]
 
 
 def test_ollama_flow_drafts_with_zero_cost(session, message):

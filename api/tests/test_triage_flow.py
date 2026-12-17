@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.models import AuditLog, DraftRecord, Message
 from app.flow.defaults import default_deps
-from app.flow.state import FlowDeps
+from app.flow.state import MAX_LLM_ATTEMPTS, FlowDeps
 from app.llm.base import LLMRequest, LLMResponse
 from app.mail.fixtures import SEED_EMAILS
 from app.retrieval.base import MemoryItem, Passage
@@ -57,8 +57,14 @@ class StaticMemory:
         return [MemoryItem("mem-1", "Prefers phone calls", "human correction")]
 
 
-def _deps(llm, kb=None, memory=None) -> FlowDeps:
-    return FlowDeps(llm=llm, kb=kb or StaticKnowledgeBase(PASSAGES), memory=memory or EmptyContactMemory())
+WAITS: list[float] = []
+
+
+def _deps(llm, kb=None, memory=None, **kwargs) -> FlowDeps:
+    kwargs.setdefault("sleep", WAITS.append)  # a retry never really waits in a test
+    return FlowDeps(
+        llm=llm, kb=kb or StaticKnowledgeBase(PASSAGES), memory=memory or EmptyContactMemory(), **kwargs
+    )
 
 
 @pytest.fixture
@@ -164,7 +170,9 @@ def test_invalid_output_goes_to_needs_human_and_never_reaches_draft(session, mes
         assert "draft" not in tasks  # invalid output never reaches the draft step
 
     rows = _audit(session)
-    [failed_call] = [r for r in rows if r.action == "llm.call" and r.payload["valid"] is False]
+    failed_calls = [r for r in rows if r.action == "llm.call" and r.payload["valid"] is False]
+    assert len(failed_calls) == MAX_LLM_ATTEMPTS  # tried again, then handed to a human (ADR 0019)
+    [*_, failed_call] = failed_calls
     assert failed_call.payload["step"] == step
     assert "error" in failed_call.payload and "output" not in failed_call.payload
     [needs] = [r for r in rows if r.action == "triage.needs_human"]
@@ -224,8 +232,8 @@ def test_audit_payloads_mask_pii_from_the_email(session, message):
 
 
 def test_llm_error_rolls_back_but_keeps_audit_of_calls_made(engine, session, message):
-    llm = ScriptedLLM(draft=TimeoutError("model timed out"))
-    with pytest.raises(TimeoutError):
+    llm = ScriptedLLM(draft=RuntimeError("model broke"))  # not a timeout: never retried
+    with pytest.raises(RuntimeError):
         triage_message(session, message.id, _deps(llm))
 
     with new_session(engine) as check:
@@ -235,10 +243,10 @@ def test_llm_error_rolls_back_but_keeps_audit_of_calls_made(engine, session, mes
         calls = {r.payload["step"]: r for r in rows if r.action == "llm.call"}
         assert set(calls) == {"classify", "urgency", "draft"}  # the failed call is audited too
         draft_call = calls["draft"]
-        assert draft_call.payload["valid"] is False and draft_call.payload["error"] == "TimeoutError"
+        assert draft_call.payload["valid"] is False and draft_call.payload["error"] == "RuntimeError"
         assert draft_call.model == "scripted-1" and draft_call.latency_ms is not None
         [failed] = [r for r in rows if r.action == "triage.failed"]
-        assert failed.payload["error"] == "TimeoutError"
+        assert failed.payload["error"] == "RuntimeError"
         assert failed.payload["message_id"] == str(message.id)
 
 
@@ -323,7 +331,7 @@ def test_unsafe_retrieved_ids_are_dropped_so_the_audit_trail_survives(session, m
 class FailsOnSubject(ScriptedLLM):
     def complete(self, request):
         if "Poison" in request.prompt:
-            raise TimeoutError("always times out")
+            raise RuntimeError("always breaks")
         return super().complete(request)
 
 
@@ -473,8 +481,8 @@ def test_claim_left_by_a_crashed_run_is_taken_over_after_the_lease(session):
 
 
 def test_failed_run_releases_its_claim_so_the_next_run_retries(engine, session, message):
-    with pytest.raises(TimeoutError):
-        triage_message(session, message.id, _deps(ScriptedLLM(urgency=TimeoutError("slow"))))
+    with pytest.raises(RuntimeError):
+        triage_message(session, message.id, _deps(ScriptedLLM(urgency=RuntimeError("broken"))))
     with new_session(engine) as check:
         m = check.get(Message, message.id)
         assert (m.triage_status, m.triage_claimed_at) == ("new", None)
@@ -558,12 +566,13 @@ def test_claim_is_atomic_even_when_both_runs_saw_the_message_as_new(file_engine)
 
 def test_claim_lease_grows_with_the_llm_timeout():
     from app.config import Settings
-    from app.flow.state import LLM_CALLS_PER_RUN, MIN_CLAIM_LEASE, claim_lease_for
+    from app.flow.state import LLM_CALLS_PER_RUN, MAX_LLM_ATTEMPTS, MIN_CLAIM_LEASE, claim_lease_for
 
-    assert claim_lease_for(60) == MIN_CLAIM_LEASE
+    assert claim_lease_for(60, attempts=1) == MIN_CLAIM_LEASE
     for timeout in (60, 300, 900):
-        # Twice the worst case of one run, so a slow but live run is never taken over.
-        assert claim_lease_for(timeout) >= timedelta(seconds=2 * LLM_CALLS_PER_RUN * timeout)
+        # Twice the worst case of one run, retries included, so a slow live run is never taken over.
+        worst = 2 * LLM_CALLS_PER_RUN * MAX_LLM_ATTEMPTS * timeout
+        assert claim_lease_for(timeout) >= timedelta(seconds=worst)
     deps = default_deps(Settings.from_env({"LLM_TIMEOUT_SECONDS": "300"}), kb=StaticKnowledgeBase())
     assert deps.claim_lease == claim_lease_for(300) > MIN_CLAIM_LEASE
 
@@ -631,3 +640,81 @@ def test_unwritable_audit_entry_still_releases_the_claim_and_records_the_failure
         assert failed.payload["audit_incomplete"] is True and failed.payload["to_status"] == "new"
         assert failed.payload["audit_entries_dropped"] == 1  # only the unwritable entry
         assert Counter(r.action for r in _audit(check))["llm.call"] == 3  # billed calls kept
+
+
+# --- retries and the fallback to a human (task 1.11, ADR 0019) ---------------------------------
+
+
+class Flaky(ScriptedLLM):
+    """Fails the first `n` calls of one step, then answers."""
+
+    def __init__(self, step: str, failures: list[str | Exception], **texts):
+        super().__init__(**texts)
+        self.step, self.failures = step, list(failures)
+
+    def complete(self, request):
+        if request.task == self.step and self.failures:
+            self.calls.append(request)
+            out = self.failures.pop(0)
+            if isinstance(out, Exception):
+                raise out
+            return LLMResponse(out, self.model, 10, 2, Decimal("0.0001"))
+        return super().complete(request)
+
+
+def _llm_calls(session, step):
+    return [r for r in _audit(session) if r.action == "llm.call" and r.payload["step"] == step]
+
+
+def test_a_timeout_is_retried_and_the_run_still_drafts(session, message):
+    WAITS.clear()
+    llm = Flaky("urgency", [TimeoutError("slow")])
+    result = triage_message(session, message.id, _deps(llm))
+    assert result.outcome == "drafted"
+    first, second = _llm_calls(session, "urgency")
+    assert (first.payload["attempt"], first.payload["valid"], first.payload["will_retry"]) == (1, False, True)
+    assert first.payload["error"] == "TimeoutError"
+    assert (second.payload["attempt"], second.payload["valid"]) == (2, True)
+    assert WAITS == [1.0]
+    assert not [r for r in _audit(session) if r.action == "triage.fallback"]
+
+
+def test_invalid_json_is_retried_with_a_growing_wait(session, message):
+    WAITS.clear()
+    llm = Flaky("classify", ["not json", '{"category": "spam"}'])
+    assert triage_message(session, message.id, _deps(llm)).outcome == "drafted"
+    assert [c.payload["valid"] for c in _llm_calls(session, "classify")] == [False, False, True]
+    assert WAITS == [1.0, 2.0]
+
+
+@pytest.mark.parametrize("failure", [TimeoutError("slow"), "not json"])
+def test_when_the_retries_run_out_a_human_takes_the_item_and_no_draft_is_made(session, message, failure):
+    llm = Flaky("draft", [failure] * MAX_LLM_ATTEMPTS)
+    result = triage_message(session, message.id, _deps(llm))
+    assert result.outcome == "needs_human" and result.draft_id is None
+    assert _drafts(session) == []
+    assert session.get(Message, message.id).triage_status == "needs_human"
+    rows = _audit(session)
+    assert len(_llm_calls(session, "draft")) == MAX_LLM_ATTEMPTS
+    [fallback] = [r for r in rows if r.action == "triage.fallback"]
+    assert fallback.payload["attempts"] == MAX_LLM_ATTEMPTS and fallback.payload["step"] == "draft"
+    [needs] = [r for r in rows if r.action == "triage.needs_human"]
+    assert needs.payload["failed_step"] == "draft"
+    # Nothing was sent or approved: a retry only repeats the model call.
+    assert not any(r.action.startswith(("send.", "draft.approve")) for r in rows)
+
+
+def test_a_rate_limit_or_a_bug_is_not_retried(session, message):
+    from app.llm.base import LLMRateLimited
+
+    llm = Flaky("classify", [LLMRateLimited("limit")] * 3)
+    with pytest.raises(LLMRateLimited):
+        triage_message(session, message.id, _deps(llm))
+    assert len(llm.calls) == 1
+
+
+def test_one_attempt_means_no_retry_and_no_fallback_row(session, message):
+    llm = Flaky("classify", ["not json"] * 3)
+    result = triage_message(session, message.id, _deps(llm, llm_max_attempts=1))
+    assert result.outcome == "needs_human" and len(llm.calls) == 1
+    assert not [r for r in _audit(session) if r.action == "triage.fallback"]

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, TypedDict
@@ -14,10 +16,12 @@ from app.retrieval.base import ContactMemory, KnowledgeBase, MemoryItem, Passage
 
 DEFAULT_LLM_TIMEOUT_S = 60.0
 LLM_CALLS_PER_RUN = 4  # classify, urgency, the query embedding, draft
+MAX_LLM_ATTEMPTS = 3  # per step: the first call and up to two retries (task 1.11, ADR 0019)
+RETRY_BACKOFF_S = 1.0  # before retry n the flow waits RETRY_BACKOFF_S * 2 ** (n - 1)
 MIN_CLAIM_LEASE = timedelta(minutes=10)
 
 
-def claim_lease_for(llm_timeout_s: float) -> timedelta:
+def claim_lease_for(llm_timeout_s: float, attempts: int = MAX_LLM_ATTEMPTS) -> timedelta:
     """A claim lease of twice the configured timeout for every LLM call of a run, plus a minute
     for retrieval and the database, and never under 10 minutes. Derived from the timeout so that
     raising LLM_TIMEOUT_SECONDS (a slow local model) never lets a live run be taken over.
@@ -25,7 +29,8 @@ def claim_lease_for(llm_timeout_s: float) -> timedelta:
     The timeout is per HTTP phase, not a hard cap on a call, hence the factor of two. It is a
     margin, not a guarantee: if a run is ever taken over, its write is refused (ClaimLostError).
     """
-    worst_case = timedelta(seconds=2 * LLM_CALLS_PER_RUN * llm_timeout_s + 60)
+    backoff = LLM_CALLS_PER_RUN * RETRY_BACKOFF_S * (2 ** max(attempts - 1, 0) - 1)
+    worst_case = timedelta(seconds=2 * LLM_CALLS_PER_RUN * attempts * llm_timeout_s + backoff + 60)
     return max(MIN_CLAIM_LEASE, worst_case)
 
 
@@ -46,6 +51,9 @@ class FlowDeps:
     kb: KnowledgeBase
     memory: ContactMemory
     max_output_tokens: int | None = None  # per LLM call; None leaves the provider's own limit
+    # Calls per step before the run falls back to a human. 1 = no retry (the eval uses it).
+    llm_max_attempts: int = MAX_LLM_ATTEMPTS
+    sleep: Callable[[float], None] = time.sleep  # tests replace it, so a retry never waits
     kb_k: int = 3
     memory_k: int = 5
     actor: str = "agent:triage"
