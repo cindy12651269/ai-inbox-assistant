@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.cli.make_documents import SPECS, write_all
-from app.db.models import Document, Extraction
+from app.db.models import AuditLog, Document, Extraction
 from app.domain.documents import PDF as PDF_TYPE
 from app.domain.documents import sniff
 from app.domain.extraction import (
@@ -27,7 +27,7 @@ from app.fixtures import DOCUMENTS_DIR, document_bytes, gold
 from app.ocr.fake import FakeOcrBackend, page
 from app.ocr.images import page_images
 from app.ocr.tesseract import TesseractBackend
-from app.services.extraction import extract_document, extract_new
+from app.services.extraction import ExtractionSummary, extract_document, extract_new
 from tests.conftest import new_session
 from tests.factories import audit_rows
 from tests.test_documents import PDF, att, ingest, msg
@@ -291,3 +291,81 @@ def test_a_render_timeout_kills_pdftoppm_and_leaves_no_files(tmp_path, monkeypat
     assert list(scratch.iterdir()) == []
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text()), 0)
+
+
+# --- repeated failure (task 1.11, ADR 0008) ----------------------------------------------------
+
+
+class AlwaysBreaks(FakeOcrBackend):
+    def read(self, content, content_type, *args):
+        super().read(content, content_type, *args)
+        raise RuntimeError("secret text from the document")
+
+
+def test_a_document_that_fails_three_times_goes_to_review_instead_of_retrying_forever(session):
+    doc = store(session, 1)
+    backend = AlwaysBreaks(page(1, *INVOICE))
+    for expected in ((1, 0), (1, 0), (0, 1)):  # (failed, given_up) of runs 1, 2 and 3
+        result = extract_new(session, backend, org_id="acme")
+        assert (result.failed, result.given_up) == expected
+    assert len(backend.reads) == 3
+
+    (row,) = session.scalars(select(Extraction)).all()
+    assert row.document_id == doc and row.status == "needs_review"
+    assert row.issues == [{"field": "document", "problem": "repeated_failure"}]
+    assert all(f["value"] is None for f in row.fields)
+
+    # A fourth run does not touch it.
+    assert extract_new(session, backend, org_id="acme") == ExtractionSummary()
+    assert len(backend.reads) == 3
+    (state_change,) = audit_rows(session, "extraction.repeated_failure")
+    assert state_change.payload["failures"] == 3
+    moved = (state_change.payload["from_status"], state_change.payload["to_status"])
+    assert moved == ("none", "needs_review")
+    assert len(audit_rows(session, "extraction.failed")) == 3  # every failure is audited
+    assert "secret" not in str([a.payload for a in session.scalars(select(AuditLog))])
+
+
+def test_two_failures_then_success_is_not_given_up(session):
+    store(session, 1)
+
+    class BreaksTwice(FakeOcrBackend):
+        def read(self, content, content_type, *args):
+            result = super().read(content, content_type, *args)
+            if len(self.reads) <= 2:
+                raise RuntimeError("x")
+            return result
+
+    backend = BreaksTwice(page(1, *INVOICE))
+    assert extract_new(session, backend, org_id="acme").failed == 1
+    assert extract_new(session, backend, org_id="acme").failed == 1
+    assert extract_new(session, backend, org_id="acme").validated == 1
+    assert audit_rows(session, "extraction.repeated_failure") == []
+
+
+def test_a_missing_ocr_program_never_counts_toward_giving_up(session):
+    store(session, 1)
+    backend = FakeOcrBackend(error=OcrUnavailable("install tesseract"))
+    for _ in range(4):
+        with pytest.raises(OcrUnavailable):
+            extract_new(session, backend, org_id="acme")
+    assert session.scalars(select(Extraction)).all() == []
+    assert extract_new(session, clean(), org_id="acme").validated == 1
+
+
+def test_failures_of_one_document_do_not_count_for_another(session):
+    store(session, 1)
+    store(session, 2, content=PDF + b"2")
+
+    class BreaksOnFirst(FakeOcrBackend):
+        def read(self, content, content_type, *args):
+            result = super().read(content, content_type, *args)
+            if content == PDF:
+                raise RuntimeError("x")
+            return result
+
+    backend = BreaksOnFirst(page(1, *INVOICE))
+    for _ in range(3):
+        extract_new(session, backend, org_id="acme")
+    statuses = sorted(e.status for e in session.scalars(select(Extraction)))
+    assert statuses == ["needs_review", "validated"]

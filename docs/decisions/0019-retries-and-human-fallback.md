@@ -28,4 +28,4 @@ Until now an invalid model reply sent the message straight to `needs_human`, and
 
 - A flaky provider costs up to 3× the calls (and tokens) per step before a human sees the message.
 - A message whose provider is down for longer than a run no longer waits silently as `new`: it reaches the human queue, with the reason. 2.5 (a queue that survives an outage) is where a long outage is handled.
-- Part 2 of the task (the extraction `repeated_failure` rule) is added to this ADR when it lands.
+- Part 2 (extraction): after 3 unexpected errors on one document it becomes `needs_review` with `repeated_failure`. The state table is in the amendment of [ADR 0008](0008-documents-ocr-and-review.md). No migration: failures are counted from the audit log.
