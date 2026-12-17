@@ -20,6 +20,7 @@ from app.api.paging import MAX_PAGE, after, encode_cursor
 from app.db.models import DraftRecord, Message
 from app.domain.drafts import MAX_REJECTION_REASON, DraftStatus
 from app.domain.guardrail import MAX_BODY_CHARS
+from app.domain.memory import MAX_TEXT as MAX_MEMORY_TEXT
 from app.send import service as send_service
 from app.services import review
 from app.services.review import utc
@@ -40,6 +41,8 @@ class EditIn(_In):
     expected_version: int = Field(ge=1)
     body: str = Field(min_length=1, max_length=MAX_BODY_CHARS)
     acknowledged_flags: list[str] = Field(default_factory=list, max_length=20)
+    # Optional, and never filled in for the reviewer: a note to keep about this contact (ADR 0020).
+    remember: str | None = Field(default=None, min_length=1, max_length=MAX_MEMORY_TEXT)
 
 
 class RejectIn(_In):
@@ -268,6 +271,7 @@ def edit(
             body=req.body,
             acknowledged_flags=req.acknowledged_flags,
             now=clock(),
+            remember=req.remember,
         )
         return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft))
 

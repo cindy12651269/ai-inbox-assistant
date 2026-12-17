@@ -35,7 +35,9 @@ from app.domain.drafts import (
     transition,
 )
 from app.domain.guardrail import MAX_BODY_CHARS, Flag, check_draft
+from app.domain.memory import MemoryRefused, MemorySource
 from app.domain.triage import Category
+from app.services import memory as memory_service
 
 
 class NotFound(LookupError):
@@ -274,15 +276,34 @@ def edit_and_approve(
     body: str,
     acknowledged_flags: Iterable[str],
     now: datetime,
+    remember: str | None = None,
 ) -> ReviewResult:
     """Replace the body and approve it. The guardrail runs again on the new text; every flag on
-    it (including new ones the edit introduced) must be acknowledged. The original is kept."""
+    it (including new ones the edit introduced) must be acknowledged. The original is kept.
+
+    `remember` is a note the reviewer chose to keep about this contact (a contact memory of source
+    `review_edit`, ADR 0020). Nothing is remembered unless it is given. It is checked before the
+    edit changes anything, so a note that is refused (empty, too long, no consent) refuses the
+    whole request, and it is written in the same transaction as the edit. A repeated edit
+    remembers nothing a second time.
+    """
     if not body or not body.strip():
         raise InvalidInput("the edited body must not be empty")
     if len(body) > MAX_BODY_CHARS:
         raise InvalidInput(f"the edited body must be at most {MAX_BODY_CHARS} characters")
     draft = load_draft(session, org_id, draft_id)
     acked = _validate_flags(acknowledged_flags)
+    if remember is not None:
+        try:
+            memory_service.check_may_remember(
+                session,
+                org_id=org_id,
+                message_id=draft.message_id,
+                text=remember,
+                source=MemorySource.REVIEW_EDIT,
+            )
+        except MemoryRefused as exc:
+            raise InvalidInput(str(exc)) from exc
     cited = [c["id"] for c in draft.citations]
     guard = check_draft(body, cited, draft.retrieved_passage_ids, category=Category(draft.category))
     flags = [f.value for f in guard.flags]
@@ -335,6 +356,16 @@ def edit_and_approve(
         },
     )
     _record_acks(session, draft, reviewer, flags, hash_)
+    if remember is not None:
+        memory_service.create_memory(
+            session,
+            org_id=org_id,
+            message_id=draft.message_id,
+            text=remember,
+            source=MemorySource.REVIEW_EDIT,
+            source_ref=draft.id,
+            actor=reviewer,
+        )
     return _finish(session, org_id, draft_id, True)
 
 

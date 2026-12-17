@@ -39,19 +39,10 @@ def _audit(session: Session, action: str, memory: ContactMemory, actor: str, **e
     )
 
 
-def create_memory(
-    session: Session,
-    *,
-    org_id: str,
-    message_id: uuid.UUID,
-    text: str,
-    source: MemorySource,
-    source_ref: uuid.UUID | None = None,
-    actor: str,
-) -> ContactMemory:
-    """Remember something about the sender of one of this org's messages. The contact is found from
-    the message, so no address is passed in or out. LookupError if the message is not this org's;
-    MemoryRefused if the text is invalid or consent does not allow it."""
+def _prepare(
+    session: Session, org_id: str, message_id: uuid.UUID, text: str, source: MemorySource
+) -> tuple[str, str]:
+    """(sender, stored text) of a memory that is allowed, or the reason it is not. No writes."""
     sender = session.scalar(select(Message.sender).where(Message.id == message_id, Message.org_id == org_id))
     if sender is None:
         raise LookupError("message not found")
@@ -66,6 +57,31 @@ def create_memory(
         opted_out=bool(contact and contact.opted_out),
     ):
         raise MemoryRefused("no recorded consent for this contact: only a manual memory is allowed")
+    return sender, stored
+
+
+def check_may_remember(
+    session: Session, *, org_id: str, message_id: uuid.UUID, text: str, source: MemorySource
+) -> None:
+    """Raise what `create_memory` would raise, without writing: lets a caller refuse a request
+    before it changes anything else."""
+    _prepare(session, org_id, message_id, text, source)
+
+
+def create_memory(
+    session: Session,
+    *,
+    org_id: str,
+    message_id: uuid.UUID,
+    text: str,
+    source: MemorySource,
+    source_ref: uuid.UUID | None = None,
+    actor: str,
+) -> ContactMemory:
+    """Remember something about the sender of one of this org's messages. The contact is found from
+    the message, so no address is passed in or out. LookupError if the message is not this org's;
+    MemoryRefused if the text is invalid or consent does not allow it."""
+    sender, stored = _prepare(session, org_id, message_id, text, source)
     now = datetime.now(UTC)
     memory = ContactMemory(
         org_id=org_id,
