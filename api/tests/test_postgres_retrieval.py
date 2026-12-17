@@ -145,6 +145,10 @@ def test_a_knowledge_base_of_another_model_is_an_error_not_an_empty_answer(sessi
     with pytest.raises(KnowledgeBaseError, match="ingest"):
         search(sessions, new, "acme", "refund")
     assert new.calls == 0
+    with pytest.raises(KnowledgeBaseError, match="ingest"):
+        PgKnowledgeBase(sessions, new).check_ready("acme")  # no model call, no triage needed
+    PgKnowledgeBase(sessions, Axis("old")).check_ready("acme")
+    PgKnowledgeBase(sessions, new).check_ready("other-org-without-a-knowledge-base")
 
 
 def test_the_demo_inbox_drafts_cite_only_the_org_s_own_knowledge_base(sessions):

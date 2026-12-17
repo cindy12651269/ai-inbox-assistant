@@ -49,7 +49,7 @@ def test_a_cut_query_never_ends_in_part_of_a_number(tail, offset):
 
 def test_search_terms_are_distinct_words_without_masked_tokens():
     terms = search_terms("Damaged DAMAGED order! j***@example.com *******34 it's 5 o'clock & | !( )")
-    assert terms == ["damaged", "order", "it", "s", "5", "o", "clock"]
+    assert terms == ["damaged", "order", "s", "5", "o", "clock"]  # "it" is a stopword
     assert len(search_terms(" ".join(f"w{i}" for i in range(500)))) == MAX_SEARCH_TERMS
 
 
@@ -124,10 +124,7 @@ def test_an_empty_query_makes_no_call_and_needs_no_database():
 
 def test_markdown_emphasis_is_not_mistaken_for_masking():
     assert search_terms("a *refund* for the **damaged** one") == [
-        "a",
         "refund",
-        "for",
-        "the",
         "damaged",
         "one",
     ]
@@ -157,3 +154,12 @@ def test_a_cut_never_splits_an_address_in_text_without_spaces(length):
 
 def test_a_long_email_is_cut_to_the_limit_or_just_under_it():
     assert len(prepare_query("word " * 3000)) == MAX_QUERY_CHARS
+
+
+def test_stopwords_do_not_use_up_the_search_terms():
+    email = (
+        " ".join(["the and of to a in is it"] * 30) + " " + " ".join(f"w{i}" for i in range(MAX_SEARCH_TERMS))
+    )
+    terms = search_terms(email)
+    assert len(terms) == MAX_SEARCH_TERMS and terms[0] == "w0" and terms[-1] == f"w{MAX_SEARCH_TERMS - 1}"
+    assert search_terms("The and of") == []
