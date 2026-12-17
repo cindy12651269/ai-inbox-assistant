@@ -1,7 +1,8 @@
 """Default flow dependencies: the models chosen by the environment, and the knowledge base.
 
 With no `LLM_PROVIDER` and no model setting, the LLM is the offline keyword baseline; with no
-`EMBEDDING_PROVIDER`, embeddings are the word-hashing baseline. Contact memory comes with task 1.8.
+`EMBEDDING_PROVIDER`, embeddings are the word-hashing baseline. Contact memory is read from the
+database (task 1.8); without sessions (tests) there is none.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from app.flow.state import FlowDeps, claim_lease_for
 from app.llm.embeddings import make_embedder
 from app.llm.factory import make_llm
 from app.retrieval.base import KnowledgeBase
+from app.retrieval.memory import PgContactMemory
 from app.retrieval.postgres import PgKnowledgeBase
 from app.retrieval.stub import EmptyContactMemory
 
@@ -33,7 +35,7 @@ def default_deps(
     return FlowDeps(
         llm=make_llm(settings),
         kb=kb,
-        memory=EmptyContactMemory(),
+        memory=PgContactMemory(sessions) if sessions is not None else EmptyContactMemory(),
         claim_lease=claim_lease_for(settings.llm_timeout_s),
         max_output_tokens=settings.llm_max_output_tokens,
     )

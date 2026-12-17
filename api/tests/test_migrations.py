@@ -32,6 +32,7 @@ TABLES = {
     "kb_chunks",
     "demo_sessions",
     "demo_usage",
+    "contact_memories",
 }
 
 
@@ -226,4 +227,28 @@ def test_0005_downgrade_drops_stored_files_and_keeps_messages_and_drafts(tmp_pat
     command.upgrade(cfg, "0005")
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM documents")).scalar_one() == 0
+    engine.dispose()
+
+
+def test_0008_downgrade_refuses_while_memories_exist_and_changes_nothing(tmp_path):
+    url = f"sqlite:///{tmp_path / 'mem.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0008")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO contact_memories (id, org_id, contact_key, text, source, created_by, created_at,"
+                " updated_at, version) VALUES (:i, 'acme', 'k', 'Prefers calls', 'manual', 'reviewer:r1',"
+                " '2026-12-17 00:00:00', '2026-12-17 00:00:00', 1)"
+            ),
+            {"i": uuid.uuid4().hex},
+        )
+    with pytest.raises(Exception, match="0008: 1 contact memories"):
+        command.downgrade(cfg, "0007")
+    assert "contact_memories" in inspect(engine).get_table_names()
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM contact_memories"))
+    command.downgrade(cfg, "0007")
+    assert "contact_memories" not in inspect(engine).get_table_names()
     engine.dispose()
