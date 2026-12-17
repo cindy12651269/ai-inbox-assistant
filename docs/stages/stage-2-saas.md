@@ -95,3 +95,7 @@ README rewritten as Problem → Approach → Result with the numbers of `evals/r
 ### 2026-12-17 — 2.22 follow-up: deterministic gates
 
 Ranking ties in the knowledge-base search are now broken by source and position, not by the random chunk id, which was the cause of the one-off `hybrid@0.15/mrr` failure ([ADR 0018](../decisions/0018-deterministic-ranking-ties.md)); floors unchanged. The render-timeout test waits 5 s instead of 1 s. Still open in #104: the prompt-change check.
+
+### 2026-12-17 — 2.22 follow-up: prompt-change gate
+
+`app/cli/eval_stale.py` recomputes the fingerprints of the saved classification and citation results from the current prompts and fails the normal `pytest` run when they differ (offline, no model call). Recorded model settings live in `evals/recorded.json`. Tests in `test_eval_gates.py` change each prompt and a setting and expect a failure ([ADR 0017](../decisions/0017-eval-gates.md)). Closes the last item of #104.
