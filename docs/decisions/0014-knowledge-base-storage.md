@@ -59,3 +59,8 @@ Packed paragraphs are not masked again: across a blank line `mask()` reads a dat
 - The chunk hash is over masked text, so a change that only touches masked characters is "unchanged". The stored text would be the same.
 - A paragraph without blank lines, such as a long list, has to be broken up before it can be ingested.
 - A hosted demo cannot run Ollama, so it uses the baseline and full-text search.
+
+## Amendment (#79, 2026-12-17): year ranges and dated file names
+
+- **`mask()` keeps a year range** such as `2025-2026` or `FY2025–2026` (two years 1900–2099, the second 1 to 10 years after the first). Eight digits in that shape are a school or budget year far more often than a phone number. It is *not* kept when a digit, `+`, `(` or a dash touches it (`+1 2025-2026`, `415 555 2025-2026`), when the second year is not later, or when it is written without the dash (`20252026`). The cost: a real 4-4 phone number such as `2025-2026` is not masked. That is accepted; it is the one shape that cannot be told apart.
+- **A file name with a calendar date written with `_` or `.`** (`notes_2026_12_13.md`) is read as that date before the name is checked. `2026_13_13` is not a date and is still refused.

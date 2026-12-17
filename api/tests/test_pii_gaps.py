@@ -269,3 +269,41 @@ def test_a_full_width_dot_in_the_local_part_leaks_nothing(text):
 def test_addresses_with_full_width_dots_glued_together_are_all_masked(text):
     out = mask(text)
     assert "tanaka" not in out and "suzuki" not in out, out
+
+
+# --- year ranges are not phone numbers (#79) ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The 2025-2026 school year",
+        "Budget FY2025–2026 is approved",
+        "Prices valid 2025-2026.",
+        "Seasons 1999-2000 and 2024-2025",
+    ],
+)
+def test_year_ranges_are_kept(text):
+    assert mask(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "hidden"),
+    [
+        ("tel 20252026", "2025"),  # no dash: eight digits in a row
+        ("Call 4155550134 in 2025-2026", "4155550134"),
+        ("call 415 555 2025-2026", "415 555"),  # a range touching a longer number is part of it
+        ("+1 2025-2026", "2025-2026"),
+        ("2025-2026 415 555 0134", "415 555 0134"),
+        ("code 2025-2024", "2025"),  # not an increasing range
+        ("code 2025-2040", "2025"),  # too long a span for a school or budget year
+        ("415-555-0134", "415"),
+    ],
+)
+def test_real_numbers_next_to_years_are_still_masked(text, hidden):
+    assert hidden not in mask(text)
+
+
+def test_a_kept_range_does_not_hide_a_phone_number_in_a_knowledge_base_file():
+    [chunk] = prepare_chunks(b"Valid 2025-2026. Call 415 555 0134 for help.")
+    assert "2025-2026" in chunk and "555 0134" not in chunk
