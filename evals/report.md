@@ -1,7 +1,7 @@
 # v1 evaluation
 
 Written by `python -m app.cli.eval --report-only` from the saved results in `evals/results/`
-(run 2026-12-14). All data is synthetic and was written by the author of the system; the sets are
+(run 2026-12-14 to 2026-12-17). All data is synthetic and was written by the author of the system; the sets are
 small, so read one or two cases of difference as noise. See [README.md](README.md).
 
 Cost: everything ran on free tiers or locally, so **$0 was paid**. The estimate column is measured
@@ -96,12 +96,12 @@ The whole flow with hybrid retrieval (nomic-embed-text) at the tuned similarity.
 | Backend | Cases run | Cites a gold passage | Also cites another passage | No answer, but cites | No draft |
 | --- | --- | --- | --- | --- | --- |
 | keyword-baseline-v1 | 20/20 | 11/17 (65%) | 6/17 (35%) | 3/3 (100%) | 0 |
-| openai/gpt-oss-20b | 16/20 | 12/16 (75%) | 1/16 (6%) | n/a | 0 |
+| openai/gpt-oss-20b | 20/20 | 13/17 (76%) | 1/17 (6%) | 1/3 (33%) | 0 |
 
 | Backend | Tokens | Median latency per case | Paid | Measured tokens × Groq list price |
 | --- | --- | --- | --- | --- |
 | keyword-baseline-v1 | none (no model) | 0.00 s | $0 | none (no model) |
-| openai/gpt-oss-20b | 20060 in, 4120 out | 20.49 s | $0 | $0.0049 (estimate) |
+| openai/gpt-oss-20b | 25020 in, 5263 out | 20.64 s | $0 | $0.0061 (estimate) |
 
 ## Document fields
 

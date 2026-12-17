@@ -32,7 +32,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | | Todo |
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
-| 2.20 README case study and demo walkthrough | #73 | | Todo |
+| 2.20 README case study and demo walkthrough | #73 | #103 | Done |
 | 2.21 Public demo app | #83 | #86, #87, this PR | Done |
 | 2.22 CI regression gates on eval scores | #84 | this PR | Done (offline gates; prompt-change check and #71 left open) |
 
@@ -87,3 +87,7 @@ Deployed at <https://ai-inbox-demo.onrender.com> (Render free, Neon free, Groq).
 ### 2026-12-15 — 2.22 CI regression gates
 
 `evals/gates.json` holds floors (and ceilings of 0 for wrong values that skip review) on the saved results and on the offline baselines run again (keyword classification, hashing retrieval). Pure scoring in `domain/eval_gates.py`, tests in `test_eval_gates.py` and `test_postgres_eval.py`, no new CI job and no model call ([ADR 0017](../decisions/0017-eval-gates.md)). Floors are the 2026-12-14 baseline minus one case; they need approval. Not done: failing on a changed prompt without a new recording, and the flaky render-timeout test (#71).
+
+### 2026-12-17 — 2.20 README case study
+
+README rewritten as Problem → Approach → Result with the numbers of `evals/report.md`, a demo walkthrough, setup steps (kept as reference) and the v2 roadmap; "Status: in progress" and the unbuilt modules are gone. The citation eval finished on 2026-12-17 (20/20 cases for both backends); its numbers and the known weaknesses are in the README, and `SPEC.md` is ticked.

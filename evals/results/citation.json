@@ -1130,6 +1130,119 @@
  },
  {
   "backend": "openai/gpt-oss-20b",
+  "case_id": "r-none-1",
+  "fingerprint": "e0c05e4c1646f6bf",
+  "at": "2026-12-17T08:51:01.431659Z",
+  "commit": "a720b9f",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "disinfection",
+    "quote-changes",
+    "waste-removal"
+   ],
+   "cited": []
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 371,
+    "output_tokens": 88,
+    "latency_ms": 6522
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 332,
+    "output_tokens": 80,
+    "latency_ms": 7055
+   },
+   {
+    "step": "draft",
+    "input_tokens": 546,
+    "output_tokens": 137,
+    "latency_ms": 7113
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-none-2",
+  "fingerprint": "c4764eee0c53d413",
+  "at": "2026-12-17T08:51:22.422643Z",
+  "commit": "a720b9f",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "quote-process",
+    "reschedule-notice",
+    "insurance"
+   ],
+   "cited": [
+    "quote-process"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 369,
+    "output_tokens": 75,
+    "latency_ms": 6832
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 329,
+    "output_tokens": 51,
+    "latency_ms": 6886
+   },
+   {
+    "step": "draft",
+    "input_tokens": 533,
+    "output_tokens": 174,
+    "latency_ms": 7189
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-none-3",
+  "fingerprint": "f79db66e0e38b46f",
+  "at": "2026-12-17T08:51:43.210072Z",
+  "commit": "a720b9f",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "parking",
+    "late-arrival",
+    "insurance"
+   ],
+   "cited": []
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 367,
+    "output_tokens": 58,
+    "latency_ms": 6524
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 328,
+    "output_tokens": 36,
+    "latency_ms": 7160
+   },
+   {
+    "step": "draft",
+    "input_tokens": 519,
+    "output_tokens": 93,
+    "latency_ms": 7016
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
   "case_id": "r-para-1",
   "fingerprint": "51db97464374f563",
   "at": "2026-12-14T12:06:35.495512Z",
@@ -1392,6 +1505,46 @@
     "input_tokens": 559,
     "output_tokens": 192,
     "latency_ms": 7309
+   }
+  ],
+  "error": null
+ },
+ {
+  "backend": "openai/gpt-oss-20b",
+  "case_id": "r-two-2",
+  "fingerprint": "32721e8915bf8487",
+  "at": "2026-12-17T08:50:40.646330Z",
+  "commit": "a720b9f",
+  "output": {
+   "embedder": "nomic-embed-text",
+   "retrieved": [
+    "purchase-order",
+    "billing-address",
+    "invoice-copy"
+   ],
+   "cited": [
+    "purchase-order",
+    "billing-address"
+   ]
+  },
+  "calls": [
+   {
+    "step": "classify",
+    "input_tokens": 380,
+    "output_tokens": 101,
+    "latency_ms": 915
+   },
+   {
+    "step": "urgency",
+    "input_tokens": 340,
+    "output_tokens": 42,
+    "latency_ms": 6360
+   },
+   {
+    "step": "draft",
+    "input_tokens": 546,
+    "output_tokens": 208,
+    "latency_ms": 7690
    }
   ],
   "error": null

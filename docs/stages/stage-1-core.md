@@ -21,7 +21,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
-| 1.10 v1 evaluation | #14 | parts 1–9: data, harness, suites, results | In Progress |
+| 1.10 v1 evaluation | #14 | #14 closed 2026-12-17; citation run finished (20/20) | Done |
 | 1.11 Retries and fallback to human | #15 | | Todo |
 
 Other Stage 1 issues:
@@ -555,3 +555,7 @@ Groq allows 10 requests a minute. The eval now spaces its calls 7 seconds apart 
 ### 2026-12-14 — 1.10 evaluation, part 9: requests a day (#14)
 
 Groq allows this account 100 requests a day. The demo now takes 25 emails a day and guards 75 requests; the eval stops at 60 requests a run and says what is left. Citation: 16 of 20 run.
+
+### 2026-12-17 — 1.10 evaluation, part 10: citation finished (#14)
+
+The last 4 citation cases ran (12 model requests). Citation is now 20/20 for both backends: `openai/gpt-oss-20b` cites a gold passage in 13/17, the keyword baseline in 11/17; on the 3 no-answer emails the model still cited once, the baseline 3 times. Gates in `evals/gates.json` pass, floors unchanged. Comparing several embedding models stays in v2.
