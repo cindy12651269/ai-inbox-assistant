@@ -35,6 +35,8 @@ CURRENCIES = frozenset(
 
 # A human may accept these as they are. Anything else must be corrected before approval.
 # This never decides whether a review is needed: every issue needs one.
+MAX_FAILURES = 3  # unexpected errors on one document before it goes to a human (task 1.11)
+REPEATED_FAILURE = "repeated_failure"  # the reason code of that hand-over, an issue of field "document"
 NON_BLOCKING_PROBLEMS = frozenset({"low_confidence", "not_found"})
 
 

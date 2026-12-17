@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(f"error: {exc}")
     print(
         f"validated={result.validated} needs_review={result.needs_review}"
-        f" skipped={result.skipped} failed={result.failed}"
+        f" skipped={result.skipped} failed={result.failed} given_up={result.given_up}"
     )
 
 

@@ -49,7 +49,7 @@ The batch is still all or nothing, so a failed download stores nothing and the n
 |---|---|
 | Corrupt, encrypted, too many pages, image too large, timeout | An extraction with no values and the reason as an issue, in `needs_review` |
 | Tesseract or poppler missing | The run stops; `extraction.failed` is audited; the document waits for the next run |
-| Unexpected error | `extraction.failed` with the error type only; the run continues; the next run retries |
+| Unexpected error | `extraction.failed` with the error type only; the run continues; the next run retries, **up to 3 failures** (amended by task 1.11, below) |
 
 ### Fields and confidence
 
@@ -78,6 +78,18 @@ The batch is still all or nothing, so a failed download stores nothing and the n
   - 0004 refuses because the older code would misread the remaining rows and could send a message twice. The code before 0005 does not know these tables, so nothing can be misread.
   - The data is still lost. Back up `documents` and `extractions` before downgrading.
   - On Postgres, a downgrade to 0003 that 0004 refuses rolls back as a whole, so the 0005 tables survive it (checked live).
+
+### Amendment (task 1.11, #15): repeated failure goes to a human
+
+Before, a document that raised an unexpected error was retried by every run, without limit. Now:
+
+| State | Before | After |
+|---|---|---|
+| Document, no extraction, 1st or 2nd unexpected error | stays without extraction; next run retries | same |
+| Document, no extraction, **3rd** unexpected error | same, forever | extraction created: `needs_review`, no values, blocking issue `document: repeated_failure`; audited as `extraction.repeated_failure` (`failures`, `from_status: none`, `to_status: needs_review`); never retried |
+| `OcrUnavailable` (program missing) | stops the run, document waits | same; does **not** count as a failure of the document |
+
+The count is the number of `extraction.failed` audit rows of that document (no new column, no migration). A reviewer sees the document in the queue with the reason code; as with every blocking issue they must correct the fields or reject it. Every failure and the hand-over are audited, with the error type only.
 
 ## Alternatives
 

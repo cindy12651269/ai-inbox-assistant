@@ -20,8 +20,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import Document, Extraction
-from app.domain.extraction import ExtractionStatus, Issue, ValidationResult, status_for, validate_document
+from app.db.models import AuditLog, Document, Extraction
+from app.domain.extraction import (
+    MAX_FAILURES,
+    REPEATED_FAILURE,
+    ExtractionStatus,
+    Issue,
+    ValidationResult,
+    status_for,
+    validate_document,
+)
 from app.domain.fields import ParsedDocument, empty_document, parse_document
 from app.domain.ids import is_valid_org_id
 from app.domain.ocr import DocumentUnreadable, ModelCall, OcrBackend, OcrUnavailable, OnCall, ignore_call
@@ -34,7 +42,8 @@ class ExtractionSummary:
     validated: int = 0
     needs_review: int = 0
     skipped: int = 0  # another run extracted it meanwhile
-    failed: int = 0  # unexpected error; the next run tries again
+    failed: int = 0  # unexpected error; the next run tries again, until MAX_FAILURES
+    given_up: int = 0  # the MAX_FAILURES-th error: now `needs_review` with `repeated_failure`
 
 
 @dataclass(frozen=True)
@@ -181,11 +190,70 @@ def _record_failure(session: Session, org_id: str, document_id: uuid.UUID, exc: 
     session.commit()
 
 
+def _failure_count(session: Session, document_id: uuid.UUID) -> int:
+    """Unexpected errors audited for this document. A missing OCR program is the machine's fault,
+    not the document's, so it does not count."""
+    rows = session.scalars(
+        select(AuditLog.payload).where(
+            AuditLog.action == "extraction.failed", AuditLog.entity == f"document:{document_id}"
+        )
+    )
+    return sum(1 for payload in rows if (payload or {}).get("error") != OcrUnavailable.__name__)
+
+
+def _give_up(
+    session: Session, backend: OcrBackend, org_id: str, document_id: uuid.UUID, failures: int
+) -> bool:
+    """Move a document that failed `failures` times to `needs_review` with the reason
+    `repeated_failure`, so that it is not retried forever. Commits. False if an extraction exists."""
+    empty = empty_document()
+    fields = [asdict(f) for f in empty.fields]
+    extraction = Extraction(
+        org_id=org_id,
+        document_id=document_id,
+        status=ExtractionStatus.NEEDS_REVIEW.value,
+        doc_type=empty.doc_type.value,
+        fields=fields,
+        original_fields=fields,
+        issues=[asdict(Issue("document", REPEATED_FAILURE))],
+        ocr_engine=backend.name,
+        version=1,
+    )
+    try:
+        with session.begin_nested():
+            session.add(extraction)
+            session.flush()
+    except IntegrityError:
+        if _existing(session, org_id, document_id) is None:
+            raise
+        session.rollback()
+        return False
+    record(
+        session,
+        actor=ACTOR,
+        action="extraction.repeated_failure",
+        entity=f"extraction:{extraction.id}",
+        refs={
+            "org_id": org_id,
+            "extraction_id": extraction.id,
+            "document_id": document_id,
+            "failures": failures,
+            "from_status": "none",
+            "to_status": ExtractionStatus.NEEDS_REVIEW.value,
+            "reason": REPEATED_FAILURE,
+        },
+        model=backend.name,
+    )
+    session.commit()
+    return True
+
+
 def extract_new(session: Session, backend: OcrBackend, *, org_id: str) -> ExtractionSummary:
     """Extract every document of the org that has no extraction yet, oldest first.
 
     One failing document never blocks the others. OcrUnavailable is audited and re-raised, because
-    every other document would fail the same way.
+    every other document would fail the same way. A document that fails MAX_FAILURES times is not
+    tried again: it becomes a `needs_review` extraction with the issue `repeated_failure` (ADR 0008).
     """
     if not is_valid_org_id(org_id):
         raise ValueError("org_id must be a lowercase slug or a UUID")
@@ -195,7 +263,7 @@ def extract_new(session: Session, backend: OcrBackend, *, org_id: str) -> Extrac
         .where(Document.org_id == org_id, Extraction.id.is_(None))
         .order_by(Document.created_at, Document.id)
     ).all()
-    counts = {"validated": 0, "needs_review": 0, "skipped": 0, "failed": 0}
+    counts = {"validated": 0, "needs_review": 0, "skipped": 0, "failed": 0, "given_up": 0}
     for document_id in ids:
         try:
             extraction = extract_document(session, backend, org_id=org_id, document_id=document_id)
@@ -204,7 +272,11 @@ def extract_new(session: Session, backend: OcrBackend, *, org_id: str) -> Extrac
             raise
         except Exception as exc:
             _record_failure(session, org_id, document_id, exc)
-            counts["failed"] += 1
+            failures = _failure_count(session, document_id)
+            if failures >= MAX_FAILURES and _give_up(session, backend, org_id, document_id, failures):
+                counts["given_up"] += 1
+            else:
+                counts["failed"] += 1
             continue
         counts["skipped" if extraction is None else extraction.status] += 1
     return ExtractionSummary(**counts)
