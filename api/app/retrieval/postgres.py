@@ -25,23 +25,29 @@ class KnowledgeBaseError(RuntimeError):
     """The knowledge base cannot be searched as configured."""
 
 
+# Ties are broken by (source, position), never by the random chunk id: a tie must rank the same
+# on every run (#104).
 # MATERIALIZED: the rows are filtered before any distance is computed. Postgres may otherwise
 # evaluate the distance first, and fail on a vector of another model's size.
 _VECTOR = text("""
 WITH mine AS MATERIALIZED (
-    SELECT id, embedding FROM kb_chunks WHERE org_id = :org AND embedding_model = :model
+    SELECT c.id, c.embedding, d.source, c.position FROM kb_chunks c
+    JOIN kb_documents d ON d.id = c.document_id AND d.org_id = c.org_id
+    WHERE c.org_id = :org AND c.embedding_model = :model
 ), scored AS (
-    SELECT id, embedding <=> CAST(:vector AS vector) AS distance FROM mine
+    SELECT id, source, position, embedding <=> CAST(:vector AS vector) AS distance FROM mine
 )
-SELECT id FROM scored WHERE distance <= :max_distance ORDER BY distance, id LIMIT :n
+SELECT id FROM scored WHERE distance <= :max_distance ORDER BY distance, source, position LIMIT :n
 """)
 
 # The expression must match the GIN index of migration 0006.
 _FULL_TEXT = text("""
-SELECT id FROM kb_chunks
-WHERE org_id = :org AND embedding_model = :model
-  AND to_tsvector('english', text) @@ to_tsquery('english', :terms)
-ORDER BY ts_rank_cd(to_tsvector('english', text), to_tsquery('english', :terms)) DESC, id
+SELECT c.id FROM kb_chunks c
+JOIN kb_documents d ON d.id = c.document_id AND d.org_id = c.org_id
+WHERE c.org_id = :org AND c.embedding_model = :model
+  AND to_tsvector('english', c.text) @@ to_tsquery('english', :terms)
+ORDER BY ts_rank_cd(to_tsvector('english', c.text), to_tsquery('english', :terms)) DESC,
+         d.source, c.position
 LIMIT :n
 """)
 

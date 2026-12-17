@@ -281,7 +281,8 @@ def test_a_render_timeout_kills_pdftoppm_and_leaves_no_files(tmp_path, monkeypat
     monkeypatch.setenv("PATH", f"{programs}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setattr(tempfile, "tempdir", str(scratch))
     monkeypatch.setattr("pdf2image.pdfinfo_from_bytes", lambda *a, **kw: {"Pages": 1})
-    monkeypatch.setattr("app.ocr.images.PDF_TIMEOUT_S", 1)
+    # Long enough for the fake program to start even on a loaded machine (1 s was flaky, #71).
+    monkeypatch.setattr("app.ocr.images.PDF_TIMEOUT_S", 5)
 
     with pytest.raises(DocumentUnreadable) as info:
         list(page_images(b"%PDF-1.4", PDF_TYPE, 100))
