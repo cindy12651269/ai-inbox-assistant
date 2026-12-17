@@ -16,6 +16,7 @@ from app.db.audit import record
 from app.db.models import (
     AuditLog,
     Contact,
+    ContactMemory,
     DemoSession,
     DemoUsage,
     Document,
@@ -44,6 +45,7 @@ _ORG_TABLES = (
     (DraftRecord, "draft"),
     (Document, "document"),
     (Message, "message"),
+    (ContactMemory, "memory"),
     (Contact, "contact"),
     (KbChunk, None),
     (KbDocument, "kb_document"),

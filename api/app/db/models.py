@@ -136,6 +136,32 @@ class Contact(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class ContactMemory(Base):
+    """One short fact about a contact, with its source (task 1.8, ADR 0020).
+
+    Keyed by `contact_key` (a pseudonymous hash, `domain.memory.contact_key`), never by address. The
+    text is stored masked. Deleting a memory deletes the row. `version` is the optimistic lock.
+    """
+
+    __tablename__ = "contact_memories"
+    __table_args__ = (
+        CheckConstraint("source IN ('message', 'review_edit', 'manual')", name="source_valid"),
+        CheckConstraint("length(text) BETWEEN 1 AND 500", name="text_length"),
+        Index("ix_contact_memories_org_contact", "org_id", "contact_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64))
+    contact_key: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16))
+    source_ref: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # the message or draft it came from
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
 class Document(Base):
     """A stored file. The same bytes are stored once per org, however many messages carry them;
     another org never shares the row (ADR 0008)."""
