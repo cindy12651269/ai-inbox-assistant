@@ -24,8 +24,9 @@ from app.domain.guardrail import check_draft
 from app.domain.ids import is_valid_ref_id
 from app.domain.triage import Classification, DraftReply, Urgency
 from app.flow import prompts
-from app.flow.state import AuditBuffer, FlowDeps, TriageState
+from app.flow.state import RETRY_BACKOFF_S, AuditBuffer, FlowDeps, TriageState
 from app.llm.base import LLMRequest
+from app.llm.transient import is_transient
 from app.retrieval.base import ModelCall
 
 
@@ -50,55 +51,87 @@ def llm_step[S: BaseModel](
     prompt: str,
     schema: type[S],
 ) -> tuple[S | None, str | None, str]:
-    """Call the LLM, validate its JSON against `schema`, and buffer one `llm.call` audit entry.
+    """Call the LLM, validate its JSON against `schema`, and buffer one `llm.call` audit entry per
+    attempt. A timeout or connection failure, and a reply that is not valid JSON for the schema, are
+    tried again with a growing wait, up to `deps.llm_max_attempts` calls in all (ADR 0019). Nothing
+    here sends a message: a retry only repeats the model call.
 
-    Returns (validated output or None, validation error or None, model name).
+    Returns (validated output or None, error or None, model name). None with an error means the
+    attempts ran out: the caller sends the item to a human. Any other exception propagates.
     """
-    started = time.monotonic()
     refs = {"org_id": state["message"].org_id, "step": step}
-    try:
-        response = deps.llm.complete(
-            LLMRequest(
-                task=step,
-                system=system,
-                prompt=prompt,
-                schema=schema,
-                max_output_tokens=deps.max_output_tokens,
+    attempts = max(deps.llm_max_attempts, 1)
+    parsed, error, model = None, None, deps.llm.model
+    for attempt in range(1, attempts + 1):
+        if attempt > 1:
+            deps.sleep(RETRY_BACKOFF_S * 2 ** (attempt - 2))
+        last = attempt == attempts
+        started = time.monotonic()
+        attempt_refs = {**refs, "attempt": attempt, "of": attempts}
+        try:
+            response = deps.llm.complete(
+                LLMRequest(
+                    task=step,
+                    system=system,
+                    prompt=prompt,
+                    schema=schema,
+                    max_output_tokens=deps.max_output_tokens,
+                )
             )
-        )
-    except Exception as exc:
-        # The call was made (and may be billed): audit it before the error propagates.
+        except Exception as exc:
+            # The call was made (and may be billed): audit it before anything else happens.
+            transient = is_transient(exc)
+            audit.add(
+                actor=deps.actor,
+                action="llm.call",
+                entity=_entity(state),
+                model=deps.llm.model,
+                latency_ms=int((time.monotonic() - started) * 1000),
+                refs={
+                    **attempt_refs,
+                    "valid": False,
+                    "error": type(exc).__name__,
+                    "will_retry": transient and not last,
+                },
+            )
+            if not transient:
+                raise
+            error = f"{type(exc).__name__} on all {attempts} attempt(s)"
+            continue
+        latency_ms = int((time.monotonic() - started) * 1000)
+        model = response.model
+        try:
+            parsed, error = schema.model_validate_json(response.text), None
+        except ValidationError as exc:
+            parsed, error = None, _validation_summary(exc)
         audit.add(
             actor=deps.actor,
             action="llm.call",
             entity=_entity(state),
-            model=deps.llm.model,
-            latency_ms=int((time.monotonic() - started) * 1000),
-            refs={**refs, "valid": False, "error": type(exc).__name__},
+            model=response.model,
+            tokens=response.total_tokens,
+            cost_usd=response.cost_usd,
+            latency_ms=latency_ms,
+            payload={"output": parsed.model_dump(mode="json")} if parsed else {"error": error},
+            refs={
+                **attempt_refs,
+                "valid": parsed is not None,
+                "will_retry": parsed is None and not last,
+                "input_tokens": response.input_tokens,
+                "output_tokens": response.output_tokens,
+            },
         )
-        raise
-    latency_ms = int((time.monotonic() - started) * 1000)
-    try:
-        parsed, error = schema.model_validate_json(response.text), None
-    except ValidationError as exc:
-        parsed, error = None, _validation_summary(exc)
-    audit.add(
-        actor=deps.actor,
-        action="llm.call",
-        entity=_entity(state),
-        model=response.model,
-        tokens=response.total_tokens,
-        cost_usd=response.cost_usd,
-        latency_ms=latency_ms,
-        payload={"output": parsed.model_dump(mode="json")} if parsed else {"error": error},
-        refs={
-            **refs,
-            "valid": parsed is not None,
-            "input_tokens": response.input_tokens,
-            "output_tokens": response.output_tokens,
-        },
-    )
-    return parsed, error, response.model
+        if parsed is not None:
+            return parsed, None, model
+    if attempts > 1:
+        # The state change: no draft is made from invalid output, and a human takes the item.
+        audit.add(
+            actor=deps.actor,
+            action="triage.fallback",
+            entity=_entity(state),
+            refs={**refs, "attempts": attempts, "reason": "llm_failed_after_retries"},
+        )
+    return None, error, model
 
 
 def _failed(step: str, error: str | None) -> dict[str, Any]:

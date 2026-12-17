@@ -22,7 +22,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
 | 1.10 v1 evaluation | #14 | #14 closed 2026-12-17; citation run finished (20/20) | Done |
-| 1.11 Retries and fallback to human | #15 | | Todo |
+| 1.11 Retries and fallback to human | #15 | part 1 (triage flow) in review; part 2 (extraction `repeated_failure`) next | In progress |
 
 Other Stage 1 issues:
 
@@ -559,3 +559,7 @@ Groq allows this account 100 requests a day. The demo now takes 25 emails a day 
 ### 2026-12-17 — 1.10 evaluation, part 10: citation finished (#14)
 
 The last 4 citation cases ran (12 model requests). Citation is now 20/20 for both backends: `openai/gpt-oss-20b` cites a gold passage in 13/17, the keyword baseline in 11/17; on the 3 no-answer emails the model still cited once, the baseline 3 times. Gates in `evals/gates.json` pass, floors unchanged. Comparing several embedding models stays in v2.
+
+### 2026-12-17 — 1.11 retries, part 1: the triage flow (#15)
+
+Up to 3 calls per step on a timeout, a connection failure or invalid JSON, with a 1 s then 2 s wait; then `needs_human` with no draft, a `triage.fallback` audit row and one `llm.call` row per attempt. Rate limits and other errors are not retried. Nothing in the flow sends mail, so a retry cannot send twice. The eval runs with 1 attempt. Before/after table in [ADR 0019](../decisions/0019-retries-and-human-fallback.md). Part 2 (extraction) follows in its own PR; `SPEC.md` is ticked then.

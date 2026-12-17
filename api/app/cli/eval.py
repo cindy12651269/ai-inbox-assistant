@@ -183,6 +183,7 @@ class Runner:
             llm=self.llm,
             memory=EmptyContactMemory(),
             max_output_tokens=self.settings.llm_max_output_tokens,
+            llm_max_attempts=1,  # one call per case: retries would change the eval's budget and results
             actor="system:eval",
             **kwargs,
         )
