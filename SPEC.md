@@ -49,7 +49,7 @@ Every other open task below is marked **v2**: deferred, not dropped.
 - [x] 1.7 RAG knowledge base: pgvector + Postgres full-text (hybrid), cited sources (#11)
 - [ ] 1.8 Long-term contact memory: preferences, past decisions, human corrections; view/edit/delete; source per memory (#12) · **v2**
 - [ ] 1.9 Slack webhook for urgent items and extracted tasks (#13) · **v2**
-- [ ] 1.10 v1 evaluation: 40–60 synthetic cases (classification, retrieval, documents), per-category accuracy, cost and latency; full-text vs vector vs hybrid; comparing embedding models is v2 (#14)
+- [x] 1.10 v1 evaluation: 40–60 synthetic cases (classification, retrieval, documents), per-category accuracy, cost and latency; full-text vs vector vs hybrid; comparing embedding models is v2 (#14)
 - [ ] 1.11 Retries on timeout / invalid JSON; fall back to human (#15) · **v2**
 
 Acceptance: a new email reaches "pending draft" automatically with a full audit trail; eval report renders as a table.
@@ -76,7 +76,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [ ] 2.18 AWS Terraform template in `infra/` (not applied) (#33) · **v2**
 - [ ] 2.18b Azure: Microsoft Entra ID app registration for Outlook; "Sign in with Microsoft" via Supabase Azure provider; Azure template (Container Apps + Azure Database for PostgreSQL) in `infra/` (not applied) (#34) · **v2**
 - [x] 2.19 Deploy the public demo: Render or similar, free Postgres with pgvector (Neon or Supabase), synthetic seed data (#35)
-- [ ] 2.20 README case study and demo walkthrough: Problem → Approach → Result, measured numbers only, setup steps (#73)
+- [x] 2.20 README case study and demo walkthrough: Problem → Approach → Result, measured numbers only, setup steps (#73)
 - [x] 2.21 Public demo app: submit an email, see the cited draft, approve, edit or reject it; extracted fields of preloaded attachments; rate limit, daily cap, data expiry; nothing is sent (#83)
 - [x] 2.22 CI regression gates on evaluation scores (#84)
 
