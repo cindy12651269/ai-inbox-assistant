@@ -1,0 +1,3 @@
+{
+  "openai/gpt-oss-20b": {"reasoning_effort": "low", "max_output_tokens": 1024, "provider": "openai"}
+}

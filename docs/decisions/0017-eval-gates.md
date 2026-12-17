@@ -22,5 +22,6 @@ The eval is real, but nothing stops a later change from making it worse. CI has 
 
 - Saved model outputs do not show a model getting worse; only a new recording does, by a person running the eval. The README says so.
 - A deliberate improvement passes; to keep it from slipping back, raise the floor in `gates.json` in the same PR.
-- Not done here: failing when a prompt changed without a new recording (the issue's third scope item) and the flaky render-timeout test (#71). Both stay open on #84 and #71.
+- Added in #104: **a prompt or model setting that changes without a new recording fails CI.** `app.cli.eval_stale` recomputes each classification and citation fingerprint from the current prompts, cases and knowledge base, with the settings in `evals/recorded.json` (reasoning effort, output limit, provider of each recorded model), and compares it with the saved one. No model call. To pass after a deliberate change, re-record (`python -m app.cli.eval`) and commit `results/`; if the settings of a model change, update `recorded.json` in the same PR. Not covered: the vision prompt of the documents suite (its fingerprint never included it).
+- The flaky render-timeout test is fixed in #107.
 - The floors were chosen by the implementer from the 2026-12-14 run. #84 asks for them to be approved before use; the PR asks for that.

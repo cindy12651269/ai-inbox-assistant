@@ -188,3 +188,36 @@ def test_a_worsened_keyword_baseline_fails_the_gate(tmp_path, monkeypatch):
     monkeypatch.setattr(keyword, "_CATEGORY_KEYWORDS", nothing)  # no email is recognised any more
     problems = baseline_problems(run_keyword_baseline(tmp_path))
     assert any("keyword-baseline-v1/category" in p for p in problems)
+
+
+# --- prompts changed without a new recording (#104) -------------------------------------------
+
+
+def test_every_saved_result_matches_the_current_prompts():
+    from app.cli.eval_stale import stale_results
+
+    stale = stale_results(EVALS)
+    assert not stale, (
+        "a prompt or model setting changed since these results were recorded; run "
+        f"`python -m app.cli.eval` and commit evals/results/: {stale[:5]} ({len(stale)} in all)"
+    )
+
+
+@pytest.mark.parametrize("name", ["CLASSIFY_SYSTEM", "URGENCY_SYSTEM", "DRAFT_SYSTEM"])
+def test_a_changed_prompt_is_caught(monkeypatch, name):
+    from app.cli.eval_stale import stale_results
+    from app.flow import prompts
+
+    monkeypatch.setattr(prompts, name, getattr(prompts, name) + " Also be brief.")
+    assert stale_results(EVALS)
+
+
+def test_a_changed_model_setting_is_caught(tmp_path):
+    import shutil
+
+    from app.cli.eval_stale import stale_results
+
+    shutil.copytree(EVALS, tmp_path / "evals", ignore=shutil.ignore_patterns("documents"))
+    recorded = tmp_path / "evals" / "recorded.json"
+    recorded.write_text(recorded.read_text().replace('"low"', '"high"'))
+    assert stale_results(tmp_path / "evals")
