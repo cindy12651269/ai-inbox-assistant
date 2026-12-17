@@ -91,3 +91,7 @@ Deployed at <https://ai-inbox-demo.onrender.com> (Render free, Neon free, Groq).
 ### 2026-12-17 — 2.20 README case study
 
 README rewritten as Problem → Approach → Result with the numbers of `evals/report.md`, a demo walkthrough, setup steps (kept as reference) and the v2 roadmap; "Status: in progress" and the unbuilt modules are gone. The citation eval finished on 2026-12-17 (20/20 cases for both backends); its numbers and the known weaknesses are in the README, and `SPEC.md` is ticked.
+
+### 2026-12-17 — 2.22 follow-up: deterministic gates
+
+Ranking ties in the knowledge-base search are now broken by source and position, not by the random chunk id, which was the cause of the one-off `hybrid@0.15/mrr` failure ([ADR 0018](../decisions/0018-deterministic-ranking-ties.md)); floors unchanged. The render-timeout test waits 5 s instead of 1 s. Still open in #104: the prompt-change check.
