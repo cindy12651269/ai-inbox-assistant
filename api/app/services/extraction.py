@@ -33,6 +33,7 @@ from app.domain.extraction import (
 from app.domain.fields import ParsedDocument, empty_document, parse_document
 from app.domain.ids import is_valid_org_id
 from app.domain.ocr import DocumentUnreadable, ModelCall, OcrBackend, OcrUnavailable, OnCall, ignore_call
+from app.ocr.errors import error_detail
 
 ACTOR = "system:extraction"
 
@@ -184,8 +185,9 @@ def _record_failure(session: Session, org_id: str, document_id: uuid.UUID, exc: 
         actor=ACTOR,
         action="extraction.failed",
         entity=f"document:{document_id}",
-        # The type only: an error message could quote the document.
-        refs={"org_id": org_id, "document_id": document_id, "error": type(exc).__name__},
+        # The type, and for an HTTP error its status and 200 masked characters (`error_detail`):
+        # any other message could quote the document.
+        refs={"org_id": org_id, "document_id": document_id, "error": error_detail(exc)},
     )
     session.commit()
 

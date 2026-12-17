@@ -85,11 +85,11 @@ def test_a_wrong_value_hidden_behind_another_issue_is_reported_apart():
     assert (report.skipped_review, report.unflagged) == (0, 1)
 
 
-def test_a_missing_value_in_a_validated_quote_counts():
-    """A quote without a "valid until" raises no issue, so a line the OCR missed skips review."""
+def test_a_quote_whose_valid_until_line_was_missed_goes_to_review():
+    """A quote without a "valid until" raises `due_date:not_found`, so a missed line is seen (#71)."""
     report = evaluate("x", Scripted({QUOTE: lambda lines: [x for x in lines if "Valid" not in x]}))
     (doc,) = [d for d in report.documents if d.name == QUOTE]
-    assert doc.skipped_review == ("due_date",)
+    assert doc.skipped_review == () and not doc.validated and "due_date:not_found" in doc.issues
 
 
 def test_an_invented_total_counts():
@@ -181,3 +181,50 @@ def test_every_vision_call_is_audited(monkeypatch, tmp_path):
         assert {r.entity for r in rows} == {f"eval:ocr/{s.filename}" for s in SPECS}
         assert all((r.model, r.tokens, r.payload["org_id"]) == ("vl:7b", 110, "eval") for r in rows)
     engine.dispose()
+
+
+# --- a backend that did not run keeps its last results (#71) -----------------------------------
+
+
+def _report(label, skipped=None):
+    from app.domain.ocr_eval import BackendReport
+
+    return BackendReport(label, skipped=skipped)
+
+
+def test_a_skipped_backend_keeps_its_earlier_results_with_their_date():
+    from app.domain.ocr_eval import render_report
+
+    measured = evaluate("Vision LLM (Ollama): qwen3-vl:8b", Scripted({}))
+    first = render_report([measured], date="2026-12-10")
+    second = render_report(
+        [_report("Vision LLM (Ollama)", "LLM_PROVIDER is not ollama")], date="2026-12-17", previous=first
+    )
+    assert "## Vision LLM (Ollama): qwen3-vl:8b" in second and "| Metric | Result |" in second
+    assert "Not run this time (LLM_PROVIDER is not ollama). These are the results of 2026-12-10." in second
+    assert "Skipped:" not in second and "on 2026-12-17" in second
+
+
+def test_the_kept_date_stays_the_date_they_were_measured():
+    from app.domain.ocr_eval import render_report
+
+    first = render_report([evaluate("Vision LLM (Ollama): m", Scripted({}))], date="2026-12-10")
+    skipped = [_report("Vision LLM (Ollama)", "off")]
+    second = render_report(skipped, date="2026-12-15", previous=first)
+    third = render_report(skipped, date="2026-12-17", previous=second)
+    assert third.count("Not run this time") == 1 and "results of 2026-12-10" in third
+
+
+def test_a_skipped_backend_with_no_earlier_results_is_just_skipped():
+    from app.domain.ocr_eval import render_report
+
+    text = render_report([_report("Vision LLM (OpenAI)", "no key")], date="2026-12-17", previous="# old\n")
+    assert "## Vision LLM (OpenAI)\n\nSkipped: no key" in text
+
+
+def test_a_backend_that_ran_is_never_replaced_by_old_text():
+    from app.domain.ocr_eval import render_report
+
+    old = render_report([evaluate("Vision LLM (Ollama): m", Scripted({}))], date="2026-12-10")
+    fresh = render_report([evaluate("Vision LLM (Ollama): m", Scripted({}))], date="2026-12-17", previous=old)
+    assert "Not run this time" not in fresh

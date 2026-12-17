@@ -6,6 +6,7 @@ human would ever see them. It must be 0. A wrong value that went to review costs
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -169,11 +170,41 @@ def render_backend(report: BackendReport) -> str:
     return "\n".join(out) + "\n"
 
 
-def render_report(reports: Iterable[BackendReport], *, date: str) -> str:
+_HEADING = re.compile(r"(?m)^(?=## )")
+_WRITTEN = re.compile(r"Written by `[^`]*` on (\d{4}-\d{2}-\d{2})")
+_KEPT = re.compile(r"(?m)^> Not run this time.*?results of (\d{4}-\d{2}-\d{2}).*\n\n?")
+
+
+def _previous_results(previous: str, backend: str) -> tuple[str, str] | None:
+    """(section, date) of the last measured results of `backend` in an earlier report, if any. The
+    section heading may carry the model (`## Vision LLM (Ollama): qwen3-vl:8b`)."""
+    written = _WRITTEN.search(previous)
+    for section in _HEADING.split(previous):
+        heading = section.split("\n", 1)[0].removeprefix("## ")
+        if heading.split(":")[0] == backend and "| Metric | Result |" in section:
+            kept = _KEPT.search(section)
+            date = kept[1] if kept else (written[1] if written else "an earlier run")
+            return _KEPT.sub("", section).rstrip("\n") + "\n", date
+    return None
+
+
+def render_report(reports: Iterable[BackendReport], *, date: str, previous: str = "") -> str:
+    """A backend that did not run keeps its last measured results from `previous` (the report being
+    replaced), marked with their date, instead of being overwritten by "Skipped" (#71)."""
     head = f"""# OCR backend eval
 
 Written by `python -m app.cli.eval_ocr` on {date}, over the synthetic PDFs in `api/app/fixtures/documents`
 and their `gold.json`. Each document has {len(ITEMS)} items:
 {len(FIELD_NAMES)} fields and the document type. A missing value that gold has is wrong.
 """
-    return "\n".join([head, *(render_backend(r) for r in reports)])
+    sections = []
+    for report in reports:
+        old = _previous_results(previous, report.backend) if report.skipped is not None else None
+        if old is None:
+            sections.append(render_backend(report))
+            continue
+        section, when = old
+        title, _, body = section.partition("\n\n")
+        note = f"> Not run this time ({report.skipped}). These are the results of {when}.\n"
+        sections.append(f"{title}\n\n{note}\n{body}")
+    return "\n".join([head, *sections])

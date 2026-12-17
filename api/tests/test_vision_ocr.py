@@ -128,11 +128,13 @@ def test_any_uncertain_line_sends_the_document_to_review(session, n):
 
 
 def test_an_uncertain_garbled_label_sends_a_quote_to_review(session):
-    """Without its "valid until" a quote has no other issue."""
+    """Without its "valid until" a quote has `due_date:not_found` too (#71); the doubt is flagged."""
     quote = ("QUOTATION", "From: Acme Supplies", "Quote number: Q-2026-0114", "Quote date: 2026-11-12")
     garbled = "Va1id unti1: 2026-12-12"
     x = extracted(session, *quote, garbled, "Total: GBP 3,850.00", uncertain={garbled})
-    assert (x.status, x.issues) == ("needs_review", [{"field": "text", "problem": "low_confidence"}])
+    assert x.status == "needs_review"
+    assert {"field": "text", "problem": "low_confidence"} in x.issues
+    assert {"field": "due_date", "problem": "not_found"} in x.issues
 
 
 def test_a_blank_uncertain_line_is_no_doubt(session):

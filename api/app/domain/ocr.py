@@ -68,7 +68,9 @@ class ModelCall:
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_usd: Decimal | None = None
-    error: str | None = None  # an exception type or a reason code, never a message
+    error: str | None = (
+        None  # a type or reason code; for an HTTP error also the status and 200 masked characters
+    )
 
     @property
     def total_tokens(self) -> int | None:

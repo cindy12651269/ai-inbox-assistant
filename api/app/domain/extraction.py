@@ -140,8 +140,9 @@ def validate_document(
         issues.append(Issue("doc_type", "unknown"))
     elif not doc_type_certain:
         issues.append(Issue("doc_type", "low_confidence"))
-    if doc_type is DocType.INVOICE and not (values.get("due_date") or "").strip():
+    if doc_type in (DocType.INVOICE, DocType.QUOTE) and not (values.get("due_date") or "").strip():
         # Some invoices have no due date, so a human may accept this; OCR may also have missed it.
+        # On a quote the field is "valid until": a quote without it must not be validated unseen.
         issues.append(Issue("due_date", "not_found"))
     issued = _parse_date(values.get("issue_date") or "")
     due = _parse_date(values.get("due_date") or "")
