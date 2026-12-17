@@ -22,7 +22,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.8 Long-term contact memory | #12 | | Todo |
 | 1.9 Slack webhook | #13 | | Todo |
 | 1.10 v1 evaluation | #14 | #14 closed 2026-12-17; citation run finished (20/20) | Done |
-| 1.11 Retries and fallback to human | #15 PR #109 (triage flow), this PR (extraction `repeated_failure`) | Done |
+| 1.11 Retries and fallback to human | #15 | #109 (triage flow), #110 (extraction) | Done |
 
 Other Stage 1 issues:
 
