@@ -32,7 +32,7 @@ Other Stage 1 issues:
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
-| #66 [1.5 follow-up] Send layer hardening | | Todo |
+| #66 [1.5 follow-up] Send layer hardening | PR A (deadline), PR B (thread fallback), PR C (backfill) | In progress |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
@@ -608,3 +608,7 @@ Migration 0009 (`tasks`: org-scoped, CHECK constraints, unique `(org_id, dedupe_
 ### 2026-12-21 — 1.9 tasks and Slack, part 2: notifications (#13)
 
 `SlackNotifier` posts `New <kind> task <id> (urgency: <level>) <link>`; the notice has no field for an email subject, title, sender or body. `SLACK_WEBHOOK_URL` (secret, environment only, `hooks.slack.com` only) and `APP_BASE_URL` are new settings. Urgent messages get one task and one notice after the outcome is committed; `POST /tasks` notifies too; every notice is audited (`notify.sent` / `notify.failed`) and a Slack failure never blocks intake. At most once: a timeout keeps the claim. A test caught httpx logging the webhook URL at INFO; a log filter drops those records. Tests use a stubbed transport, no network. Not built, for v2: LLM extraction of to-dos from messages, scheduled retries ([ADR 0022](../decisions/0022-tasks-and-slack-notifications.md)).
+
+### 2026-12-21 — 1.5 follow-up (#66), part A: send deadline
+
+`SEND_DEADLINE_S` (default 120, below the 300 s minimum lease) bounds how long `send_draft` waits for `provider.send`. Expiry is `send_unknown` with an audit row `send.deadline_exceeded`; it does not cancel the call, which runs on a daemon thread and may still succeed. No automatic resend; a late success is confirmed by reconcile through the Message-ID; `not_sent`, a new send and reconcile of a stale claim are refused while this process knows the call is still running ([ADR 0023](../decisions/0023-send-hardening.md)). 8 new tests. Still open in #66: thread fallback (part B), demo backfill (part C), consent re-check (moved to 2.9, #24), real-send check of the Message-ID (manual runbook).

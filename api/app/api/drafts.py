@@ -329,6 +329,7 @@ def send(
     reviewer: ReviewerDep,
     provider: ProviderDep,
     clock: ClockDep,
+    settings: SettingsDep,
 ) -> JSONResponse:
     """The only way to send. 200 sent, 202 deferred (quiet hours / frequency), 409 blocked or a
     conflict, 502 when the provider refused (send_failed) or the outcome is unknown."""
@@ -342,6 +343,7 @@ def send(
             reviewer=reviewer.actor,
             expected_version=req.expected_version,
             now=clock(),
+            deadline_s=settings.send_deadline_s,
         )
         return _send_response(session, result)
 

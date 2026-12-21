@@ -44,6 +44,7 @@ from app.domain.sending import (
     outbound_message_id,
     reply_subject,
 )
+from app.send.deadline import DeadlineExceeded, call_in_flight, call_with_deadline
 from app.services.review import (
     Conflict,
     InvalidInput,
@@ -182,12 +183,16 @@ def send_draft(
     expected_version: int,
     now: datetime,
     policy: SendPolicy | None = None,
+    deadline_s: float | None = None,
 ) -> SendResult:
     """Send an approved draft as a reply in its original thread. Triggered only by a reviewer.
 
     Raises NotFound, Conflict (wrong state, stale version, lost race) or SendRefused (hash
     mismatch). Returns a SendResult for every other outcome. A BaseException from the provider
     (a crash) propagates and leaves the draft `sending` for reconcile.
+
+    `deadline_s` bounds how long this call waits for the provider (ADR 0023). Expiry gives
+    `send_unknown` and does NOT cancel the provider call: the message may still leave.
     """
     policy = policy or SendPolicy()
     draft = load_draft(session, org_id, draft_id)
@@ -211,6 +216,9 @@ def send_draft(
         )
         session.commit()
         raise SendRefused("the body no longer matches the approved text; review it again")
+
+    if call_in_flight(draft.outbound_message_id):
+        raise Conflict("an earlier send of this draft may still be running; reconcile it first")
 
     # A draft that was claimed before carries the same Message-ID: if that message did leave
     # (a definite failure that was not, or a human error on resolve), never send it again.
@@ -307,7 +315,24 @@ def send_draft(
         message_id=message_id,
     )
     try:
-        provider_id = provider.send(outbound)
+        provider_id = call_with_deadline(lambda: provider.send(outbound), deadline_s, message_id)
+    except DeadlineExceeded as exc:
+        result = _finish(session, draft, UNKNOWN, now, attempt, error=_error_text(exc))
+        record(
+            session,
+            actor=SYSTEM_SEND,
+            action="send.deadline_exceeded",
+            entity=_entity(draft),
+            refs={
+                "org_id": draft.org_id,
+                "draft_id": draft.id,
+                "attempt": attempt,
+                "deadline_s": deadline_s,
+                "call_may_still_run": True,
+            },
+        )
+        session.commit()
+        return result
     except SendRejected as exc:
         return _finish(session, draft, FAILED, now, attempt, error=_error_text(exc))
     except Exception as exc:
@@ -424,6 +449,8 @@ def reconcile(
     if status is not DraftStatus.SEND_UNKNOWN and not stale:
         raise Conflict(f"nothing to reconcile: draft is {draft.status}")
     found = provider.find_sent(draft.outbound_message_id) if draft.outbound_message_id else None
+    if found is None and status is DraftStatus.SENDING and call_in_flight(draft.outbound_message_id):
+        raise Conflict("the provider call is still running; try again later")
     if found is not None:
         if not _confirm_found(session, draft, found, actor, now, "reconcile"):
             session.rollback()
@@ -488,6 +515,8 @@ def resolve_send(
             raise Conflict("draft changed meanwhile; reload it")
         session.commit()
         return SendResult(SENT, load_draft(session, org_id, draft_id), "found")
+    if outcome == "not_sent" and call_in_flight(draft.outbound_message_id):
+        raise Conflict("the provider call may still be running: it can still succeed; try again later")
     if outcome == "not_sent" and not may_resolve_not_sent(utc(draft.send_claimed_at), now, lease, False):
         raise Conflict("too early to declare it not sent: wait for the send lease to pass, then retry")
     action = Action.CONFIRM_SENT if outcome == "sent" else Action.RESOLVE_NOT_SENT
