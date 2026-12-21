@@ -32,7 +32,7 @@ Other Stage 1 issues:
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
-| #66 [1.5 follow-up] Send layer hardening | PR A (deadline), PR B (thread fallback), PR C (backfill) | In progress |
+| #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Open: real-send Message-ID check (runbook); consent re-check moved to 2.9 (#24) |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
@@ -618,3 +618,9 @@ Migration 0009 (`tasks`: org-scoped, CHECK constraints, unique `(org_id, dedupe_
 If `find_sent` (Message-ID) misses, the send layer looks at the messages we sent in the draft's thread since the claim (`list_sent_in_thread`) and accepts one only if its normalized body hash, recipient set and subject all match. A manual reply by a person in the same thread (same recipient and subject, another body) is `ambiguous`, never `sent`; two matches are `ambiguous`; no match is `miss`. Audit `send.reconcile_fallback` carries counts only. No send path was added ([ADR 0023](../decisions/0023-send-hardening.md)). 16 new tests, including the manual-reply case.
 
 **Runbook, real-send check (open, needs a live mailbox):** with the Gmail provider and one synthetic test thread, send one approved draft, open the message in Gmail (Show original) and compare its `Message-ID` with `drafts.outbound_message_id`. If they differ, `find_sent` is blind and the fallback is what protects reconcile; note it here and in ADR 0023. Tick the first box of #66 only after this.
+
+### 2026-12-21 — 1.5 follow-up (#66), part C: demo backfill
+
+`python -m app.cli.backfill_rfc_ids [--org ORG_ID]` fills `messages.rfc_message_id` for demo messages stored before migration 0004, from the synthetic fixtures, matched on provider and `provider_id`. It only fills a NULL, never overwrites, is org-scoped and idempotent; no migration, no deletion, no re-seed. Audit `backfill.rfc_message_id` holds counts only. 4 new tests. `.env.example` is edited by hand by Cindy: the keys are `DEV_REVIEWER_HEADER_ENABLED`, `APP_ENV`, `MAIL_PROVIDER`, `SEND_LEASE_SECONDS`, `SEND_DEADLINE_S`, all blank.
+
+**#66 outcome:** deadline (#121), thread fallback (#122), backfill and `.env.example` done. The consent re-check just before the provider call is decided for task 2.9 (#24). The real-send check of the Message-ID stays open until it is run on one live mailbox.
