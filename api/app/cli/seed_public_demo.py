@@ -16,7 +16,9 @@ def main() -> None:
     settings = Settings.from_env()
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     with factory() as session:
-        files, attachments = seed_shared(session, embedder_or_exit(settings), TesseractBackend())
+        files, attachments = seed_shared(
+            session, embedder_or_exit(settings), TesseractBackend(psm=settings.tesseract_psm)
+        )
     print(f"kb_documents={files} sample_attachments={attachments}")
 
 

@@ -34,7 +34,7 @@ Other Stage 1 issues:
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 | #66 [1.5 follow-up] Send layer hardening | | Todo |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
-| #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Todo |
+| #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
 
 ## Dev log
@@ -594,3 +594,9 @@ Stopwords no longer count toward the 100 search terms. A knowledge base embedded
 - Failed model calls record the HTTP status and the first 200 masked characters of the provider's message (`ocr/errors.py`); any other error stays type-only.
 - `eval_ocr` keeps the last measured results of a backend that was skipped, marked with their date, instead of writing "Skipped".
 - Measured, not changed: Tesseract drops the large title line because `--psm 6` (one uniform block) skips it; `--psm 4` or `3` reads it. On the five PDFs `--psm 4` auto-validates 2/5 instead of 0/5 with 0 wrong values skipping review, but field accuracy falls from 34/35 to 33/35 (one document number). It widens what is validated without a human, so it waits for a decision. Left in #71 as well: `think: false` for qwen3-vl (needs a local Ollama run) and the cross-check of the two backends (a design change).
+
+### 2026-12-21 — 1.6b follow-up (#71), part 2
+
+- Tesseract now reads with `--psm 4`, configurable with `TESSERACT_PSM` (3, 4, 6, 11); decision and caveats in [ADR 0021](../decisions/0021-tesseract-psm-4.md). The sample is only 5 documents.
+- `evals/ocr.md` re-run: auto-validated 2/5 (was 0/5), field accuracy 33/35 (was 34/35), 0 wrong values skipped review; both wrong document numbers are flagged. The vision results are kept from the earlier run.
+- Left for the v2 issue (#117): `think: false` for qwen3-vl, and a cross-check of the two backends.

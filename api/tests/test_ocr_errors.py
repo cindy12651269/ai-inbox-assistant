@@ -43,3 +43,10 @@ def test_an_openai_status_error_records_its_status():
 )
 def test_any_other_error_is_the_type_only(exc):
     assert error_detail(exc) == type(exc).__name__
+
+
+def test_tesseract_backend_passes_the_configured_psm():
+    from app.ocr.tesseract import TesseractBackend
+
+    assert TesseractBackend()._config == "--psm 4"
+    assert TesseractBackend(psm=6)._config == "--psm 6"

@@ -225,6 +225,7 @@ the code never reads `.env` itself). Each CLI prints the LLM it uses before tria
 | `baseline`, or unset with no model setting | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
 | `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Completions with strict JSON-schema structured outputs. Optional `OPENAI_BASE_URL`. Set `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK` (USD per million tokens) to record cost; without them cost is stored as unknown (null), not zero. |
 | `ollama` | `OLLAMA_MODEL` (triage), `OLLAMA_VISION_MODEL` (vision OCR; no default) | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
+| (any) | `TESSERACT_PSM` | Tesseract page segmentation mode: 3, 4 (default), 6 or 11 ([ADR 0021](docs/decisions/0021-tesseract-psm-4.md)). |
 
 `LLM_TIMEOUT_SECONDS` (default 60) applies to both providers. A provider that is selected but
 missing settings is an error; it never falls back to the baseline silently. So is `OPENAI_MODEL` or

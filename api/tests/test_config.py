@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from app.config import DEFAULT_TOKEN_PATH, Settings
 
 
@@ -40,3 +42,13 @@ def test_dev_identity_fails_closed():
     assert Settings.from_env({}).send_lease_s == 600.0
     with pytest.raises(ValueError, match="at least"):
         Settings.from_env({"SEND_LEASE_SECONDS": "30"})  # shorter than a provider call may take
+
+
+def test_tesseract_psm_defaults_to_4_and_can_be_set():
+    assert Settings.from_env({}).tesseract_psm == 4
+    assert Settings.from_env({"TESSERACT_PSM": "6"}).tesseract_psm == 6
+
+
+def test_tesseract_psm_rejects_other_values():
+    with pytest.raises(ValueError, match="TESSERACT_PSM"):
+        Settings.from_env({"TESSERACT_PSM": "13"})

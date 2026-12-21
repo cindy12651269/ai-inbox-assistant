@@ -29,7 +29,7 @@ class Scripted:
 
     name = "scripted"
 
-    def __init__(self, changes=None, call=None):
+    def __init__(self, changes=None, call=None, psm=None):
         self.changes, self.call = changes or {}, call
 
     def read(self, content, content_type, on_call=None):
