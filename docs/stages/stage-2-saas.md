@@ -99,3 +99,7 @@ Ranking ties in the knowledge-base search are now broken by source and position,
 ### 2026-12-17 — 2.22 follow-up: prompt-change gate
 
 `app/cli/eval_stale.py` recomputes the fingerprints of the saved classification and citation results from the current prompts and fails the normal `pytest` run when they differ (offline, no model call). Recorded model settings live in `evals/recorded.json`. Tests in `test_eval_gates.py` change each prompt and a setting and expect a failure ([ADR 0017](../decisions/0017-eval-gates.md)). Closes the last item of #104.
+
+### 2026-12-21 — 2.21 follow-up: demo caps counted under the lock (#88)
+
+The session cap (`demo_app.new_visitor`) and the download cap (`/demo/extractions/{id}/document`) now take the demo's advisory lock before counting and keep it until their row is committed; a refused request rolls back to let go of it. Tests: a Postgres test with 16 parallel new visitors against a cap of 3, a test that the lock is held until the transaction ends, and a refusal test at the point the session is made. Masking scope and the two kept behaviours are recorded in [ADR 0015](../decisions/0015-public-demo.md). No migration, no change to what the demo counts.

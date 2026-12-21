@@ -65,13 +65,24 @@ def sessions_left(session: Session, *, now: datetime) -> bool:
     return session.scalar(made) < SESSIONS_PER_DAY
 
 
+class NoSessionsLeft(Exception):
+    """Today's cap on new sessions is reached."""
+
+
 def shared_samples(session: Session) -> list[Extraction]:
     query = select(Extraction).where(Extraction.org_id == SHARED_ORG)
     return list(session.scalars(query.order_by(Extraction.created_at, Extraction.id)))
 
 
 def new_visitor(session: Session, *, now: datetime, ttl: timedelta) -> str:
-    """A new session with its own copy of the sample attachments. Commits."""
+    """A new session with its own copy of the sample attachments. Commits.
+
+    The cap is counted under the demo lock and the session row is written before it is released,
+    so visitors arriving together cannot overshoot it."""
+    demo.lock(session)
+    if not sessions_left(session, now=now):
+        session.rollback()
+        raise NoSessionsLeft
     org_id = demo.create_session(session, now=now, ttl=ttl)
     copied = []
     for sample in shared_samples(session):
