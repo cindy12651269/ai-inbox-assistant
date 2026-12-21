@@ -28,10 +28,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, JSONType
 from app.domain.drafts import DraftStatus
 from app.domain.extraction import ExtractionStatus
+from app.domain.tasks import TaskKind, TaskStatus
+from app.domain.triage import UrgencyLevel
 
 DRAFT_STATUSES = tuple(s.value for s in DraftStatus)
 DRAFT_STATUS_CHECK = "status IN (" + ", ".join(f"'{s}'" for s in DRAFT_STATUSES) + ")"
 EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in ExtractionStatus) + ")"
+TASK_KIND_CHECK = "kind IN (" + ", ".join(f"'{k.value}'" for k in TaskKind) + ")"
+TASK_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in TaskStatus) + ")"
+TASK_URGENCY_CHECK = "urgency IN (" + ", ".join(f"'{u.value}'" for u in UrgencyLevel) + ")"
 
 
 def _now() -> datetime:
@@ -156,6 +161,39 @@ class ContactMemory(Base):
     text: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(16))
     source_ref: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # the message or draft it came from
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class Task(Base):
+    """A to-do, a callback request or an urgent-message marker (task 1.9, ADR 0022).
+
+    The title is stored masked. `dedupe_key` is unique per org, so the urgent task of a message
+    exists once however often the flow reruns. `notified_at` is the claim that a Slack notice was
+    sent: it makes a notification at-most-once. `version` is the optimistic lock.
+    """
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint(TASK_KIND_CHECK, name="kind_valid"),
+        CheckConstraint(TASK_STATUS_CHECK, name="status_valid"),
+        CheckConstraint(TASK_URGENCY_CHECK, name="urgency_valid"),
+        CheckConstraint("length(title) BETWEEN 1 AND 200", name="title_length"),
+        UniqueConstraint("org_id", "dedupe_key", name="uq_tasks_org_dedupe_key"),
+        Index("ix_tasks_org_status_created", "org_id", "status", "created_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64))
+    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("messages.id"))
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="open", server_default="open")
+    title: Mapped[str] = mapped_column(Text)
+    urgency: Mapped[str] = mapped_column(String(16), default="normal", server_default="normal")
+    dedupe_key: Mapped[str | None] = mapped_column(String(80))
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

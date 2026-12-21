@@ -33,6 +33,7 @@ TABLES = {
     "demo_sessions",
     "demo_usage",
     "contact_memories",
+    "tasks",
 }
 
 
@@ -251,4 +252,68 @@ def test_0008_downgrade_refuses_while_memories_exist_and_changes_nothing(tmp_pat
         conn.execute(text("DELETE FROM contact_memories"))
     command.downgrade(cfg, "0007")
     assert "contact_memories" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
+def _seed_task(engine, org="acme") -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO tasks (id, org_id, kind, status, title, urgency, created_by, created_at,"
+                " updated_at, version) VALUES (:id, :org, 'todo', 'open', 'Call back', 'normal', 'r',"
+                " :now, :now, 1)"
+            ),
+            {"id": uuid.uuid4().hex, "org": org, "now": datetime.now(UTC).isoformat(" ")},
+        )
+
+
+def test_0009_round_trips_when_empty(tmp_path):
+    url = f"sqlite:///{tmp_path / 't.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0008")
+    engine = create_engine(url)
+    assert "tasks" not in inspect(engine).get_table_names()
+    command.upgrade(cfg, "0009")
+    insp = inspect(engine)
+    assert {c["name"] for c in insp.get_columns("tasks")} >= {
+        "org_id",
+        "version",
+        "dedupe_key",
+        "notified_at",
+    }
+    command.downgrade(cfg, "0008")
+    assert "tasks" not in inspect(engine).get_table_names()
+    command.upgrade(cfg, "0009")  # and up again
+    assert "tasks" in inspect(engine).get_table_names()
+    engine.dispose()
+
+
+def test_0009_constraints_reject_bad_rows(tmp_path):
+    url = f"sqlite:///{tmp_path / 'k.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "head")
+    engine = create_engine(url)
+    _seed_task(engine)
+    for column, value in (("kind", "bogus"), ("status", "bogus"), ("urgency", "asap"), ("title", "")):
+        with pytest.raises(Exception, match="(?i)check"):
+            with engine.begin() as conn:
+                conn.execute(text(f"UPDATE tasks SET {column} = :v"), {"v": value})
+    engine.dispose()
+
+
+def test_0009_downgrade_refuses_while_tasks_exist_and_changes_nothing(tmp_path):
+    url = f"sqlite:///{tmp_path / 'r.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0009")
+    engine = create_engine(url)
+    _seed_task(engine)
+    before = _schema(engine)
+
+    with pytest.raises(RuntimeError, match="cannot downgrade 0009: 1 tasks exist"):
+        command.downgrade(cfg, "0008")
+
+    assert _schema(engine) == before
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM tasks")).scalar_one() == 1
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0009"
     engine.dispose()
