@@ -348,7 +348,7 @@ def _embedders(settings: Settings) -> list[Embedder]:
 
 
 def _run_documents(settings: Settings, runner: Runner) -> None:
-    backends = [(TesseractBackend(), False)]
+    backends = [(TesseractBackend(psm=settings.tesseract_psm), False)]
     if not settings.ollama_vision_model:
         print("documents: no vision model (OLLAMA_VISION_MODEL is not set)")
     elif runner.sessions is None:

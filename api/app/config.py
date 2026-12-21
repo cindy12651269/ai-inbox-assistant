@@ -40,6 +40,8 @@ class Settings:
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str | None = None
     ollama_vision_model: str | None = None  # for app.ocr.vision; no default
+    # Tesseract page segmentation mode (ADR 0021). 6 drops large title lines; see the ADR.
+    tesseract_psm: int = 4
     # Knowledge-base embeddings: EMBEDDING_PROVIDER=ollama|baseline (app.llm.embeddings).
     embedding_provider: str | None = None
     ollama_embedding_model: str | None = None
@@ -92,6 +94,7 @@ class Settings:
             ollama_base_url=_env(env, "OLLAMA_BASE_URL") or "http://localhost:11434",
             ollama_model=_env(env, "OLLAMA_MODEL"),
             ollama_vision_model=_env(env, "OLLAMA_VISION_MODEL"),
+            tesseract_psm=_psm(env),
             embedding_provider=(_env(env, "EMBEDDING_PROVIDER") or "").lower() or None,
             ollama_embedding_model=_env(env, "OLLAMA_EMBEDDING_MODEL"),
             app_env=(_env(env, "APP_ENV") or "development").lower(),
@@ -182,6 +185,15 @@ def _positive_int(env: dict[str, str], name: str, default: int) -> int:
         return default
     if not raw.isascii() or not raw.isdigit() or int(raw) == 0:
         raise ValueError(f"{name} must be a positive whole number")
+    return int(raw)
+
+
+def _psm(env: dict[str, str]) -> int:
+    raw = _env(env, "TESSERACT_PSM")
+    if not raw:
+        return 4
+    if raw not in {"3", "4", "6", "11"}:
+        raise ValueError("TESSERACT_PSM must be one of 3, 4, 6, 11")
     return int(raw)
 
 

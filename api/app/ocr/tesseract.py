@@ -23,8 +23,9 @@ from app.ocr.images import page_images
 
 LONGEST_SIDE_PX = 2400  # about 200 dpi for A4, whatever page size the PDF claims
 OCR_TIMEOUT_S = 60
-# 6 = one uniform block of text: keeps a label and its value on one line.
-_CONFIG = "--psm 6"
+# Page segmentation mode (ADR 0021). 4 = a single column of variable-size text: it reads the large
+# title line that 6 (one uniform block) drops. Set with TESSERACT_PSM.
+DEFAULT_PSM = 4
 # A gap wider than this many word heights may separate two columns.
 COLUMN_GAP = 2.0
 _INSTALL = "install tesseract and poppler (macOS: brew install tesseract poppler)"
@@ -33,8 +34,9 @@ _INSTALL = "install tesseract and poppler (macOS: brew install tesseract poppler
 class TesseractBackend:
     name = "tesseract"
 
-    def __init__(self, lang: str = "eng") -> None:
+    def __init__(self, lang: str = "eng", psm: int = DEFAULT_PSM) -> None:
         self._lang = lang
+        self._config = f"--psm {psm}"
 
     def read(self, content: bytes, content_type: str, on_call: OnCall = ignore_call) -> OcrResult:
         import pytesseract
@@ -54,7 +56,7 @@ class TesseractBackend:
             data = pytesseract.image_to_data(
                 image,
                 lang=self._lang,
-                config=_CONFIG,
+                config=self._config,
                 timeout=OCR_TIMEOUT_S,
                 output_type=pytesseract.Output.DICT,
             )

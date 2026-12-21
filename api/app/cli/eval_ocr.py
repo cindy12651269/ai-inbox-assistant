@@ -131,7 +131,7 @@ def _auditor(session: Session) -> Audit:
 
 def run(settings: Settings) -> list[BackendReport]:
     return [
-        evaluate("Tesseract", TesseractBackend()),
+        evaluate("Tesseract", TesseractBackend(psm=settings.tesseract_psm)),
         _evaluate_vision("Ollama", settings),
         _evaluate_vision("OpenAI", settings),
     ]

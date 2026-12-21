@@ -28,7 +28,11 @@ def main(argv: list[str] | None = None) -> None:
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
     try:
-        backend = make_vision_backend(settings) if args.backend == "vision" else TesseractBackend()
+        backend = (
+            make_vision_backend(settings)
+            if args.backend == "vision"
+            else TesseractBackend(psm=settings.tesseract_psm)
+        )
     except LLMConfigError as exc:
         sys.exit(f"error: {exc}")
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
