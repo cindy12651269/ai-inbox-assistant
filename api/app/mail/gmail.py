@@ -13,11 +13,17 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from email.message import EmailMessage
-from email.utils import parseaddr
+from email.utils import getaddresses, parseaddr
 from typing import Any
 
 from app.config import Settings
-from app.domain.mail import InboundAttachment, InboundMessage, OutboundMessage, SendRejected
+from app.domain.mail import (
+    InboundAttachment,
+    InboundMessage,
+    OutboundMessage,
+    SendRejected,
+    SentCandidate,
+)
 from app.domain.sending import http_status_is_definite_refusal
 
 READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -286,11 +292,32 @@ class GmailProvider:
         """Gmail's id of a sent message with this Message-ID header (`rfc822msgid:` search).
 
         Gmail may rewrite a custom Message-ID on send; this must be verified on a real send
-        (ADR 0007). If it is rewritten, the search misses and the draft stays for a human.
+        (ADR 0007). If it is rewritten, this search misses; the send layer then falls back to
+        `list_sent_in_thread` and a strict match on the draft (ADR 0023).
         """
         query = f"rfc822msgid:{message_id.strip('<>')} in:sent"
         ids = self._list_ids(query)
         return ids[0] if ids else None
+
+    def list_sent_in_thread(self, thread_id: str, after: datetime) -> list[SentCandidate]:
+        """Our sent messages in a thread at or after `after` (the fallback when Gmail rewrote our
+        Message-ID, ADR 0023). Read-only. The caller decides which one, if any, is the draft's."""
+        thread = (
+            self._service.users().threads().get(userId=self._user_id, id=thread_id, format="full").execute()
+        )
+        out: list[SentCandidate] = []
+        for raw in thread.get("messages", []):
+            if "SENT" not in raw.get("labelIds", []):
+                continue
+            sent_at = datetime.fromtimestamp(int(raw["internalDate"]) / 1000, tz=UTC)
+            if sent_at < after:
+                continue
+            headers = {h["name"].lower(): h["value"] for h in raw.get("payload", {}).get("headers", [])}
+            header_values = [headers[k] for k in ("to", "cc", "bcc") if headers.get(k)]
+            recipients = frozenset(addr.lower() for _name, addr in getaddresses(header_values) if addr)
+            parsed = parse_gmail_message(raw, fetch_attachment=self._attachment_fetcher(raw["id"]))
+            out.append(SentCandidate(raw["id"], parsed.subject, recipients, parsed.body, sent_at))
+        return out
 
 
 def _http_status(exc: Exception) -> int | None:

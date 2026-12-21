@@ -44,6 +44,17 @@ class OutboundMessage:
     message_id: str | None = None  # our own Message-ID header, used to find the message again
 
 
+@dataclass(frozen=True)
+class SentCandidate:
+    """A message we (the mailbox owner) sent in a thread, as the provider reports it."""
+
+    provider_id: str
+    subject: str
+    recipients: frozenset[str]  # lowercase addresses: To, Cc and Bcc
+    body: str  # plain text
+    sent_at: datetime
+
+
 class SendRejected(Exception):
     """The provider definitely did not accept the message (e.g. HTTP 4xx other than 408).
 
@@ -63,4 +74,9 @@ class MailProvider(Protocol):
 
     def find_sent(self, message_id: str) -> str | None:
         """The provider id of a sent message carrying this Message-ID header, or None."""
+        ...
+
+    def list_sent_in_thread(self, thread_id: str, after: datetime) -> list[SentCandidate]:
+        """Messages sent from this mailbox in the thread at or after `after`. Read-only. Used only
+        as a fallback when a provider rewrote our Message-ID (ADR 0023); never trusted by itself."""
         ...

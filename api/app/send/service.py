@@ -39,7 +39,10 @@ from app.domain.mail import MailProvider, OutboundMessage, SendRejected
 from app.domain.pii import mask_for_log
 from app.domain.sending import (
     DEFAULT_SEND_LEASE,
+    FOUND,
+    THREAD_SEARCH_SKEW,
     claim_is_stale,
+    match_thread_candidates,
     may_resolve_not_sent,
     outbound_message_id,
     reply_subject,
@@ -142,6 +145,53 @@ def _consent_refs(draft: DraftRecord, contact: Contact | None, decision: Decisio
     }
 
 
+def _via(stage: str, how: str) -> str:
+    """`found_by` for the audit row: the stage, plus `+thread` when only the fallback found it."""
+    return stage if how == "message_id" else f"{stage}+thread"
+
+
+def _find_ours(
+    session: Session, provider: MailProvider, draft: DraftRecord, now: datetime
+) -> tuple[str | None, str]:
+    """The provider id of this draft's message if it left, and how it was found. Read-only.
+
+    First by our Message-ID. If Gmail rewrote it, then (only for a draft that was claimed) by the
+    thread: a message from us after the claim counts only if its body hash, recipient set and
+    subject all match the draft (ADR 0023). A person's own reply in the thread never counts.
+    Ambiguity is a miss: the draft stays for a human. Adds an audit row for the fallback; the
+    caller owns the transaction.
+    """
+    if not draft.outbound_message_id:
+        return None, "none"
+    found = provider.find_sent(draft.outbound_message_id)
+    if found is not None:
+        return found, "message_id"
+    claimed_at = utc(draft.send_claimed_at)
+    message = load_message(session, draft)
+    if claimed_at is None or not message.thread_id:
+        return None, "none"
+    candidates = provider.list_sent_in_thread(message.thread_id, claimed_at - THREAD_SEARCH_SKEW)
+    match = match_thread_candidates(
+        candidates, to=message.sender, subject=reply_subject(message.subject), body=draft.body
+    )
+    record(
+        session,
+        actor=SYSTEM_RECONCILE,
+        action="send.reconcile_fallback",
+        entity=_entity(draft),
+        refs={
+            "org_id": draft.org_id,
+            "draft_id": draft.id,
+            "result": match.result,
+            "candidates": match.candidates,
+            "similar": match.similar,
+        },
+    )
+    if match.result == FOUND:
+        return match.provider_id, "thread_fallback"
+    return None, "none"
+
+
 def _confirm_found(
     session: Session, draft: DraftRecord, provider_id: str, actor: str, now: datetime, via: str
 ) -> bool:
@@ -223,9 +273,9 @@ def send_draft(
     # A draft that was claimed before carries the same Message-ID: if that message did leave
     # (a definite failure that was not, or a human error on resolve), never send it again.
     if draft.outbound_message_id is not None:
-        found = provider.find_sent(draft.outbound_message_id)
+        found, via = _find_ours(session, provider, draft, now)
         if found is not None:
-            if not _confirm_found(session, draft, found, SYSTEM_RECONCILE, now, "pre_send_check"):
+            if not _confirm_found(session, draft, found, SYSTEM_RECONCILE, now, _via("pre_send_check", via)):
                 session.rollback()
                 raise Conflict("draft changed meanwhile; reload it")
             session.commit()
@@ -448,11 +498,11 @@ def reconcile(
     stale = status is DraftStatus.SENDING and claim_is_stale(utc(draft.send_claimed_at), now, lease)
     if status is not DraftStatus.SEND_UNKNOWN and not stale:
         raise Conflict(f"nothing to reconcile: draft is {draft.status}")
-    found = provider.find_sent(draft.outbound_message_id) if draft.outbound_message_id else None
+    found, via = _find_ours(session, provider, draft, now)
     if found is None and status is DraftStatus.SENDING and call_in_flight(draft.outbound_message_id):
         raise Conflict("the provider call is still running; try again later")
     if found is not None:
-        if not _confirm_found(session, draft, found, actor, now, "reconcile"):
+        if not _confirm_found(session, draft, found, actor, now, _via("reconcile", via)):
             session.rollback()
             raise Conflict("draft changed meanwhile; reload it")
         session.commit()
@@ -507,10 +557,10 @@ def resolve_send(
         raise Conflict(f"only a send_unknown draft can be resolved; this one is {draft.status}")
     if draft.version != expected_version:
         raise Conflict(f"draft changed (version {draft.version}, expected {expected_version})")
-    found = provider.find_sent(draft.outbound_message_id) if draft.outbound_message_id else None
+    found, via = _find_ours(session, provider, draft, now)
     if found is not None:
         # Whatever the human said, the provider has it: record the truth.
-        if not _confirm_found(session, draft, found, SYSTEM_RECONCILE, now, "resolve_check"):
+        if not _confirm_found(session, draft, found, SYSTEM_RECONCILE, now, _via("resolve_check", via)):
             session.rollback()
             raise Conflict("draft changed meanwhile; reload it")
         session.commit()

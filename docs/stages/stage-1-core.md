@@ -612,3 +612,9 @@ Migration 0009 (`tasks`: org-scoped, CHECK constraints, unique `(org_id, dedupe_
 ### 2026-12-21 — 1.5 follow-up (#66), part A: send deadline
 
 `SEND_DEADLINE_S` (default 120, below the 300 s minimum lease) bounds how long `send_draft` waits for `provider.send`. Expiry is `send_unknown` with an audit row `send.deadline_exceeded`; it does not cancel the call, which runs on a daemon thread and may still succeed. No automatic resend; a late success is confirmed by reconcile through the Message-ID; `not_sent`, a new send and reconcile of a stale claim are refused while this process knows the call is still running ([ADR 0023](../decisions/0023-send-hardening.md)). 8 new tests. Still open in #66: thread fallback (part B), demo backfill (part C), consent re-check (moved to 2.9, #24), real-send check of the Message-ID (manual runbook).
+
+### 2026-12-21 — 1.5 follow-up (#66), part B: thread fallback
+
+If `find_sent` (Message-ID) misses, the send layer looks at the messages we sent in the draft's thread since the claim (`list_sent_in_thread`) and accepts one only if its normalized body hash, recipient set and subject all match. A manual reply by a person in the same thread (same recipient and subject, another body) is `ambiguous`, never `sent`; two matches are `ambiguous`; no match is `miss`. Audit `send.reconcile_fallback` carries counts only. No send path was added ([ADR 0023](../decisions/0023-send-hardening.md)). 16 new tests, including the manual-reply case.
+
+**Runbook, real-send check (open, needs a live mailbox):** with the Gmail provider and one synthetic test thread, send one approved draft, open the message in Gmail (Show original) and compare its `Message-ID` with `drafts.outbound_message_id`. If they differ, `find_sent` is blind and the fallback is what protects reconcile; note it here and in ADR 0023. Tick the first box of #66 only after this.

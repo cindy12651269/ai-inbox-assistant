@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+
+from app.domain.drafts import body_hash
+from app.domain.mail import SentCandidate
 
 # The domain is reserved (RFC 2606), so the id can never collide with a real host's ids.
 MESSAGE_ID_DOMAIN = "ai-inbox.invalid"
@@ -46,3 +51,63 @@ def http_status_is_definite_refusal(status: int | None) -> bool:
     ambiguous: the message may have left.
     """
     return status is not None and 400 <= status < 500 and status != 408
+
+
+# The provider's clock and ours differ a little: look this far before the claim.
+THREAD_SEARCH_SKEW = timedelta(minutes=2)
+
+FOUND, AMBIGUOUS, MISS = "found", "ambiguous", "miss"
+
+
+def normalize_body(text: str) -> str:
+    """Line endings and trailing newlines only: a provider may re-wrap a message in CRLF and add a
+    final newline. Nothing else is touched, so the comparison stays strict."""
+    return text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+
+
+def normalized_body_hash(text: str) -> str:
+    """The approval's body hash (`domain.drafts.body_hash`), taken over the normalized text."""
+    return body_hash(normalize_body(text))
+
+
+def _norm_subject(subject: str) -> str:
+    return " ".join(subject.split()).casefold()
+
+
+@dataclass(frozen=True)
+class ThreadMatch:
+    result: str  # found | ambiguous | miss
+    provider_id: str | None
+    candidates: int  # messages looked at
+    similar: int  # of those, matching subject and recipients but not the body
+
+
+def match_thread_candidates(
+    candidates: Iterable[SentCandidate], *, to: str, subject: str, body: str
+) -> ThreadMatch:
+    """Is one of the messages we sent in the thread this draft's reply? (ADR 0023)
+
+    Sender and time are never enough: a person may have replied by hand in the same thread. A
+    candidate is the draft's message only if its normalized body hash, its recipient set and its
+    subject all match. Exactly one such message is `found`. Two are `ambiguous` (a duplicate is
+    already there). A message with the right subject and recipients but another body is NOT ours:
+    it is `ambiguous` (a human may have answered), and the draft stays for a human. Otherwise `miss`.
+    """
+    wanted_to = frozenset({to.strip().lower()})
+    wanted_subject = _norm_subject(subject)
+    wanted_hash = normalized_body_hash(body)
+    pool = list(candidates)
+    full: list[SentCandidate] = []
+    similar = 0
+    for c in pool:
+        if c.recipients != wanted_to or _norm_subject(c.subject) != wanted_subject:
+            continue
+        if normalized_body_hash(c.body) == wanted_hash:
+            full.append(c)
+        else:
+            similar += 1
+    if len(full) == 1:
+        return ThreadMatch(FOUND, full[0].provider_id, len(pool), similar)
+    if full or similar:
+        return ThreadMatch(AMBIGUOUS, None, len(pool), similar)
+    return ThreadMatch(MISS, None, len(pool), 0)

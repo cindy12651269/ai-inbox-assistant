@@ -21,3 +21,14 @@ Two findings from the review of the send layer (#65) need a design decision, not
 - The Gmail client is not thread-safe; a background call that outlives the deadline can overlap with the next request on the same client. Accepted: it needs a call that trickles for longer than the deadline, and the Gmail per-operation timeout (60 s) ends it.
 
 The httplib2 timeout stays as it was: it applies to each socket operation, not to the whole request.
+
+## Decision 2: a thread fallback when the Message-ID is rewritten
+
+Gmail may replace our `Message-ID`, so the `rfc822msgid:` search (`find_sent`) would miss a message that left. When it misses for a draft that was claimed, the send layer lists the messages we sent in the draft's thread since the claim (`MailProvider.list_sent_in_thread`, read-only, Gmail `threads.get`) and applies one pure rule (`domain.sending.match_thread_candidates`).
+
+- **Sender and time are never enough.** A person may have replied by hand in the same thread. A candidate is the draft's message only if all three match: the normalized body hash (the approval's `body_hash`, taken after normalizing line endings and trailing newlines only), the recipient set (exactly the one recipient), and the reply subject.
+- **Exactly one full match is `sent`.** Two full matches are `ambiguous` (a duplicate is already there). A message with the right subject and recipient but another body is `ambiguous` too: it is not ours, and a human decides. No match is `miss`. Ambiguous and miss both leave the draft `send_unknown`, as before.
+- The window starts 2 minutes before `send_claimed_at` (clock skew). The body hash, not the time, is what identifies the message.
+- Used at all three places that look a message up: the pre-send check, reconcile and resolve. It never sends. Each use writes `send.reconcile_fallback` (draft id, `found`/`ambiguous`/`miss`, counts): no address, subject, body or Message-ID.
+- Limit: only the last claim's time is stored, so a message from an earlier attempt that left late and was rewritten is not found by the fallback. A human still decides then.
+- Still to verify on one real Gmail send whether Gmail rewrites the header at all (runbook in the stage doc). The fallback is the safety net until then.
