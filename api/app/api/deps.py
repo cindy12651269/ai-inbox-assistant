@@ -18,6 +18,8 @@ from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.ids import is_valid_ref_id
 from app.domain.mail import MailProvider
+from app.domain.notify import Notifier
+from app.notify.factory import make_notifier
 from app.send.providers import make_provider
 
 
@@ -38,6 +40,10 @@ def get_session(settings: Annotated[Settings, Depends(get_settings)]) -> Iterato
 
 def get_provider(settings: Annotated[Settings, Depends(get_settings)]) -> MailProvider:
     return make_provider(settings)
+
+
+def get_notifier(settings: Annotated[Settings, Depends(get_settings)]) -> Notifier | None:
+    return make_notifier(settings)
 
 
 def get_clock():
@@ -76,4 +82,5 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[Session, Depends(get_session)]
 ProviderDep = Annotated[MailProvider, Depends(get_provider)]
 ReviewerDep = Annotated[Reviewer, Depends(get_reviewer)]
+NotifierDep = Annotated[Notifier | None, Depends(get_notifier)]
 ClockDep = Annotated[object, Depends(get_clock)]

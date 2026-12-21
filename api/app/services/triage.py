@@ -13,8 +13,11 @@ from app.db.audit import record
 from app.db.models import DraftRecord, Message
 from app.domain.drafts import DraftStatus
 from app.domain.ids import is_valid_org_id
+from app.domain.triage import UrgencyLevel
 from app.flow.graph import build_graph
 from app.flow.state import AuditBuffer, FlowDeps, MessageView, TriageState
+from app.services.notify import notify_task
+from app.services.tasks import create_urgent_task
 
 NEW, PROCESSING = "new", "processing"
 CITATION_TEXT_MAX = 2000
@@ -268,10 +271,26 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
         result = _persist(session, message, state, deps, claimed_at)
         _write_buffered(session, audit)
         session.commit()
-        return result
     except Exception as exc:
         _clean_up_failed_run(session, view, audit, deps, claimed_at, exc)
         raise
+    _notify_urgent(session, view, state, deps)
+    return result
+
+
+def _notify_urgent(session: Session, view: MessageView, state: TriageState, deps: FlowDeps) -> None:
+    """After the outcome is committed: an urgent message (drafted or not) gets one task and one
+    notice. Never raises: intake and triage never fail because of Slack or the task table."""
+    urgency = state.get("urgency")
+    if deps.notifier is None or urgency is None or urgency.level is not UrgencyLevel.URGENT:
+        return
+    try:
+        task, _ = create_urgent_task(session, org_id=view.org_id, message_id=view.id, actor=deps.actor)
+        session.commit()
+    except Exception:
+        session.rollback()
+        return
+    notify_task(session, deps.notifier, task, link_base=deps.notice_link_base)
 
 
 def _failed_row(view: MessageView, deps: FlowDeps, exc: Exception, released: bool, **extra) -> dict:

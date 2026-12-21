@@ -48,7 +48,7 @@ Every other open task below is marked **v2**: deferred, not dropped.
 - [x] 1.6 PDF/scan extraction: OCR (Tesseract, vision LLM, or Azure Document Intelligence free tier) → fields with confidence → validation rules → review queue; eval compares the OCR backends (#10)
 - [x] 1.7 RAG knowledge base: pgvector + Postgres full-text (hybrid), cited sources (#11)
 - [x] 1.8 Long-term contact memory: preferences, past decisions, human corrections; view/edit/delete; source per memory (#12)
-- [ ] 1.9 Slack webhook for urgent items and extracted tasks (#13) · **v2**
+- [x] 1.9 Slack webhook for urgent items and extracted tasks (#13) · **v2**
 - [x] 1.10 v1 evaluation: 40–60 synthetic cases (classification, retrieval, documents), per-category accuracy, cost and latency; full-text vs vector vs hybrid; comparing embedding models is v2 (#14)
 - [x] 1.11 Retries on timeout / invalid JSON; fall back to human (#15)
 

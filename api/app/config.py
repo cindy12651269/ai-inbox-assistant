@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from app.domain.notify import valid_base_url, valid_webhook_url
+
 # One LLM call never needs more than an hour; a bigger value is a typo (and would overflow the claim
 # lease derived from it).
 _MAX_TIMEOUT_S = 3600.0
@@ -67,6 +69,11 @@ class Settings:
     demo_tokens_per_day: int = 140_000  # 70% of Groq's free 200K
     demo_tokens_per_minute: int = 7_500  # the free tier allows 8K
     demo_reserve_tokens: int = 3_500  # measured, see ADR 0015
+    # Slack incoming webhook for urgent messages and new tasks (ADR 0022). A SECRET: it comes from
+    # the environment only and is never logged. Unset means no notifications.
+    slack_webhook_url: str | None = None
+    # Where a notice links to, e.g. https://inbox.example.com. Unset means no link.
+    app_base_url: str | None = None
     # How many reverse proxies in front of the app add to X-Forwarded-For. 0: use the socket address.
     demo_proxy_hops: int = 0
 
@@ -113,6 +120,8 @@ class Settings:
             demo_tokens_per_day=_positive_int(env, "DEMO_TOKENS_PER_DAY", 140_000),
             demo_tokens_per_minute=_positive_int(env, "DEMO_TOKENS_PER_MINUTE", 7_500),
             demo_reserve_tokens=_positive_int(env, "DEMO_RESERVE_TOKENS", 3_500),
+            slack_webhook_url=_slack_webhook(env),
+            app_base_url=_base_url(env),
             demo_proxy_hops=0
             if _env(env, "DEMO_PROXY_HOPS") == "0"
             else _positive_int(env, "DEMO_PROXY_HOPS", 0),
@@ -195,6 +204,21 @@ def _psm(env: dict[str, str]) -> int:
     if raw not in {"3", "4", "6", "11"}:
         raise ValueError("TESSERACT_PSM must be one of 3, 4, 6, 11")
     return int(raw)
+
+
+def _slack_webhook(env: dict[str, str]) -> str | None:
+    value = _env(env, "SLACK_WEBHOOK_URL")
+    if value and not valid_webhook_url(value):
+        # The value is never echoed: it is a secret.
+        raise ValueError("SLACK_WEBHOOK_URL must be an https://hooks.slack.com/services/... URL")
+    return value
+
+
+def _base_url(env: dict[str, str]) -> str | None:
+    value = _env(env, "APP_BASE_URL")
+    if value and not valid_base_url(value):
+        raise ValueError("APP_BASE_URL must be an http(s) URL with no query or fragment")
+    return value
 
 
 def _price(env: dict[str, str], name: str) -> Decimal | None:

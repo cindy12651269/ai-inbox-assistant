@@ -20,7 +20,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70, #72 | Done |
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory (3 PRs) | #12 | #111, #112, #113 | Done |
-| 1.9 Slack webhook (2 PRs) | #13 | part 1 (tasks) in progress | In progress |
+| 1.9 Slack webhook (2 PRs) | #13 | #119 (tasks), part 2 (notify) | Done |
 | 1.10 v1 evaluation | #14 | #14 closed 2026-12-17; citation run finished (20/20) | Done |
 | 1.11 Retries and fallback to human | #15 | #109 (triage flow), #110 (extraction) | Done |
 
@@ -604,3 +604,7 @@ Stopwords no longer count toward the 100 search terms. A knowledge base embedded
 ### 2026-12-21 — 1.9 tasks and Slack, part 1: tasks table and API (#13)
 
 Migration 0009 (`tasks`: org-scoped, CHECK constraints, unique `(org_id, dedupe_key)`, optimistic `version`; the downgrade refuses while rows exist, up and down are tested). Pure rules in `domain/tasks.py`, service `services/tasks.py`, `GET/POST/PATCH /tasks` (stale version is 409, another org's task is 404, no delete). Titles are stored masked and never audited. The demo purge covers the table. The Slack notifier follows in part 2 ([ADR 0022](../decisions/0022-tasks-and-slack-notifications.md)).
+
+### 2026-12-21 — 1.9 tasks and Slack, part 2: notifications (#13)
+
+`SlackNotifier` posts `New <kind> task <id> (urgency: <level>) <link>`; the notice has no field for an email subject, title, sender or body. `SLACK_WEBHOOK_URL` (secret, environment only, `hooks.slack.com` only) and `APP_BASE_URL` are new settings. Urgent messages get one task and one notice after the outcome is committed; `POST /tasks` notifies too; every notice is audited (`notify.sent` / `notify.failed`) and a Slack failure never blocks intake. At most once: a timeout keeps the claim. A test caught httpx logging the webhook URL at INFO; a log filter drops those records. Tests use a stubbed transport, no network. Not built, for v2: LLM extraction of to-dos from messages, scheduled retries ([ADR 0022](../decisions/0022-tasks-and-slack-notifications.md)).
