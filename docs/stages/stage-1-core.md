@@ -32,7 +32,7 @@ Other Stage 1 issues:
 | #49 [1.3 follow-up] Protect ingest rollback, venv-aware check script | #4 | Done |
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
-| #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Open: real-send Message-ID check (runbook); consent re-check moved to 2.9 (#24) |
+| #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Done: real-send check run 2026-12-21; consent re-check moved to 2.9 (#24) |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
@@ -627,4 +627,11 @@ If `find_sent` (Message-ID) misses, the send layer looks at the messages we sent
 
 `python -m app.cli.backfill_rfc_ids [--org ORG_ID]` fills `messages.rfc_message_id` for demo messages stored before migration 0004, from the synthetic fixtures, matched on provider and `provider_id`. It only fills a NULL, never overwrites, is org-scoped and idempotent; no migration, no deletion, no re-seed. Audit `backfill.rfc_message_id` holds counts only. 4 new tests. `.env.example` is edited by hand by Cindy: the keys are `DEV_REVIEWER_HEADER_ENABLED`, `APP_ENV`, `MAIL_PROVIDER`, `SEND_LEASE_SECONDS`, `SEND_DEADLINE_S`, all blank.
 
-**#66 outcome:** deadline (#121), thread fallback (#122), backfill and `.env.example` done. The consent re-check just before the provider call is decided for task 2.9 (#24). The real-send check of the Message-ID stays open until it is run on one live mailbox.
+### 2026-12-21 — 1.5 follow-up (#66), real-send check result
+
+Run on one live Gmail account, own address to own address, synthetic text, one approved draft (approve, then send: `sent`, one attempt).
+
+- **Gmail rewrote the Message-ID.** We sent `<draft-<draft id>@ai-inbox.invalid>`; Gmail's Sent copy carries `<CAOysSD…@mail.gmail.com>`. `In-Reply-To` and `References` were kept and the reply is in the same thread. So `find_sent` (`rfc822msgid:`) is blind on Gmail, and the thread fallback of ADR 0023 is what protects reconcile after an unknown send.
+- Reconcile on the sent draft answered 409 `nothing to reconcile: draft is sent`; the draft stayed `sent`. The fallback was **not** exercised against Gmail: that needs a `send_unknown` draft, which a normal send does not produce. It is covered by the stubbed tests of #122 only.
+
+**#66 outcome:** deadline (#121), thread fallback (#122), backfill and `.env.example` done. The consent re-check just before the provider call is decided for task 2.9 (#24). The real-send check of the Message-ID was run on 2026-12-21 (see above).

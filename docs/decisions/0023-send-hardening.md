@@ -32,3 +32,7 @@ Gmail may replace our `Message-ID`, so the `rfc822msgid:` search (`find_sent`) w
 - Used at all three places that look a message up: the pre-send check, reconcile and resolve. It never sends. Each use writes `send.reconcile_fallback` (draft id, `found`/`ambiguous`/`miss`, counts): no address, subject, body or Message-ID.
 - Limit: only the last claim's time is stored, so a message from an earlier attempt that left late and was rewritten is not found by the fallback. A human still decides then.
 - Still to verify on one real Gmail send whether Gmail rewrites the header at all (runbook in the stage doc). The fallback is the safety net until then.
+
+## Verified on a real send (2026-12-21)
+
+On one real Gmail send (own address to own address, synthetic text), Gmail replaced our custom `Message-ID` with its own `<…@mail.gmail.com>`; threading headers were kept. `find_sent` therefore misses on Gmail, and the thread fallback (Decision 2) is the path that confirms an unknown send. Not yet seen live: the fallback itself, which needs a `send_unknown` draft; only the stubbed tests cover it.
