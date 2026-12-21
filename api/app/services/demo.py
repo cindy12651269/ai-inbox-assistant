@@ -54,6 +54,13 @@ _ORG_TABLES = (
 )
 
 
+def lock(session: Session) -> None:
+    """Take the demo's one lock until the transaction ends. Whoever counts against a cap and then
+    writes must hold it across both, or requests arriving together can all pass the count."""
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _LOCK_KEY})
+
+
 class NotADemoOrg(ValueError):
     """Asked to delete an org that is not an expired demo session."""
 
@@ -77,8 +84,7 @@ def reserve(session: Session, *, ip_hash: str, now: datetime, limits: Limits) ->
 
     The check and the insert happen under one lock, so visitors arriving together cannot both
     take the last place. The email keeps its place even if the run then fails."""
-    if session.get_bind().dialect.name == "postgresql":
-        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _LOCK_KEY})
+    lock(session)
 
     def used(since: timedelta, *where) -> tuple[int, int]:
         query = select(func.count(), func.coalesce(func.sum(DemoUsage.tokens), 0)).where(

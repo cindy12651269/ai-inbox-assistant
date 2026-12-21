@@ -152,9 +152,10 @@ def _address(request: Request, hops: int) -> str:
 
 
 def _new_visitor(session: Session, settings: Settings, response: Response, now) -> str:
-    if not demo_app.sessions_left(session, now=now):
-        raise HTTPException(429, MESSAGES[Refusal.DAILY])
-    org_id = demo_app.new_visitor(session, now=now, ttl=timedelta(hours=settings.demo_ttl_hours))
+    try:
+        org_id = demo_app.new_visitor(session, now=now, ttl=timedelta(hours=settings.demo_ttl_hours))
+    except demo_app.NoSessionsLeft:
+        raise HTTPException(429, MESSAGES[Refusal.DAILY]) from None
     _set_cookie(response, settings, org_id)
     return org_id
 
@@ -368,6 +369,7 @@ def reject_extraction(
 
 @router.get("/extractions/{extraction_id}/document")
 def document(extraction_id: uuid.UUID, session: SessionDep, visitor: Required):
+    demo.lock(session)  # held until the download is audited, so concurrent opens cannot overshoot
     served = (
         select(func.count())
         .select_from(AuditLog)
@@ -376,8 +378,12 @@ def document(extraction_id: uuid.UUID, session: SessionDep, visitor: Required):
         )
     )
     if session.scalar(served) >= MAX_DOWNLOADS:
+        session.rollback()
         raise HTTPException(429, "You have opened the sample files as often as this demo allows.")
-    return extractions.download_document(extraction_id, session, visitor)
+    try:
+        return extractions.download_document(extraction_id, session, visitor)
+    finally:
+        session.rollback()  # a refused download (404, 413) did not commit: let go of the lock
 
 
 class _SmallBodies:

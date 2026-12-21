@@ -42,6 +42,8 @@ An email reserves 3,500 tokens, replaced by the real usage afterwards.
 
 **Masking limits, accepted for v1.** Email addresses and phone numbers are masked by pattern. Names and street addresses are not, and some forms are missed, such as `jane (at) example.com`. The demo accepts this: the page asks for made-up data only, and a visitor's data is deleted on expiry. Better masking is [#88](https://github.com/cindy12651269/ai-inbox-assistant/issues/88), in v2.
 
+**Masking scope, decided in [#88](https://github.com/cindy12651269/ai-inbox-assistant/issues/88).** In scope: addresses and numbers written in the usual forms. Out of scope, still accepted: spelled-out forms (`jane (at) example.com`), numbers split by separators other than space, `-`, `.`, `,` or `*`, and names and street addresses. The demo's other protections (made-up data only, expiry, nothing sent) carry that risk. Two behaviours are kept on purpose: the document-number correction field stores what the visitor types, even a number written like a document number (`PO-2030-5501`), and it is never sent to a model; and a typed invoice number such as `INV-2026-0981` is masked in an email because it reads as a phone number (over-masking is the safe direction).
+
 **Samples.** The attachments are read once, by `python -m app.cli.seed_public_demo`, into the shared org `demo-shared` (not the command line's default, because all of it is public), which also holds the knowledge base. Each visitor gets a copy to review; the knowledge base is shared and read-only. At most 100 sessions are made a day, and each may open a sample file 20 times, which bounds what strangers can make the database hold.
 
 ## Consequences
@@ -52,3 +54,5 @@ An email reserves 3,500 tokens, replaced by the real usage afterwards.
 - One person can use up the day's sessions or emails for everyone. The demo accepts that; it cannot be billed.
 - Behind a proxy, `DEMO_PROXY_HOPS` must match the host, or every visitor shares one hourly limit.
 - An IPv6 address counts as its /64 for the per-visitor limit.
+
+**Caps are counted under the lock (#88).** The session cap and the download cap used to count before they wrote, so requests arriving together could overshoot them. Both now take the same advisory lock as the email limits (`demo.lock`) before counting, and hold it until the row that counts is committed. No schema change.

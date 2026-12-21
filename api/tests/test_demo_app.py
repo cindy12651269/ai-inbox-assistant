@@ -346,3 +346,11 @@ def test_broken_up_contact_details_are_masked(text):
 def test_cleaning_keeps_amounts_and_paragraphs():
     text = "The total is 1,240.00.\n\nSee you @ noon."
     assert demo_app.clean(text) == text
+
+
+def test_a_new_visitor_over_the_session_cap_is_refused_where_the_session_is_made(world, monkeypatch):
+    """The cap is checked again inside `new_visitor`, so a count made earlier cannot be stale."""
+    monkeypatch.setattr(demo_app, "SESSIONS_PER_DAY", 0)
+    with world.factory() as s, pytest.raises(demo_app.NoSessionsLeft):
+        demo_app.new_visitor(s, now=NOW, ttl=timedelta(hours=1))
+    assert world.rows(DemoSession) == []
