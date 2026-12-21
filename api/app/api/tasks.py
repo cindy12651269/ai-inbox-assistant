@@ -14,11 +14,12 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.deps import ReviewerDep, SessionDep
+from app.api.deps import NotifierDep, ReviewerDep, SessionDep, SettingsDep
 from app.db.models import Task
 from app.domain.tasks import MAX_TITLE, TaskKind, TaskRefused, TaskStatus
 from app.domain.triage import UrgencyLevel
 from app.services import tasks as svc
+from app.services.notify import notify_task
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -96,24 +97,33 @@ def list_tasks(
     return [_out(t) for t in svc.list_tasks(session, reviewer.org_id, status=status, limit=limit)]
 
 
+@router.get("/{task_id}", response_model=TaskOut)
+def read_task(task_id: uuid.UUID, session: SessionDep, reviewer: ReviewerDep) -> TaskOut:
+    return _errors(session, lambda: _out(svc.get_task(session, reviewer.org_id, task_id)))
+
+
 @router.post("", response_model=TaskOut, status_code=201)
-def add_task(req: TaskIn, session: SessionDep, reviewer: ReviewerDep) -> TaskOut:
+def add_task(
+    req: TaskIn, session: SessionDep, reviewer: ReviewerDep, notifier: NotifierDep, settings: SettingsDep
+) -> TaskOut:
     if req.kind is TaskKind.URGENT:
         raise HTTPException(422, "urgent tasks are made by the triage flow")
-    return _errors(
+    task = _errors(
         session,
-        lambda: _out(
-            svc.create_task(
-                session,
-                org_id=reviewer.org_id,
-                kind=req.kind,
-                title=req.title,
-                urgency=req.urgency,
-                message_id=req.message_id,
-                actor=reviewer.actor,
-            )[0]
-        ),
+        lambda: svc.create_task(
+            session,
+            org_id=reviewer.org_id,
+            kind=req.kind,
+            title=req.title,
+            urgency=req.urgency,
+            message_id=req.message_id,
+            actor=reviewer.actor,
+        )[0],
     )
+    out = _out(task)
+    # After the commit; never raises, so a Slack failure cannot fail the request.
+    notify_task(session, notifier, task, link_base=settings.app_base_url)
+    return out
 
 
 @router.patch("/{task_id}", response_model=TaskOut)

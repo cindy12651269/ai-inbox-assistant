@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Any, TypedDict
 
 from app.domain.guardrail import GuardrailResult
+from app.domain.notify import Notifier
 from app.domain.triage import Classification, DraftReply, Urgency
 from app.llm.base import LLMProvider
 from app.retrieval.base import ContactMemory, KnowledgeBase, MemoryItem, Passage
@@ -57,6 +58,9 @@ class FlowDeps:
     kb_k: int = 3
     memory_k: int = 5
     actor: str = "agent:triage"
+    # Urgent messages get a task and a notice when a notifier is set (ADR 0022). None: neither.
+    notifier: Notifier | None = None
+    notice_link_base: str | None = None
     # How old a `processing` claim must be before another run may take it over (ADR 0006).
     claim_lease: timedelta = field(default_factory=lambda: claim_lease_for(DEFAULT_LLM_TIMEOUT_S))
 

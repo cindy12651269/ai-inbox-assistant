@@ -13,6 +13,7 @@ from app.config import Settings
 from app.flow.state import FlowDeps, claim_lease_for
 from app.llm.embeddings import make_embedder
 from app.llm.factory import make_llm
+from app.notify.factory import make_notifier
 from app.retrieval.base import KnowledgeBase
 from app.retrieval.memory import PgContactMemory
 from app.retrieval.postgres import PgKnowledgeBase
@@ -38,4 +39,6 @@ def default_deps(
         memory=PgContactMemory(sessions) if sessions is not None else EmptyContactMemory(),
         claim_lease=claim_lease_for(settings.llm_timeout_s),
         max_output_tokens=settings.llm_max_output_tokens,
+        notifier=make_notifier(settings),
+        notice_link_base=settings.app_base_url,
     )
