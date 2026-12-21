@@ -249,6 +249,18 @@ class GmailProvider:
             if not page_token:
                 return ids
 
+    def fetch_exactly_one(self, query: str) -> InboundMessage:
+        """The one message matching a Gmail search; ValueError if it matches none or several.
+
+        Only message ids are listed first: nothing is downloaded unless exactly one matches.
+        """
+        ids = self._list_ids(query)
+        if len(ids) != 1:
+            raise ValueError(f"the Gmail query matched {len(ids)} messages; expected exactly 1")
+        messages = self._service.users().messages()
+        raw = messages.get(userId=self._user_id, id=ids[0], format="full").execute()
+        return parse_gmail_message(raw, fetch_attachment=self._attachment_fetcher(ids[0]))
+
     def fetch_new(self, since: datetime) -> list[InboundMessage]:
         if since.tzinfo is None:
             since = since.replace(tzinfo=UTC)
