@@ -619,6 +619,10 @@ If `find_sent` (Message-ID) misses, the send layer looks at the messages we sent
 
 **Runbook, real-send check (open, needs a live mailbox):** with the Gmail provider and one synthetic test thread, send one approved draft, open the message in Gmail (Show original) and compare its `Message-ID` with `drafts.outbound_message_id`. If they differ, `find_sent` is blind and the fallback is what protects reconcile; note it here and in ADR 0023. Tick the first box of #66 only after this.
 
+### 2026-12-21 — 1.5 follow-up (#66), real-send setup helper
+
+`python -m app.cli.real_send_setup --self-email ADDRESS` (dev only, refuses unless `APP_ENV=development`) prepares the runbook check above. It fetches only the one message matching `from:me to:me subject:"Message-ID check" newer_than:1d` (ids are listed first; 0 or more than 1 matches, or a sender other than `--self-email`, refuses before anything is downloaded, stored or sent to the LLM), upserts an email-consent contact for that one address (audited by contact id, never the address), triages that one message, and prints `draft_id` and `expected_version` only. It never approves or sends. 6 new tests.
+
 ### 2026-12-21 — 1.5 follow-up (#66), part C: demo backfill
 
 `python -m app.cli.backfill_rfc_ids [--org ORG_ID]` fills `messages.rfc_message_id` for demo messages stored before migration 0004, from the synthetic fixtures, matched on provider and `provider_id`. It only fills a NULL, never overwrites, is org-scoped and idempotent; no migration, no deletion, no re-seed. Audit `backfill.rfc_message_id` holds counts only. 4 new tests. `.env.example` is edited by hand by Cindy: the keys are `DEV_REVIEWER_HEADER_ENABLED`, `APP_ENV`, `MAIL_PROVIDER`, `SEND_LEASE_SECONDS`, `SEND_DEADLINE_S`, all blank.
