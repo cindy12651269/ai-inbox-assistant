@@ -56,6 +56,8 @@ class Settings:
     mail_provider: str = "fake"
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
+    # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
+    send_deadline_s: float = 120.0
     # Per LLM call. Unset means the provider's own limit, except in demo mode.
     llm_max_output_tokens: int | None = None
     llm_reasoning_effort: str | None = None  # low | medium | high, for reasoning models
@@ -108,6 +110,7 @@ class Settings:
             dev_reviewer_header_enabled=(_env(env, "DEV_REVIEWER_HEADER_ENABLED") or "").lower() == "true",
             mail_provider=_choice(env, "MAIL_PROVIDER", ("fake", "gmail"), "fake"),
             send_lease_s=_send_lease(env),
+            send_deadline_s=_send_deadline(env),
             llm_max_output_tokens=max_output or None,
             llm_reasoning_effort=_choice(env, "LLM_REASONING_EFFORT", ("", "low", "medium", "high"), "")
             or None,
@@ -163,6 +166,15 @@ def _send_lease(env: dict[str, str]) -> float:
     value = _positive_float(env, "SEND_LEASE_SECONDS", 600.0)
     if value < MIN_SEND_LEASE_S:
         raise ValueError(f"SEND_LEASE_SECONDS must be at least {MIN_SEND_LEASE_S:.0f} seconds")
+    return value
+
+
+def _send_deadline(env: dict[str, str]) -> float:
+    """SEND_DEADLINE_S: how long to wait for one provider call. It must stay below the minimum
+    lease, so the wait always ends while the claim is still fresh."""
+    value = _positive_float(env, "SEND_DEADLINE_S", 120.0)
+    if value >= MIN_SEND_LEASE_S:
+        raise ValueError(f"SEND_DEADLINE_S must be below {MIN_SEND_LEASE_S:.0f} seconds")
     return value
 
 
