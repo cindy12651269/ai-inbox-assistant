@@ -285,7 +285,9 @@ def test_unknown_send_then_reconcile_and_resolve_over_http(client, session, prov
     assert [a.action for a in audit_rows(session) if a.action.startswith("send.")] == [
         "send.claim",
         "send.unknown",
+        "send.reconcile_fallback",  # the thread lookup after the Message-ID missed (ADR 0023)
         "send.reconcile",
+        "send.reconcile_fallback",
         "send.resolve",
     ]
 
