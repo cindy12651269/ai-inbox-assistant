@@ -26,6 +26,7 @@ from app.db.models import (
     KbDocument,
     Message,
     MessageAttachment,
+    Task,
 )
 from app.domain.demo import Limits, Refusal, Usage, refusal
 from app.domain.ids import is_uuid
@@ -44,6 +45,7 @@ _ORG_TABLES = (
     (MessageAttachment, None),
     (DraftRecord, "draft"),
     (Document, "document"),
+    (Task, "task"),
     (Message, "message"),
     (ContactMemory, "memory"),
     (Contact, "contact"),

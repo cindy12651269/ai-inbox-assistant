@@ -20,7 +20,7 @@ Gmail intake → AI classification and drafts → human review → send, plus do
 | 1.6 PDF/scan extraction (1.6a in two PRs, then 1.6b) | #10 | #69, #70, #72 | Done |
 | 1.7 RAG knowledge base (in three PRs, after CI setup) | #11 | #78, #80, #81 | Done |
 | 1.8 Long-term contact memory (3 PRs) | #12 | #111, #112, #113 | Done |
-| 1.9 Slack webhook | #13 | | Todo |
+| 1.9 Slack webhook (2 PRs) | #13 | part 1 (tasks) in progress | In progress |
 | 1.10 v1 evaluation | #14 | #14 closed 2026-12-17; citation run finished (20/20) | Done |
 | 1.11 Retries and fallback to human | #15 | #109 (triage flow), #110 (extraction) | Done |
 
@@ -600,3 +600,7 @@ Stopwords no longer count toward the 100 search terms. A knowledge base embedded
 - Tesseract now reads with `--psm 4`, configurable with `TESSERACT_PSM` (3, 4, 6, 11); decision and caveats in [ADR 0021](../decisions/0021-tesseract-psm-4.md). The sample is only 5 documents.
 - `evals/ocr.md` re-run: auto-validated 2/5 (was 0/5), field accuracy 33/35 (was 34/35), 0 wrong values skipped review; both wrong document numbers are flagged. The vision results are kept from the earlier run.
 - Left for the v2 issue (#117): `think: false` for qwen3-vl, and a cross-check of the two backends.
+
+### 2026-12-21 — 1.9 tasks and Slack, part 1: tasks table and API (#13)
+
+Migration 0009 (`tasks`: org-scoped, CHECK constraints, unique `(org_id, dedupe_key)`, optimistic `version`; the downgrade refuses while rows exist, up and down are tested). Pure rules in `domain/tasks.py`, service `services/tasks.py`, `GET/POST/PATCH /tasks` (stale version is 409, another org's task is 404, no delete). Titles are stored masked and never audited. The demo purge covers the table. The Slack notifier follows in part 2 ([ADR 0022](../decisions/0022-tasks-and-slack-notifications.md)).
