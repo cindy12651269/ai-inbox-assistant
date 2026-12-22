@@ -191,9 +191,12 @@ def test_every_vision_call_is_audited(monkeypatch, tmp_path):
     engine = make_engine(url)
     Base.metadata.create_all(engine)
     env = {"LLM_PROVIDER": "ollama", "OLLAMA_VISION_MODEL": "vl:7b", "DATABASE_URL": url}
-    _, ollama, openai = reports(monkeypatch, **env)
+    _, ollama, openai, cross = reports(monkeypatch, **env)
     assert ollama.backend == "Vision LLM (Ollama): vl:7b" and ollama.correct == 20 * len(ITEMS)
     assert openai.skipped == "LLM_PROVIDER is not openai"
+    # Same readings, so no model call is made or audited twice.
+    assert cross.backend.startswith("Cross-check: ") and cross.skipped is None
+    assert (cross.skipped_review, len(cross.documents)) == (0, 20)
     with new_session(engine) as session:
         rows = audit_rows(session, "llm.call")
         assert {r.entity for r in rows} == {f"eval:ocr/{s.filename}" for s in (*SPECS, *EXTRA_SPECS)}

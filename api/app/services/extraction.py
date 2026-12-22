@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import AuditLog, Document, Extraction
+from app.domain.cross_check import UNREADABLE, disagreements
 from app.domain.extraction import (
     MAX_FAILURES,
     REPEATED_FAILURE,
@@ -59,10 +60,33 @@ class Reading:
 
 
 def read_document(
-    backend: OcrBackend, content: bytes, content_type: str, on_call: OnCall = ignore_call
+    backend: OcrBackend,
+    content: bytes,
+    content_type: str,
+    on_call: OnCall = ignore_call,
+    cross_check_with: OcrBackend | None = None,
 ) -> Reading:
     """OCR, field parsing and validation, with no database. The OCR eval uses it too, so it measures
-    what production does. OcrUnavailable and unexpected errors propagate."""
+    what production does. OcrUnavailable and unexpected errors propagate.
+
+    With `cross_check_with`, a second backend reads the document as well and every field it reads
+    differently becomes a blocking `backends_disagree` issue (ADR 0024). The values stay the first
+    backend's. If the first backend cannot read the document the second is not asked."""
+    reading = _read_one(backend, content, content_type, on_call)
+    if cross_check_with is None or any(i.field == "document" for i in reading.issues):
+        return reading
+    other = _read_one(cross_check_with, content, content_type, on_call)
+    if any(i.field == "document" for i in other.issues):
+        extra = (Issue("document", UNREADABLE),)
+    else:
+        extra = disagreements(reading.parsed, other.parsed)
+    issues = (*reading.issues, *extra)
+    engine = f"{reading.engine} + {other.engine}"[:128]  # extractions.ocr_engine is 128 characters
+    status = ExtractionStatus.NEEDS_REVIEW if issues else reading.status
+    return Reading(reading.parsed, engine, reading.pages, issues, status)
+
+
+def _read_one(backend: OcrBackend, content: bytes, content_type: str, on_call: OnCall) -> Reading:
     try:
         result = backend.read(content, content_type, on_call)
     except DocumentUnreadable as exc:
@@ -107,7 +131,12 @@ def _existing(session: Session, org_id: str, document_id: uuid.UUID) -> uuid.UUI
 
 
 def extract_document(
-    session: Session, backend: OcrBackend, *, org_id: str, document_id: uuid.UUID
+    session: Session,
+    backend: OcrBackend,
+    *,
+    org_id: str,
+    document_id: uuid.UUID,
+    cross_check_with: OcrBackend | None = None,
 ) -> Extraction | None:
     """Extract one document of this org. None if it already has an extraction. Commits.
 
@@ -131,7 +160,7 @@ def extract_document(
         session.commit()
 
     started = time.monotonic()
-    reading = read_document(backend, row.content, row.content_type, audit)
+    reading = read_document(backend, row.content, row.content_type, audit, cross_check_with)
     latency_ms = int((time.monotonic() - started) * 1000)
     parsed, engine, status = reading.parsed, reading.engine, reading.status
 
@@ -250,7 +279,9 @@ def _give_up(
     return True
 
 
-def extract_new(session: Session, backend: OcrBackend, *, org_id: str) -> ExtractionSummary:
+def extract_new(
+    session: Session, backend: OcrBackend, *, org_id: str, cross_check_with: OcrBackend | None = None
+) -> ExtractionSummary:
     """Extract every document of the org that has no extraction yet, oldest first.
 
     One failing document never blocks the others. OcrUnavailable is audited and re-raised, because
@@ -268,7 +299,9 @@ def extract_new(session: Session, backend: OcrBackend, *, org_id: str) -> Extrac
     counts = {"validated": 0, "needs_review": 0, "skipped": 0, "failed": 0, "given_up": 0}
     for document_id in ids:
         try:
-            extraction = extract_document(session, backend, org_id=org_id, document_id=document_id)
+            extraction = extract_document(
+                session, backend, org_id=org_id, document_id=document_id, cross_check_with=cross_check_with
+            )
         except OcrUnavailable as exc:
             _record_failure(session, org_id, document_id, exc)
             raise
