@@ -35,7 +35,7 @@ Gmail may replace our `Message-ID`, so the `rfc822msgid:` search (`find_sent`) w
 
 ## Verified on a real send (2026-12-21)
 
-On one real Gmail send (own address to own address, synthetic text), Gmail replaced our custom `Message-ID` with its own `<…@mail.gmail.com>`; threading headers were kept. `find_sent` therefore misses on Gmail, and the thread fallback (Decision 2) is the path that confirms an unknown send. Not yet seen live: the fallback itself, which needs a `send_unknown` draft; only the stubbed tests cover it.
+On one real Gmail send (own address to own address, synthetic text), Gmail replaced our custom `Message-ID` with its own `<…@mail.gmail.com>`; threading headers were kept. `find_sent` therefore misses on Gmail, and the thread fallback (Decision 2) is the path that confirms an unknown send. The fallback itself was seen live on 2026-12-22 (see below).
 
 ## Update (2026-12-22, #127)
 
@@ -46,3 +46,11 @@ On one real Gmail send (own address to own address, synthetic text), Gmail repla
 ### Gmail's own message and thread ids instead of the Message-ID
 
 **Decision: keep the thread fallback.** Gmail's message id cannot be the primary key for an unknown send: `send` returns it only on success, and then we already store it. A `send_unknown` draft has no message id to look up. The thread id is known before the send, and the fallback already uses it. Creating a Gmail draft first would give an id before sending, but needs a wider scope and a new send path (not verified).
+
+### Thread fallback verified live (2026-12-22)
+
+Two runs on real Gmail (self-send, synthetic text), runbook in the stage 1 doc.
+
+- **Message left:** the send was `send_unknown` (`DeadlineExceeded`, 0.05 s); reconcile marked it `sent`, `found` (version 5; `send.reconcile_fallback` = `found`, 1 candidate, 0 similar; `found_by` = `reconcile+thread`). One `send.claim`, exactly one reply in the thread.
+- **Nothing left, manual reply:** with Wi-Fi off the send was `send_unknown` (`ServerNotFoundError`). After a reply by hand, reconcile, run twice, kept it `send_unknown` / `not_found` (version 4; `ambiguous`, 1 candidate, 1 similar; no `send.reconciled`).
+

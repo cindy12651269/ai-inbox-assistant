@@ -33,6 +33,7 @@ Other Stage 1 issues:
 | #50 [docs] Project tracking | #51 | Done |
 | #60 [1.4 follow-up] Triage hardening (consolidates #52, #54–#59) | #63 | Done |
 | #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Done: real-send check run 2026-12-21; consent re-check moved to 2.9 (#24) |
+| #127 [1.5 follow-up] Verify thread fallback live | body normalization fix, live runbook | Done: both live runs passed 2026-12-22 |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
 | #117 [1.6b follow-up v2] Vision latency and backend cross-check | | In progress: A `think: false` (PR #129, merged), B wider sample (PR #131, merged), C cross-check (this PR, ADR 0024) |
@@ -676,7 +677,7 @@ Measured with no model call, computed from the saved 20-document run: 7/20 auto-
 
 ### 2026-12-22 — 1.5 follow-up (#127): verify the thread fallback live
 
-Body normalization now strips both ends, so a draft with edge whitespace matches Gmail's stripped Sent copy ([ADR 0023](../decisions/0023-send-hardening.md), which also records why Gmail's own ids do not replace the fallback). 3 new test cases. The live runs below are **not run yet**.
+Body normalization now strips both ends, so a draft with edge whitespace matches Gmail's stripped Sent copy ([ADR 0023](../decisions/0023-send-hardening.md), which also records why Gmail's own ids do not replace the fallback). 3 new test cases. Both live runs passed on 2026-12-22: A was reconciled `sent` / `found` through the thread with exactly one reply; B (Wi-Fi off, then a manual reply) stayed `send_unknown`, `ambiguous`, on two reconciles. Details in ADR 0023.
 
 #### Runbook: force `send_unknown` on a self-send
 
