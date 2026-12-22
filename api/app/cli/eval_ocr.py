@@ -28,7 +28,7 @@ from app.db.session import make_engine, make_sessionmaker
 from app.domain.documents import PDF
 from app.domain.ocr import ModelCall, OcrBackend, OcrUnavailable
 from app.domain.ocr_eval import BackendReport, DocumentScore, failed_document, render_report, score_document
-from app.fixtures import document_bytes, gold
+from app.fixtures import ocr_eval_cases
 from app.llm.base import LLMConfigError
 from app.ocr.errors import error_detail
 from app.ocr.tesseract import TesseractBackend
@@ -50,13 +50,13 @@ def evaluate(
     label: str,
     backend: OcrBackend,
     audit: Audit = no_audit,
-    cases: Mapping[str, tuple[bytes, Mapping[str, Any]]] | None = None,  # default: the five fixtures
+    cases: Mapping[str, tuple[bytes, Mapping[str, Any]]] | None = None,  # default: all OCR eval documents
 ) -> BackendReport:
     """Skipped only if the first document finds the backend unavailable. A later failure counts as
     errors, so a wrong value that was already seen is never hidden behind "skipped"."""
     scores: list[DocumentScore] = []
     if cases is None:
-        cases = {name: (document_bytes(name), expected) for name, expected in gold().items()}
+        cases = ocr_eval_cases()
     for name, (content, expected) in cases.items():
         calls: list[ModelCall] = []
 

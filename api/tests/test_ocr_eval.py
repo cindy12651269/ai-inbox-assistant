@@ -7,20 +7,28 @@ from decimal import Decimal
 import pytest
 
 from app.cli import eval_ocr
-from app.cli.eval_ocr import evaluate, finish
-from app.cli.make_documents import SPECS
+from app.cli.eval_ocr import finish
+from app.cli.make_documents import EXTRA_SPECS, SPECS
 from app.config import Settings
 from app.db.base import Base
 from app.db.session import make_engine
 from app.domain.ocr import DocumentUnreadable, ModelCall, OcrResult, OcrUnavailable, Unreadable
 from app.domain.ocr_eval import ITEMS, BackendReport, render_backend
-from app.fixtures import document_bytes
+from app.fixtures import OCR_EVAL_DIR, document_bytes, gold, ocr_eval_cases
 from app.ocr.fake import page
 from tests.conftest import new_session
 from tests.factories import audit_rows
 
-SPEC_OF = {document_bytes(s.filename): s for s in SPECS}
+SPEC_OF = {document_bytes(s.filename): s for s in SPECS} | {
+    (OCR_EVAL_DIR / s.filename).read_bytes(): s for s in EXTRA_SPECS
+}
 N = len(SPECS)
+FIVE = {name: (document_bytes(name), expected) for name, expected in gold().items()}
+
+
+def evaluate(label, backend, *args, **kwargs):
+    """The scoring tests below are written for the five original documents."""
+    return eval_ocr.evaluate(label, backend, *args, cases=FIVE, **kwargs)
 
 
 class Scripted:
@@ -43,6 +51,16 @@ class Scripted:
         if callable(change):
             lines = change(lines)
         return OcrResult("scripted", (page(1, *lines, confidence=change if type(change) is float else 0.97),))
+
+
+def test_the_wider_sample_matches_its_specs_and_a_perfect_reader_never_skips_review():
+    cases = ocr_eval_cases()
+    assert len(cases) == len(SPECS) + len(EXTRA_SPECS) == 20
+    for spec in EXTRA_SPECS:
+        assert cases[spec.filename][1] == {"doc_type": spec.doc_type, "fields": spec.fields}
+    report = eval_ocr.evaluate("x", Scripted())
+    assert (report.skipped_review, report.unflagged) == (0, 0)
+    assert len(report.documents) == 20
 
 
 def swap(old, new):
@@ -156,7 +174,7 @@ def reports(monkeypatch, **env):
 
 def test_without_settings_only_tesseract_runs(monkeypatch):
     tesseract, ollama, openai = reports(monkeypatch)
-    assert tesseract.skipped is None and tesseract.correct == 35
+    assert tesseract.skipped is None and tesseract.correct == 20 * len(ITEMS)
     assert ollama.skipped == "LLM_PROVIDER is not ollama" and openai.skipped == "LLM_PROVIDER is not openai"
 
 
@@ -174,11 +192,11 @@ def test_every_vision_call_is_audited(monkeypatch, tmp_path):
     Base.metadata.create_all(engine)
     env = {"LLM_PROVIDER": "ollama", "OLLAMA_VISION_MODEL": "vl:7b", "DATABASE_URL": url}
     _, ollama, openai = reports(monkeypatch, **env)
-    assert ollama.backend == "Vision LLM (Ollama): vl:7b" and ollama.correct == 35
+    assert ollama.backend == "Vision LLM (Ollama): vl:7b" and ollama.correct == 20 * len(ITEMS)
     assert openai.skipped == "LLM_PROVIDER is not openai"
     with new_session(engine) as session:
         rows = audit_rows(session, "llm.call")
-        assert {r.entity for r in rows} == {f"eval:ocr/{s.filename}" for s in SPECS}
+        assert {r.entity for r in rows} == {f"eval:ocr/{s.filename}" for s in (*SPECS, *EXTRA_SPECS)}
         assert all((r.model, r.tokens, r.payload["org_id"]) == ("vl:7b", 110, "eval") for r in rows)
     engine.dispose()
 

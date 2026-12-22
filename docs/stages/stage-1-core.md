@@ -35,7 +35,7 @@ Other Stage 1 issues:
 | #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Done: real-send check run 2026-12-21; consent re-check moved to 2.9 (#24) |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
-| #117 [1.6b follow-up v2] Vision latency and backend cross-check | | In progress: A `think: false` (this PR), B wider sample, C cross-check |
+| #117 [1.6b follow-up v2] Vision latency and backend cross-check | | In progress: A `think: false` (PR #129, merged), B wider sample (this PR), C cross-check |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
 
 ## Dev log
@@ -651,3 +651,19 @@ Measured with `eval_ocr`, qwen3-vl:8b, the same 5 synthetic PDFs, same machine, 
 | Wrong value that skipped review | 0 | 0 |
 
 One run each: the accuracy difference may be partly run-to-run noise (the 2026-12-10 run read 35/35 with the thinking pass on), so only the latency change is claimed. Part B widens the sample. 2 new tests.
+
+### 2026-12-22 — 1.6b follow-up (#117), part B: wider OCR eval sample
+
+15 more synthetic documents (`make_documents.EXTRA_SPECS`, written to `api/app/fixtures/ocr_eval/` so the demo and the other evals keep the original five): other labels (Vendor, Seller, Estimate), US, UK, Swiss and German dates and amounts, a missing due date, currency and total, a long document number, and scans from clean to poor. `eval_ocr` now reads all 20. 1 new test (gold matches the specs; a perfect reader never skips review).
+
+| 20 documents, 140 items | Tesseract (psm 4) | qwen3-vl:8b, `think: false` |
+|---|---|---|
+| Field accuracy | 134/140 (95.7%) | 91/140 (65.0%) |
+| Auto-validated | 11/20 | 8/20 |
+| Wrong value that skipped review | 0 | 0 |
+| Documents with no result | 0 | 7 (timeout) |
+| Mean latency | 0.24 s | 33.6 s |
+
+- The five-document 100% for the vision model did not hold. All 7 misses are `document:timeout` at 60 s, and the 13 documents it did read scored 91/91. Run alone with a 240 s limit, X07 used all 8,000 output tokens in 209 s and returned invalid JSON: the model repeats itself until the cap. I did not check the other six one by one. It is safe (each goes to review) but it is not a latency problem `think: false` can fix. Not changed here.
+- Tesseract's 6 wrong items are 2 document numbers on the original scans, 2 vendors (X04, X13, both flagged) and a total and currency on the smallest scan (X15, flagged). None skipped review.
+- Auto-validation rates are still from synthetic data with one run per backend: they say what the rules do, not what real mail will do.

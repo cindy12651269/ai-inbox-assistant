@@ -1,0 +1,167 @@
+{
+  "X01-text-us-net30.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Maple Street Printing",
+      "document_number": "INV-5521",
+      "issue_date": "2026-09-03",
+      "due_date": "2026-10-03",
+      "total": "1875.40",
+      "currency": "USD"
+    }
+  },
+  "X02-text-gbp-quote.pdf": {
+    "doc_type": "quote",
+    "fields": {
+      "vendor": "Lakeside Joinery",
+      "document_number": "Q-4410",
+      "issue_date": "2026-08-14",
+      "due_date": "2026-09-14",
+      "total": "12480.00",
+      "currency": "GBP"
+    }
+  },
+  "X03-text-chf.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Alpenblick Treuhand",
+      "document_number": "2026/0334",
+      "issue_date": "2026-07-30",
+      "due_date": "2026-08-29",
+      "total": "4200.00",
+      "currency": "CHF"
+    }
+  },
+  "X04-text-eur-dot-dates.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Kaffeer\u00f6sterei Nord",
+      "document_number": "RE-90817",
+      "issue_date": "2026-06-02",
+      "due_date": "2026-06-16",
+      "total": "389.90",
+      "currency": "EUR"
+    }
+  },
+  "X05-text-estimate.pdf": {
+    "doc_type": "quote",
+    "fields": {
+      "vendor": "Northgate Roofing",
+      "document_number": "EST-0072",
+      "issue_date": "2026-10-05",
+      "due_date": "2026-11-04",
+      "total": "7340.00",
+      "currency": "USD"
+    }
+  },
+  "X06-text-no-due.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Pinecone Catering",
+      "document_number": "INV-0240",
+      "issue_date": "2026-11-25",
+      "due_date": null,
+      "total": "960.00",
+      "currency": "USD"
+    }
+  },
+  "X07-text-no-currency.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Quill and Ink Stationers",
+      "document_number": "INV-3318",
+      "issue_date": "2026-05-19",
+      "due_date": "2026-06-18",
+      "total": "212.50",
+      "currency": null
+    }
+  },
+  "X08-text-long-number.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Meridian Freight Services",
+      "document_number": "MFS-2026-0007-114",
+      "issue_date": "2026-04-08",
+      "due_date": "2026-05-08",
+      "total": "15320.75",
+      "currency": "USD"
+    }
+  },
+  "X09-scan-good.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Golden Gate Plumbing",
+      "document_number": "INV-7781",
+      "issue_date": "2026-03-11",
+      "due_date": "2026-04-10",
+      "total": "645.00",
+      "currency": "USD"
+    }
+  },
+  "X10-scan-medium.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Sunrise Bakery Supply",
+      "document_number": "INV-1090",
+      "issue_date": "2026-02-02",
+      "due_date": "2026-03-04",
+      "total": "1130.20",
+      "currency": "USD"
+    }
+  },
+  "X11-scan-poor.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Eastside Auto Parts",
+      "document_number": "INV-6032",
+      "issue_date": "2026-01-15",
+      "due_date": "2026-02-14",
+      "total": "398.60",
+      "currency": "USD"
+    }
+  },
+  "X12-scan-gbp-quote.pdf": {
+    "doc_type": "quote",
+    "fields": {
+      "vendor": "Hollow Oak Landscaping",
+      "document_number": "Q-0518",
+      "issue_date": "2026-09-21",
+      "due_date": "2026-10-21",
+      "total": "2275.00",
+      "currency": "GBP"
+    }
+  },
+  "X13-scan-eur.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "B\u00e4ckerei Sonnenschein",
+      "document_number": "2026-0455",
+      "issue_date": "2026-08-03",
+      "due_date": "2026-08-17",
+      "total": "148.30",
+      "currency": "EUR"
+    }
+  },
+  "X14-scan-no-total.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Copperfield Consulting",
+      "document_number": "INV-0903",
+      "issue_date": "2026-07-07",
+      "due_date": "2026-08-06",
+      "total": null,
+      "currency": "USD"
+    }
+  },
+  "X15-scan-small.pdf": {
+    "doc_type": "invoice",
+    "fields": {
+      "vendor": "Blue Heron Tours",
+      "document_number": "INV-4477",
+      "issue_date": "2026-06-24",
+      "due_date": "2026-07-24",
+      "total": "3015.00",
+      "currency": "USD"
+    }
+  }
+}
