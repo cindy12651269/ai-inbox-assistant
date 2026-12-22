@@ -82,3 +82,24 @@ and their `gold.json`. Each document has 7 items:
 ## Vision LLM (OpenAI)
 
 Skipped: LLM_PROVIDER is not openai
+
+## Cross-check: Tesseract + vision qwen3-vl:8b (ADR 0024)
+
+> Computed offline, with no model call, from the two sections above (the 20-document run of 2026-12-22). Sample: 20 synthetic documents, one run each. The vision timeout in that run was 60 s. This is not an accuracy claim. A field is trusted only if both backends read it the same; a document the vision model could not read goes to review.
+
+| Metric | Result |
+|---|---|
+| Documents auto-validated | 7/20 (Tesseract alone: 11/20) |
+| **Wrong value that skipped review** (must be 0) | **0** |
+| Sent to review: vision unavailable (timeout) | 7 |
+| Sent to review: backends disagree on a field | 3 |
+| Mean latency per document | not measured: 33.6 s vision plus 0.24 s Tesseract |
+
+| Document | Cross-check | Reason |
+|---|---|---|
+| INV-2026-1107.pdf | needs_review | document_number:backends_disagree |
+| INV-2026-0981.pdf | needs_review | document_number:backends_disagree |
+| X04-text-eur-dot-dates.pdf | needs_review | vendor:backends_disagree |
+| X01, X07, X08, X10, X11, X13, X15 | needs_review | document:cross_check_unreadable (vision timed out) |
+| INV-2026-1152-no-total, X06, X14 | needs_review | the usual missing-field issue (total or due date) |
+| Q-2026-0114, INV-2026-2087-eur, X02, X03, X05, X09, X12 | validated | both agree |
