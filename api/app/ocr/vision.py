@@ -100,7 +100,13 @@ class VisionBackend:
 
     def _page(self, number: int, png: bytes, on_call: OnCall) -> tuple[PageTranscript, str]:
         request = LLMRequest(
-            "vision_ocr", SYSTEM, PROMPT, PageTranscript, images=(png,), max_output_tokens=MAX_OUTPUT_TOKENS
+            "vision_ocr",
+            SYSTEM,
+            PROMPT,
+            PageTranscript,
+            images=(png,),
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            think=False,  # copying a page needs no reasoning pass: it only costs latency (#117)
         )
         started = time.monotonic()
         try:
