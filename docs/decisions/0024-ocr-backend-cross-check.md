@@ -1,6 +1,6 @@
 # 0024 — Cross-check of two OCR backends
 
-- **Status:** Proposed (for Cindy's review)
+- **Status:** Accepted
 - **Date:** 2026-12-22, follow-up #117 (task 1.6b, #10)
 - **Builds on:** [ADR 0010](0010-vision-ocr-and-eval.md), [ADR 0021](0021-tesseract-psm-4.md)
 

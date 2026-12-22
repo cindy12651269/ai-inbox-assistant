@@ -60,9 +60,10 @@ FOUND, AMBIGUOUS, MISS = "found", "ambiguous", "miss"
 
 
 def normalize_body(text: str) -> str:
-    """Line endings and trailing newlines only: a provider may re-wrap a message in CRLF and add a
-    final newline. Nothing else is touched, so the comparison stays strict."""
-    return text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+    """Line endings, and whitespace at both ends of the whole body: a provider may re-wrap a message
+    in CRLF and add a final newline, and reading the Sent copy strips it (`parse_gmail_message`).
+    Nothing inside the text is touched."""
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def normalized_body_hash(text: str) -> str:

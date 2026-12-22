@@ -673,3 +673,195 @@ One run each: the accuracy difference may be partly run-to-run noise (the 2026-1
 Opt-in, off by default: `extract --cross-check`, or `cross_check_with=` in `extract_document` and `extract_new` ([ADR 0024](../decisions/0024-ocr-backend-cross-check.md)). A field validates only if Tesseract and the vision model read the same value; a difference is the blocking issue `<field>:backends_disagree`, a second backend that cannot read (timeout, invalid JSON) is `document:cross_check_unreadable`. No migration, no change to default extraction, no values in the audit row. `eval_ocr` gets a cross-check section from the same readings.
 
 Measured with no model call, computed from the saved 20-document run: 7/20 auto-validated (Tesseract alone 11/20), 0 wrong values skipped review, 3 disagreements, 7 vision timeouts sent to review. The disagreements were already flagged by Tesseract, so on this sample the cross-check adds no safety, only 4 more reviews. Small synthetic sample, not an accuracy claim. 15 new tests. The vision looping problem stays in #130.
+
+### 2026-12-22 — 1.5 follow-up (#127): verify the thread fallback live
+
+Body normalization now strips both ends, so a draft with edge whitespace matches Gmail's stripped Sent copy ([ADR 0023](../decisions/0023-send-hardening.md), which also records why Gmail's own ids do not replace the fallback). 3 new test cases. The live runs below are **not run yet**.
+
+#### Runbook: force `send_unknown` on a self-send
+
+Run A: the message leaves, expect `found`. Run B: nothing leaves and you reply by hand, expect `ambiguous`. Own address to own address, synthetic text only. Terminal 1 is the API; terminal 2 is everything else. Paste each block on its own.
+
+**0. Before starting.** Time is between 16:00 and 05:00 Taipei (the test contact is in UTC; 21:00–08:00 UTC is quiet hours). In Gmail, `from:me to:me subject:"Message-ID check" newer_than:1d` shows nothing. Then send one new email from your address to itself: subject `Message-ID check`, synthetic text.
+
+**1. Database** (terminal 2). Your `inbox` database is not touched.
+
+```
+cd /Users/linyouxuan/ai-inbox-assistant
+docker compose up -d db
+docker compose stop api
+docker compose exec db createdb -U inbox inbox_127
+```
+
+**2. Exports** (both terminals)
+
+```
+cd /Users/linyouxuan/ai-inbox-assistant/api
+source .venv/bin/activate
+export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox_127
+export APP_ENV=development
+export DEFAULT_ORG_ID=demo
+export MAIL_PROVIDER=gmail
+export DEV_REVIEWER_HEADER_ENABLED=true
+export LLM_PROVIDER=openai
+export OPENAI_BASE_URL=https://api.groq.com/openai/v1
+export OPENAI_MODEL=openai/gpt-oss-20b
+export LLM_REASONING_EFFORT=low
+export LLM_MAX_OUTPUT_TOKENS=1024
+unset EMBEDDING_PROVIDER SEND_DEADLINE_S
+```
+
+At the prompt, paste the Groq key and press Enter:
+
+```
+read -rs OPENAI_API_KEY
+```
+
+```
+export OPENAI_API_KEY
+```
+
+**3. Migrate, ingest, check Gmail** (terminal 2). Expect two scopes and `gmail.send granted`.
+
+```
+alembic upgrade head
+python -m app.cli.kb ingest app/fixtures/kb/*.md
+python -m app.cli.gmail_auth --check
+```
+
+Only if the token is missing or expired:
+
+```
+read -rs GOOGLE_CLIENT_ID
+```
+
+```
+read -rs GOOGLE_CLIENT_SECRET
+```
+
+```
+export GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
+python -m app.cli.gmail_auth
+```
+
+#### Run A: expect `found` (Wi-Fi on)
+
+**A1. API** (terminal 1; no `--reload`, stopping uvicorn kills a send still running)
+
+```
+SEND_DEADLINE_S=0.05 uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+**A2. Set up** (terminal 2). Type your address at the prompt:
+
+```
+read -r SELF
+```
+
+```
+python -m app.cli.real_send_setup --self-email "$SELF"
+```
+
+Expect `draft_id=… expected_version=1`. Put that id in the first line:
+
+```
+DRAFT=PASTE_DRAFT_ID
+H=(-H 'X-Dev-Reviewer: cindy' -H 'X-Dev-Org: demo' -H 'Content-Type: application/json')
+URL=http://127.0.0.1:8000/drafts/$DRAFT
+SAFE='{outcome,reason,detail,status:.draft.status,version:.draft.version,attempts:.draft.send_attempts,has_provider_id:(.draft.provider_message_id!=null)}'
+```
+
+**A3. View** (do not share this output). Expect `pending`, version 1, synthetic body.
+
+```
+curl -s "${H[@]}" $URL | jq '{status,version,guardrail_flags,body}'
+```
+
+**A4. Approve.** Expect 200, `changed: true`, `approved`, version 2.
+
+```
+curl -s -w '%{stderr}HTTP %{http_code}\n' "${H[@]}" -d '{"expected_version":1,"acknowledged_flags":[]}' $URL/approve | jq '{changed,detail,status:.draft.status,version:.draft.version}'
+```
+
+On 422 `acknowledgement_required`, read the flags and reasons, and if you accept them, run this. It fills the flags in from the draft:
+
+```
+FLAGS=$(curl -s "${H[@]}" $URL | jq -c '.guardrail_flags')
+curl -s -w '%{stderr}HTTP %{http_code}\n' "${H[@]}" -d "{\"expected_version\":1,\"acknowledged_flags\":$FLAGS}" $URL/approve | jq '{changed,detail,status:.draft.status,version:.draft.version}'
+```
+
+**A5. Send, once.** Expect **502**, `send_unknown`, reason `DeadlineExceeded`, version 4, attempts 1.
+
+```
+curl -s -w '%{stderr}HTTP %{http_code}\n' "${H[@]}" -d '{"expected_version":2}' $URL/send | jq "$SAFE"
+```
+
+| Other result | What to do |
+|---|---|
+| 200 `sent` (the send beat the deadline) | Do not send again. Delete the thread and repeat from step 0 with a new database (`inbox_127b` in steps 1–2) and `SEND_DEADLINE_S=0.01`. |
+| 202 `deferred` | Nothing left. `quiet_hours`: send later in the window. `frequency_limit`: wrong database; stop. |
+| 409 or 502 `send_failed` | Stop. |
+
+**A6. Reconcile** (after about 30 s, API still running). Expect 200, outcome `sent`, reason `found`, version 5, `has_provider_id: true`.
+
+```
+curl -s -w '%{stderr}HTTP %{http_code}\n' -X POST "${H[@]}" $URL/reconcile | jq "$SAFE"
+```
+
+If it says `not_found`, run A7 **before** anything else. `send.reconcile_fallback` = `ambiguous`: **stop**, this is a real finding; change nothing to make it pass. `miss`: wait a minute and reconcile once more; if still `miss`, stop. Do not send or resolve.
+
+**A7. Evidence**
+
+```
+AUDIT="select to_char(created_at at time zone 'UTC','HH24:MI:SS') t, action, payload->>'result' result, payload->>'candidates' candidates, payload->>'similar' similar, payload->>'found_by' found_by, payload->>'attempt' attempt from audit_log where entity='draft:$DRAFT' and action like 'send.%' order by created_at"
+docker compose exec db psql -U inbox -d inbox_127 -c "$AUDIT"
+```
+
+Expect `send.claim` (once), `send.unknown`, `send.deadline_exceeded`, `send.reconcile_fallback` = `found`, `send.reconciled` = `reconcile+thread`. In Gmail the thread holds the test email and **exactly one** reply.
+
+**Stop here and check the A5–A7 output and the reply count. Then delete run A's whole thread in Gmail** (run B needs exactly one matching message).
+
+#### Run B: expect `ambiguous`
+
+**B1.** Terminal 1: Ctrl-C, then restart with the default deadline:
+
+```
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+**B2.** Send a new `Message-ID check` email to yourself. Repeat A2, A3 and A4 (Wi-Fi **on**) with the new draft id. Same database: this is the second of the 2 allowed sends.
+
+**B3.** Refresh the token, then turn **Wi-Fi off** (also unplug Ethernet or any hotspot):
+
+```
+python -m app.cli.gmail_auth --check
+```
+
+**B4.** Send once:
+
+```
+curl -s -w '%{stderr}HTTP %{http_code}\n' "${H[@]}" -d '{"expected_version":2}' $URL/send | jq "$SAFE"
+```
+
+Expect 502, `send_unknown`, a network error as reason. If HTTP 500 and the draft is still `approved`, the token refresh failed before the claim: reconnect and redo B3. If 200 `sent`, the network was still up: stop.
+
+**B5.** With Wi-Fi **still off**: Ctrl-C in terminal 1, then run the B1 command again, so no leftover call can send later.
+
+**B6.** Turn Wi-Fi on. Check that Sent has **no** reply to the new test email. Then reply by hand: To only your own address, subject unchanged (`Re: Message-ID check`), different synthetic text.
+
+**B7.** Reconcile with the A6 command, then run both lines of A7 again (the `AUDIT=` line needs the new id). Expect 200, `send_unknown` / `not_found`, version 4; `send.reconcile_fallback` = `ambiguous`, `similar` 1; no `send.reconciled`.
+
+**Never resend this draft or resolve it as `not_sent`.** It stays `send_unknown`.
+
+#### Cleanup (after the results are checked)
+
+1. Terminal 1: Ctrl-C to stop the API.
+2. Drop only the test database (and `inbox_127b` if you made it). Do not drop `inbox`.
+
+```
+cd /Users/linyouxuan/ai-inbox-assistant
+docker compose exec db dropdb -U inbox inbox_127
+```
+
+3. In Gmail, delete the test threads.
+

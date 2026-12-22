@@ -6,11 +6,14 @@ own reply in the same thread never counts as "sent".
 
 from __future__ import annotations
 
+import base64
+import email
 from datetime import timedelta
+from email import policy
 
 import pytest
 
-from app.domain.mail import SentCandidate
+from app.domain.mail import OutboundMessage, SentCandidate
 from app.domain.sending import (
     AMBIGUOUS,
     FOUND,
@@ -19,6 +22,7 @@ from app.domain.sending import (
     normalized_body_hash,
 )
 from app.mail.fake import FakeMailProvider
+from app.mail.gmail import build_raw_message, parse_gmail_message
 from app.services.review import load_message
 from tests.factories import NOW, SENDER, audit_rows, reload
 from tests.test_send_layer import LEASE, approved, do_reconcile, do_resolve, do_send
@@ -42,6 +46,18 @@ def test_line_endings_and_a_final_newline_do_not_matter_but_other_edits_do():
     assert normalized_body_hash("a\nb") == normalized_body_hash("a\r\nb\r\n")
     assert normalized_body_hash("a b") != normalized_body_hash("a  b")
     m = match_thread_candidates([cand("Hello\r\n")], to=SENDER, subject=SUBJECT, body="Hello")
+    assert m.result == FOUND
+
+
+@pytest.mark.parametrize("body", ["\nHello\nthere", "Hello\nthere ", " \n\nHello\nthere \n\n"])
+def test_edge_whitespace_still_matches_after_the_gmail_round_trip(body):
+    """What we send, read back the way Gmail's Sent copy is parsed (which strips the body)."""
+    raw = build_raw_message(OutboundMessage(to=SENDER, subject=SUBJECT, body=body))
+    sent = email.message_from_bytes(base64.urlsafe_b64decode(raw), policy=policy.default)
+    data = base64.urlsafe_b64encode(sent.get_content().encode()).decode()
+    payload = {"mimeType": "text/plain", "headers": [], "body": {"data": data}}
+    parsed = parse_gmail_message({"id": "g-1", "internalDate": "0", "payload": payload})
+    m = match_thread_candidates([cand(parsed.body)], to=SENDER, subject=SUBJECT, body=body)
     assert m.result == FOUND
 
 
