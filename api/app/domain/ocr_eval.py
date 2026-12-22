@@ -193,7 +193,8 @@ def render_report(reports: Iterable[BackendReport], *, date: str, previous: str 
     replaced), marked with their date, instead of being overwritten by "Skipped" (#71)."""
     head = f"""# OCR backend eval
 
-Written by `python -m app.cli.eval_ocr` on {date}, over the synthetic PDFs in `api/app/fixtures/documents`
+Written by `python -m app.cli.eval_ocr` on {date}, over the synthetic PDFs in `api/app/fixtures/documents` and
+`api/app/fixtures/ocr_eval` (a wider sample: other labels, formats, currencies, scans from clean to poor)
 and their `gold.json`. Each document has {len(ITEMS)} items:
 {len(FIELD_NAMES)} fields and the document type. A missing value that gold has is wrong.
 """

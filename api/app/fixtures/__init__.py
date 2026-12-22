@@ -21,5 +21,16 @@ def gold() -> dict[str, dict[str, Any]]:
     return json.loads((DOCUMENTS_DIR / "gold.json").read_text())
 
 
+OCR_EVAL_DIR = DOCUMENTS_DIR.parent / "ocr_eval"
+
+
+def ocr_eval_cases() -> dict[str, tuple[bytes, dict[str, Any]]]:
+    """The five documents plus the wider sample (`make_documents.EXTRA_SPECS`): name -> (bytes, gold)."""
+    cases = {name: (document_bytes(name), expected) for name, expected in gold().items()}
+    for name, expected in json.loads((OCR_EVAL_DIR / "gold.json").read_text()).items():
+        cases[name] = ((OCR_EVAL_DIR / name).read_bytes(), expected)
+    return cases
+
+
 # The synthetic demo knowledge base, ingested by `seed_demo`.
 KB_DIR = DOCUMENTS_DIR.parent / "kb"
