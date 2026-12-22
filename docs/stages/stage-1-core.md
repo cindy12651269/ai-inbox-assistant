@@ -35,7 +35,7 @@ Other Stage 1 issues:
 | #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Done: real-send check run 2026-12-21; consent re-check moved to 2.9 (#24) |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
-| #117 [1.6b follow-up v2] Vision latency and backend cross-check | | In progress: A `think: false` (PR #129, merged), B wider sample (this PR), C cross-check |
+| #117 [1.6b follow-up v2] Vision latency and backend cross-check | | In progress: A `think: false` (PR #129, merged), B wider sample (PR #131, merged), C cross-check (this PR, ADR 0024) |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
 
 ## Dev log
@@ -667,3 +667,9 @@ One run each: the accuracy difference may be partly run-to-run noise (the 2026-1
 - The five-document 100% for the vision model did not hold. All 7 misses are `document:timeout` at 60 s, and the 13 documents it did read scored 91/91. Run alone with a 240 s limit, X07 used all 8,000 output tokens in 209 s and returned invalid JSON: the model repeats itself until the cap. I did not check the other six one by one. It is safe (each goes to review) but it is not a latency problem `think: false` can fix. Not changed here.
 - Tesseract's 6 wrong items are 2 document numbers on the original scans, 2 vendors (X04, X13, both flagged) and a total and currency on the smallest scan (X15, flagged). None skipped review.
 - Auto-validation rates are still from synthetic data with one run per backend: they say what the rules do, not what real mail will do.
+
+### 2026-12-22 — 1.6b follow-up (#117), part C: cross-check of two backends
+
+Opt-in, off by default: `extract --cross-check`, or `cross_check_with=` in `extract_document` and `extract_new` ([ADR 0024](../decisions/0024-ocr-backend-cross-check.md)). A field validates only if Tesseract and the vision model read the same value; a difference is the blocking issue `<field>:backends_disagree`, a second backend that cannot read (timeout, invalid JSON) is `document:cross_check_unreadable`. No migration, no change to default extraction, no values in the audit row. `eval_ocr` gets a cross-check section from the same readings.
+
+Measured with no model call, computed from the saved 20-document run: 7/20 auto-validated (Tesseract alone 11/20), 0 wrong values skipped review, 3 disagreements, 7 vision timeouts sent to review. The disagreements were already flagged by Tesseract, so on this sample the cross-check adds no safety, only 4 more reviews. Small synthetic sample, not an accuracy claim. 15 new tests. The vision looping problem stays in #130.

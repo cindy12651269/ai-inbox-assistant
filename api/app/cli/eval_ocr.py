@@ -2,6 +2,9 @@
 
 Usage: python -m app.cli.eval_ocr [--out PATH]
 
+When the vision model ran, a third section shows the cross-check of both backends (ADR 0024), built
+from the same readings (no second model call).
+
 Tesseract always runs if it is installed. A vision model runs only if LLM_PROVIDER chooses it
 (ollama needs OLLAMA_VISION_MODEL), and only with DATABASE_URL, because every model call writes an
 audit row. A backend that cannot run is listed as skipped. Exit code 1 if any wrong value skipped
@@ -26,7 +29,7 @@ from app.config import Settings
 from app.db.models import AuditLog
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.documents import PDF
-from app.domain.ocr import ModelCall, OcrBackend, OcrUnavailable
+from app.domain.ocr import ModelCall, OcrBackend, OcrResult, OcrUnavailable, OnCall, ignore_call
 from app.domain.ocr_eval import BackendReport, DocumentScore, failed_document, render_report, score_document
 from app.fixtures import ocr_eval_cases
 from app.llm.base import LLMConfigError
@@ -46,11 +49,43 @@ def no_audit(name: str, call: ModelCall) -> None:
     """For a backend that makes no model call."""
 
 
+class Memo:
+    """Remembers what a backend read (or why it could not), and replays it, so the cross-check section
+    does not call the model a second time. Replayed calls are not audited again."""
+
+    def __init__(self, backend: OcrBackend) -> None:
+        self.name = backend.name
+        self._backend = backend
+        self._seen: dict[bytes, tuple[OcrResult | Exception, list[ModelCall]]] = {}
+
+    def read(self, content: bytes, content_type: str, on_call: OnCall = ignore_call) -> OcrResult:
+        if content in self._seen:
+            outcome, calls = self._seen[content]
+            for call in calls:
+                on_call(call)  # so the report still counts them; they are not audited again
+        else:
+            calls = []
+
+            def keep(call: ModelCall) -> None:
+                calls.append(call)
+                on_call(call)
+
+            try:
+                outcome = self._backend.read(content, content_type, keep)
+            except Exception as exc:
+                outcome = exc
+            self._seen[content] = (outcome, calls)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
 def evaluate(
     label: str,
     backend: OcrBackend,
     audit: Audit = no_audit,
     cases: Mapping[str, tuple[bytes, Mapping[str, Any]]] | None = None,  # default: all OCR eval documents
+    cross_check_with: OcrBackend | None = None,
 ) -> BackendReport:
     """Skipped only if the first document finds the backend unavailable. A later failure counts as
     errors, so a wrong value that was already seen is never hidden behind "skipped"."""
@@ -66,7 +101,7 @@ def evaluate(
 
         started = time.monotonic()
         try:
-            reading = read_document(backend, content, PDF, on_call)
+            reading = read_document(backend, content, PDF, on_call, cross_check_with)
         except SQLAlchemyError:
             raise  # the audit row was not written: stop, do not call the model again
         except Exception as exc:
@@ -95,12 +130,16 @@ def _ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
-def _evaluate_vision(provider: str, settings: Settings) -> BackendReport:
+def _evaluate_vision(
+    provider: str, settings: Settings, tesseract: OcrBackend, report_cross: list[BackendReport]
+) -> BackendReport:
+    """The report of the vision model of `provider`. If it ran, the cross-check report is appended to
+    `report_cross`, from the same readings."""
     label = f"Vision LLM ({provider})"
     if settings.llm_provider != provider.lower():
         return BackendReport(label, skipped=f"LLM_PROVIDER is not {provider.lower()}")
     try:
-        backend = make_vision_backend(settings)
+        backend = Memo(make_vision_backend(settings))
     except LLMConfigError as exc:
         return BackendReport(label, skipped=str(exc))
     label = f"{label}: {backend.name.removeprefix('vision ')}"
@@ -116,7 +155,13 @@ def _evaluate_vision(provider: str, settings: Settings) -> BackendReport:
                 return BackendReport(
                     label, skipped="the audit database is not reachable or not migrated (DATABASE_URL)"
                 )
-            return evaluate(label, backend, _auditor(session))
+            report = evaluate(label, backend, _auditor(session))
+            if report.skipped is None:
+                cross = evaluate(
+                    f"Cross-check: {tesseract.name} + {backend.name}", tesseract, cross_check_with=backend
+                )
+                report_cross.append(cross)
+            return report
     finally:
         engine.dispose()
 
@@ -130,11 +175,14 @@ def _auditor(session: Session) -> Audit:
 
 
 def run(settings: Settings) -> list[BackendReport]:
-    return [
-        evaluate("Tesseract", TesseractBackend(psm=settings.tesseract_psm)),
-        _evaluate_vision("Ollama", settings),
-        _evaluate_vision("OpenAI", settings),
+    tesseract = TesseractBackend(psm=settings.tesseract_psm)
+    cross: list[BackendReport] = []
+    reports = [
+        evaluate("Tesseract", tesseract),
+        _evaluate_vision("Ollama", settings, tesseract, cross),
+        _evaluate_vision("OpenAI", settings, tesseract, cross),
     ]
+    return [*reports, *cross]
 
 
 def finish(reports: Sequence[BackendReport], out: Path) -> int:
