@@ -308,6 +308,21 @@ def test_ollama_request_carries_the_image_and_a_large_enough_context():
     assert body["messages"][1]["images"] == [base64.b64encode(PNG).decode()]
     assert body["options"] == {"temperature": 0, "num_ctx": 16384, "num_predict": vision.MAX_OUTPUT_TOKENS}
     assert set(body["format"]["properties"]) == {"lines"}
+    assert body["think"] is False  # top level, not in options
+
+
+def test_ollama_request_without_a_think_setting_sends_none():
+    seen = []
+
+    def reply(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    provider = OllamaProvider(
+        base_url="http://x", model="m", timeout_s=5, transport=httpx.MockTransport(reply)
+    )
+    provider.complete(LLMRequest("classify", "s", "p", PageTranscript))
+    assert "think" not in seen[0]
 
 
 def test_openai_request_carries_the_image_and_the_cost_is_known():

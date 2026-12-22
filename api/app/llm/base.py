@@ -25,6 +25,8 @@ class LLMRequest:
     schema: type[BaseModel]  # the Pydantic model the reply must match
     images: tuple[bytes, ...] = ()  # PNG; needs a vision model
     max_output_tokens: int | None = None  # a reply cut off here is invalid JSON, so it is never trusted
+    # False asks a thinking model to answer without its reasoning pass (Ollama only; others ignore it).
+    think: bool | None = None
 
 
 @dataclass(frozen=True)

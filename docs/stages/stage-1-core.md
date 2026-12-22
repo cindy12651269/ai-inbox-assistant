@@ -35,6 +35,7 @@ Other Stage 1 issues:
 | #66 [1.5 follow-up] Send layer hardening | #121 (deadline), #122 (thread fallback), backfill | Done: real-send check run 2026-12-21; consent re-check moved to 2.9 (#24) |
 | #68 [1.6a follow-up] Document extraction hardening | #75, #76, #77 | Done |
 | #71 [1.6b follow-up] OCR eval and Tesseract title lines | | Done (leftovers in #117) |
+| #117 [1.6b follow-up v2] Vision latency and backend cross-check | | In progress: A `think: false` (this PR), B wider sample, C cross-check |
 | #79 [1.7 follow-up] Knowledge base masking | | Todo |
 
 ## Dev log
@@ -635,3 +636,18 @@ Run on one live Gmail account, own address to own address, synthetic text, one a
 - Reconcile on the sent draft answered 409 `nothing to reconcile: draft is sent`; the draft stayed `sent`. The fallback was **not** exercised against Gmail: that needs a `send_unknown` draft, which a normal send does not produce. It is covered by the stubbed tests of #122 only.
 
 **#66 outcome:** deadline (#121), thread fallback (#122), backfill and `.env.example` done. The consent re-check just before the provider call is decided for task 2.9 (#24). The real-send check of the Message-ID was run on 2026-12-21 (see above).
+
+### 2026-12-22 — 1.6b follow-up (#117), part A: `think: false` for the vision call
+
+`LLMRequest` has an optional `think` flag. The Ollama provider sends it as top-level `"think"` in `/api/chat` (not in `options`) only when it is set; the vision backend sets `think=False`, since copying a page needs no reasoning pass. OpenAI ignores it, and no other call sets it.
+
+Measured with `eval_ocr`, qwen3-vl:8b, the same 5 synthetic PDFs, same machine, one run each:
+
+| | Before | After |
+|---|---|---|
+| Mean latency per document | 25.69 s | 11.13 s (-57%) |
+| Field accuracy | 28/35 | 35/35 |
+| Auto-validated | 3/5 | 4/5 |
+| Wrong value that skipped review | 0 | 0 |
+
+One run each: the accuracy difference may be partly run-to-run noise (the 2026-12-10 run read 35/35 with the thinking pass on), so only the latency change is claimed. Part B widens the sample. 2 new tests.

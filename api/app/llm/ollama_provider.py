@@ -38,19 +38,19 @@ class OllamaProvider:
             user["images"] = [base64.b64encode(i).decode() for i in request.images]
         if request.max_output_tokens is not None:
             options["num_predict"] = request.max_output_tokens
-        response = self._client.post(
-            "/api/chat",
-            json={
-                "model": self.model,
-                "stream": False,
-                "format": provider_schema(request.schema),
-                "options": options,
-                "messages": [
-                    {"role": "system", "content": request.system},
-                    user,
-                ],
-            },
-        )
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "stream": False,
+            "format": provider_schema(request.schema),
+            "options": options,
+            "messages": [
+                {"role": "system", "content": request.system},
+                user,
+            ],
+        }
+        if request.think is not None:
+            payload["think"] = request.think  # top level, not in options; a model with no thinking ignores it
+        response = self._client.post("/api/chat", json=payload)
         response.raise_for_status()
         body = response.json()
         return LLMResponse(
