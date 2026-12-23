@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
 from app.db.audit import record
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.kb import MAX_KB_FILE_BYTES, InvalidDocument
 from app.llm.base import LLMConfigError
@@ -42,6 +43,7 @@ def _search(factory: sessionmaker[Session], embedder: Embedder, org_id: str, que
     def audit(call: ModelCall) -> None:
         refs = {"org_id": org_id, "purpose": "query", "inputs": 1, "valid": call.error is None}
         with factory() as session:
+            bind_org(session, org_id)
             record(
                 session,
                 actor=kb.ACTOR,
@@ -81,6 +83,7 @@ def main(argv: list[str] | None = None) -> None:
         _search(factory, embedder, org_id, args.query)
         return
     with factory() as session:
+        bind_org(session, org_id)
         if embedder is None:
             try:
                 print(f"deleted chunks={kb.delete_document(session, org_id=org_id, source=args.name)}")

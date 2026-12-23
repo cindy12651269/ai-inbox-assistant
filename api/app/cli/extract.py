@@ -13,6 +13,7 @@ import argparse
 import sys
 
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.ocr import OcrUnavailable
 from app.llm.base import LLMConfigError
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"error: {exc}")
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     with factory() as session:
+        bind_org(session, org_id)
         try:
             result = extract_new(session, backend, org_id=org_id, cross_check_with=second)
         except OcrUnavailable as exc:

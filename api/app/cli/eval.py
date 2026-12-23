@@ -45,6 +45,7 @@ from app.cli.eval_pacing import (
 )
 from app.config import Settings
 from app.db.audit import record
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.eval_cases import ClassificationCase, parse_jsonl
 from app.domain.eval_report import (
@@ -144,6 +145,7 @@ class Runner:
         if self.sessions is None:
             return
         with self.sessions() as session:
+            bind_org(session, ORG_ID)
             record(
                 session,
                 actor="system:eval",
@@ -209,6 +211,7 @@ class Runner:
         if self.sessions is not None:
             with self.sessions() as session:
                 for entry in audit.entries:
+                    bind_org(session, entry["refs"]["org_id"])
                     record(session, **entry)
                 session.commit()
         audit.entries.clear()

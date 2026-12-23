@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from app.cli.kb import embedder_or_exit
 from app.cli.triage import deps_or_exit, summary
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.consent import Channel
 from app.fixtures import KB_DIR
@@ -67,6 +68,7 @@ def main(argv: list[str] | None = None) -> None:
     deps = None if args.no_triage else deps_or_exit(settings, factory)
     embedder = embedder_or_exit(settings)
     with factory() as session:
+        bind_org(session, org_id)
         result = fetch_and_store(
             session,
             FakeMailProvider(),

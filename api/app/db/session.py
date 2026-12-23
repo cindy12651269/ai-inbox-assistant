@@ -6,6 +6,8 @@ from contextlib import contextmanager
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.db import org  # noqa: F401  (every session gets the org listener)
+
 
 def database_url(url: str) -> str:
     """Hosts hand out "postgresql://" addresses; the driver installed here is psycopg 3."""

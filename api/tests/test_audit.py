@@ -1,9 +1,17 @@
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
 from app.db.audit import record
 from app.db.models import AuditLog
+from app.db.org import bind_org
+
+
+@pytest.fixture
+def session(session):
+    bind_org(session, "acme")  # every audit row needs an org
+    return session
 
 
 def test_record_masks_and_keeps_llm_fields(session):
@@ -69,7 +77,7 @@ def test_refs_allow_uuids_slugs_and_iso_timestamps(session):
         entity="y",
         refs={
             "id": "12345678-abcd-4def-8abc-def012345678",  # the masker would change it; UUID-shaped
-            "org_id": "acme-plumbing",
+            "org_id": "acme",
             "since": "2026-11-01T00:00:00+00:00",
             "error": "ConnectionError",
         },

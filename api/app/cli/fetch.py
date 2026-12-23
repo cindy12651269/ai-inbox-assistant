@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.cli.triage import deps_or_exit, summary
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.llm.factory import describe
 from app.mail.gmail import GmailProvider
@@ -32,6 +33,7 @@ def main(argv: list[str] | None = None) -> None:
     provider = GmailProvider.from_token(settings)
     since = datetime.now(UTC) - timedelta(days=args.days)
     with factory() as session:
+        bind_org(session, org_id)
         result = fetch_and_store(session, provider, org_id=org_id, since=since)
         print(f"fetched={result.fetched} stored={result.stored} duplicates={result.duplicates}")
         print(f"documents={result.documents_stored} (run `python -m app.cli.extract` to read them)")

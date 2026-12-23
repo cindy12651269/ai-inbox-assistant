@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.mail.fake import FakeMailProvider
 from app.mail.fixtures import SEED_EMAILS
@@ -26,6 +27,7 @@ def main(argv: list[str] | None = None) -> None:
     org_id = args.org or settings.default_org_id
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     with factory() as session:
+        bind_org(session, org_id)
         result = backfill_rfc_message_ids(
             session,
             org_id=org_id,
