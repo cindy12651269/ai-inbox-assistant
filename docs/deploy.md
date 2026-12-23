@@ -23,6 +23,7 @@ New → Blueprint → this repository. [`render.yaml`](../render.yaml) creates o
 | Variable | What to enter |
 |---|---|
 | `DATABASE_URL` | the Neon connection string |
+| `MIGRATION_DATABASE_URL` | leave empty until step 6 |
 | `OPENAI_API_KEY` | the Groq key |
 | `DEMO_PROXY_HOPS` | `0` for now (step 4) |
 
@@ -47,6 +48,25 @@ python3 scripts/smoke_demo.py https://<your-service>.onrender.com
 ```
 
 It sends one synthetic email and expects a cited draft. Then time a first visit after 15 idle minutes, and update the sentence about the cold start on the page.
+
+## 6. Give the app its own database role
+
+Migration `0011` creates `inbox_app` with no password and no login. Until you do this, one owner URL does everything, as before. Secrets are typed only into Neon and Render.
+
+1. Neon → SQL Editor, on the deployed branch. Set any strong throwaway password (Neon refuses weak ones); the role cannot log in yet, and step 2 replaces it:
+   ```sql
+   ALTER ROLE inbox_app WITH PASSWORD '<throwaway>';
+   ```
+2. Neon → the branch → Roles → `inbox_app` → Reset password. Neon generates the real one.
+3. SQL Editor: `ALTER ROLE inbox_app LOGIN;`
+4. Neon → Connect: same branch and database, role `inbox_app`, connection pooling off. Copy the string.
+5. Render → the service → Environment. Add `MIGRATION_DATABASE_URL` with the value `DATABASE_URL` has now (the owner). Then change `DATABASE_URL` to the `inbox_app` string. Save both in one go and deploy.
+6. Check: the deploy succeeds, the page loads, one email gets a draft that you can approve, and right after that this shows a row for `inbox_app`:
+   ```sql
+   SELECT usename, count(*) FROM pg_stat_activity WHERE datname = current_database() GROUP BY usename;
+   ```
+
+**Undo:** set `DATABASE_URL` back to the owner string, delete `MIGRATION_DATABASE_URL`, deploy. Then `ALTER ROLE inbox_app NOLOGIN;` if it should not be usable.
 
 ## Cold start
 

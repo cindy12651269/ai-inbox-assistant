@@ -61,11 +61,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t demo api
+      # First as the live demo starts today: one owner URL for migrations and app.
       - run: >-
           docker run -d --name demo --network host
           -e PORT=8000 -e DEMO_MODE=true -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef
           -e DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_demo
           demo
       - run: python3 scripts/smoke_demo.py http://localhost:8000
+      # Then the switch of docs/deploy.md on the same database: the app as inbox_app.
+      - run: docker rm -f demo
+      - run: >-
+          docker exec ${{ job.services.db.id }} psql -U inbox -d inbox_demo -v ON_ERROR_STOP=1
+          -c "ALTER ROLE inbox_app LOGIN PASSWORD 'ci-only-not-a-secret'"
+      - run: >-
+          docker run -d --name demo --network host
+          -e PORT=8000 -e DEMO_MODE=true -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef
+          -e MIGRATION_DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_demo
+          -e DATABASE_URL=postgresql://inbox_app:ci-only-not-a-secret@localhost:5432/inbox_demo
+          demo
+      - run: python3 scripts/smoke_demo.py http://localhost:8000
+      - name: The app connects as inbox_app and does not hold the owner's URL
+        run: |
+          docker exec demo sh -c 'tr "\0" "\n" < /proc/1/environ' > app.env
+          grep -q '^DATABASE_URL=' app.env
+          ! grep -q '^MIGRATION_DATABASE_URL=' app.env
+          docker exec ${{ job.services.db.id }} psql -U inbox -d inbox_demo -tAc \
+            "SELECT count(*) > 0 FROM pg_stat_activity WHERE datname = 'inbox_demo' AND usename = 'inbox_app'" | grep -qx t
       - if: always()
         run: docker logs demo

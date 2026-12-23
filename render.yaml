@@ -16,6 +16,9 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
+      # The owner's URL, for migrations only, once DATABASE_URL is the inbox_app role (docs/deploy.md).
+      - key: MIGRATION_DATABASE_URL
+        sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: LLM_PROVIDER
