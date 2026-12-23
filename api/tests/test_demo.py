@@ -165,7 +165,7 @@ def test_demo_state_changes_are_audited_without_a_visitor_link(session):
 
 def test_every_org_table_is_covered_by_expiry():
     with_org = {name for name, table in Base.metadata.tables.items() if "org_id" in table.columns}
-    assert with_org - {"demo_sessions"} == {model.__tablename__ for model, _ in demo._ORG_TABLES}
+    assert with_org - {"demo_sessions", "audit_log"} == {model.__tablename__ for model, _ in demo._ORG_TABLES}
 
 
 @pytest.mark.parametrize("org_id", ["acme", "demo", "00000000-0000-0000-0000-000000000000", "", "%"])

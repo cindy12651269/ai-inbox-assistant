@@ -13,7 +13,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | Task | Issue | PR | Status |
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | | Todo |
-| 2.2 Supabase Auth; org_id + RLS on every table | #17 | | Todo |
+| 2.2 Supabase Auth; org_id + RLS on every table | #17 | this PR | In progress (part 1 of 6: ownership) |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
@@ -103,3 +103,7 @@ Ranking ties in the knowledge-base search are now broken by source and position,
 ### 2026-12-21 — 2.21 follow-up: demo caps counted under the lock (#88)
 
 The session cap (`demo_app.new_visitor`) and the download cap (`/demo/extractions/{id}/document`) now take the demo's advisory lock before counting and keep it until their row is committed; a refused request rolls back to let go of it. Tests: a Postgres test with 16 parallel new visitors against a cap of 3, a test that the lock is held until the transaction ends, and a refusal test at the point the session is made. Masking scope and the two kept behaviours are recorded in [ADR 0015](../decisions/0015-public-demo.md). No migration, no change to what the demo counts.
+
+### 2026-12-23 — 2.2 part 1: org ownership
+
+Migration `0010`: `audit_log.org_id` with a backfill that reports what it could not resolve, and `(id, org_id)` foreign keys so that no row can point into another org. It refuses to run over orphan or cross-org rows ([ADR 0025](../decisions/0025-tenant-isolation.md)). No RLS yet and no behaviour change. Tests in `test_org_ownership.py` (SQLite and Postgres). To go back: `alembic downgrade 0009` before reverting the code.

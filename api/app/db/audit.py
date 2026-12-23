@@ -54,6 +54,8 @@ def record(
 ) -> AuditLog:
     """Add an audit row to the session. The caller owns the transaction.
 
+    The row's `org_id` is `refs["org_id"]`; without one the row is a system row (NULL).
+
     - `payload` is free text (prompts, outputs, error messages): every string in it is PII-masked.
     - `refs` are internal identifiers and counters, passed as typed values (UUID, datetime, int,
       ...) and serialized here: UUIDs as strings, datetimes as UTC ISO-8601 at whole seconds. They
@@ -71,6 +73,7 @@ def record(
         action=action,
         entity=entity,
         payload={**mask_obj(payload or {}, LOG_TEXT_MAX), **serialized_refs},
+        org_id=serialized_refs.get("org_id"),
         model=model,
         tokens=tokens,
         cost_usd=Decimal(str(cost_usd)) if cost_usd is not None else None,

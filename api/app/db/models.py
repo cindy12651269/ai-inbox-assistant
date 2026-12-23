@@ -12,7 +12,6 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Float,
-    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -49,6 +48,7 @@ class Message(Base):
         UniqueConstraint("org_id", "provider", "provider_id", name="uq_messages_org_provider_id"),
         Index("ix_messages_org_received", "org_id", "received_at"),
         Index("ix_messages_org_triage_status", "org_id", "triage_status"),
+        UniqueConstraint("id", "org_id", name="uq_messages_id_org"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -79,12 +79,15 @@ class DraftRecord(Base):
     __table_args__ = (
         CheckConstraint(DRAFT_STATUS_CHECK, name="status_valid"),
         Index("ix_drafts_org_status_created", "org_id", "status", "created_at", "id"),
+        ForeignKeyConstraint(
+            ["message_id", "org_id"], ["messages.id", "messages.org_id"], name="fk_drafts_message_org"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64), index=True)
     # One draft per message: rerunning the flow can never create a second one.
-    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"), unique=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(Uuid, unique=True)
     status: Mapped[str] = mapped_column(String(16), index=True)
     body: Mapped[str] = mapped_column(Text)
     # The AI's text as first drafted; `body` holds the reviewer's edit, if any.
@@ -183,11 +186,14 @@ class Task(Base):
         CheckConstraint("length(title) BETWEEN 1 AND 200", name="title_length"),
         UniqueConstraint("org_id", "dedupe_key", name="uq_tasks_org_dedupe_key"),
         Index("ix_tasks_org_status_created", "org_id", "status", "created_at", "id"),
+        ForeignKeyConstraint(
+            ["message_id", "org_id"], ["messages.id", "messages.org_id"], name="fk_tasks_message_org"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64))
-    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("messages.id"))
+    message_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     kind: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), default="open", server_default="open")
     title: Mapped[str] = mapped_column(Text)
@@ -205,7 +211,10 @@ class Document(Base):
     another org never shares the row (ADR 0008)."""
 
     __tablename__ = "documents"
-    __table_args__ = (UniqueConstraint("org_id", "sha256", name="uq_documents_org_sha256"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "sha256", name="uq_documents_org_sha256"),
+        UniqueConstraint("id", "org_id", name="uq_documents_id_org"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64), index=True)
@@ -223,12 +232,22 @@ class MessageAttachment(Base):
     __tablename__ = "message_attachments"
     __table_args__ = (
         UniqueConstraint("message_id", "document_id", name="uq_message_attachments_message_document"),
+        ForeignKeyConstraint(
+            ["message_id", "org_id"],
+            ["messages.id", "messages.org_id"],
+            name="fk_message_attachments_message_org",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "org_id"],
+            ["documents.id", "documents.org_id"],
+            name="fk_message_attachments_document_org",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64), index=True)
-    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"))
-    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), index=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    document_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     # The sender's file name: may contain a person's name, so it is never logged or audited.
     filename: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
@@ -241,12 +260,17 @@ class Extraction(Base):
     __table_args__ = (
         CheckConstraint(EXTRACTION_STATUS_CHECK, name="status_valid"),
         Index("ix_extractions_org_status_created", "org_id", "status", "created_at", "id"),
+        ForeignKeyConstraint(
+            ["document_id", "org_id"],
+            ["documents.id", "documents.org_id"],
+            name="fk_extractions_document_org",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64), index=True)
     # One extraction per document: a concurrent or repeated run can never create a second one.
-    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), unique=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(Uuid, unique=True)
     status: Mapped[str] = mapped_column(String(16))
     doc_type: Mapped[str] = mapped_column(String(16))
     # [{"name", "value", "confidence", "page"}] for every field in domain.extraction.FIELD_NAMES.
@@ -337,3 +361,5 @@ class AuditLog(Base):
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    # Whose row this is. NULL: a system row that belongs to no org (ADR 0025).
+    org_id: Mapped[str | None] = mapped_column(String(64), index=True)
