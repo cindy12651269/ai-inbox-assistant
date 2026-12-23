@@ -13,7 +13,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | Task | Issue | PR | Status |
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | | Todo |
-| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140, #141, this PR | In progress (part 3 of 6: app role) |
+| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140, #141, #142, this PR | In progress (part 4 of 6: row level security) |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
@@ -114,4 +114,8 @@ Migration `0010`: `audit_log.org_id` with a backfill that reports what it could 
 
 ### 2026-12-23 — 2.2 part 3: the app's database role
 
-Migration `0011` creates `inbox_app` with its grants and default privileges; `MIGRATION_DATABASE_URL` carries the owner for Alembic only. The CI image job now starts the demo both ways, with one owner URL and then switched to `inbox_app`. The live demo is unchanged until the steps in [deploy.md](../deploy.md#6-give-the-app-its-own-database-role) are done. Tests in `test_app_role.py`.
+Migration `0011` creates `inbox_app` with its grants and default privileges; `MIGRATION_DATABASE_URL` carries the owner for Alembic only. The CI image job now starts the demo both ways, with one owner URL and then switched to `inbox_app`. The live demo is unchanged until the steps in [deploy.md](../deploy.md#6-the-apps-own-database-role-required) are done. Tests in `test_app_role.py`.
+
+### 2026-12-23 — 2.2 part 4: row level security
+
+Migration `0012` reruns the audit backfill, then enables and forces RLS with one policy per org table and three on `audit_log`. In production, `start.sh` and the app refuse a role that would ignore it. Tests in `test_rls.py` run as `inbox_app`: cross-org reads and writes on every table, the catalog of protected tables, the role check before migration, downgrade; `test_app_role.py` runs the demo from seed to expiry under the policies. Operating it and undoing it: [deploy.md](../deploy.md#6-the-apps-own-database-role-required).

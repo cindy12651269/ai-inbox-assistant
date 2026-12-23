@@ -1,6 +1,9 @@
 #!/bin/sh
 # Container start. The public demo prepares its own database first; both steps can be repeated.
 set -e
+# In production, before any migration: a role that would ignore row level security stops here, with
+# the schema untouched, so that the instance still serving can restart (ADR 0025).
+(unset MIGRATION_DATABASE_URL; python -m app.cli.check_db_role)
 port="${PORT:-8000}"
 if [ "$(printf '%s' "${DEMO_MODE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" = "true" ]; then
   alembic upgrade head

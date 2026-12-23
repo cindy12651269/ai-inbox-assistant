@@ -34,3 +34,8 @@ def drop_everything(engine) -> None:
     Base.metadata.drop_all(engine)
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        # Migration 0011's default privileges would outlive the tables and reach the next test's.
+        if conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'inbox_app'")).first():
+            conn.execute(
+                text("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT ON TABLES FROM inbox_app")
+            )
