@@ -35,6 +35,14 @@ Org isolation is only `WHERE org_id` in application code. Task 2.2 moves it into
 - **Production refuses an unsafe role**, in `start.sh` before any migration and again when the app starts.
 - **Limits:** the app can set any org, so this stops forgotten filters, not SQL injection or a compromised server. Local Docker Compose connects as a superuser, so it is not protected there. A later data migration runs under forced RLS: it must check that its owner role bypasses it, or it will see no rows.
 
+## Decisions (part 5: sign-in, migration 0013)
+
+- **Supabase Auth only;** the data stays on Neon. A token is checked here against the project's JWKS: ES256 or RS256, `iss`, `aud=authenticated`, `exp` and `sub` required.
+- **Keys** are cached 10 minutes and fetched at most once per 30 seconds, so unknown key ids cannot drive requests to Supabase. A stale key is never used: if a needed fetch fails, the request is refused.
+- **Org and role come from `members` only,** read under `app.user_id`. One org per user. No row: 403. A request with `Authorization` never falls back to the dev headers.
+- **`orgs` and `members` are read-only for the app,** which sees its own membership and bound org. `app.cli.create_org` writes them as the owner; it never moves a user or changes a role.
+- **Limit:** a signed-out or deleted Supabase user's token works until it expires; removing the `members` row ends access at once. `owner` and `reviewer` have the same permissions for now.
+
 ## Consequences
 
 - A new session that writes org data must bind first; `test_org_call_sites.py` checks today's entry points with database triggers.

@@ -11,6 +11,7 @@ import os
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from app.domain.notify import valid_base_url, valid_webhook_url
 
@@ -52,6 +53,8 @@ class Settings:
     # and APP_ENV is not production. Fails closed otherwise.
     app_env: str = "development"
     dev_reviewer_header_enabled: bool = False
+    # The Supabase project whose sign-ins the review API accepts, e.g. https://abc.supabase.co.
+    supabase_url: str | None = None
     # MAIL_PROVIDER=fake|gmail for the send layer. Gmail must be chosen explicitly.
     mail_provider: str = "fake"
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
@@ -108,6 +111,7 @@ class Settings:
             ollama_embedding_model=_env(env, "OLLAMA_EMBEDDING_MODEL"),
             app_env=(_env(env, "APP_ENV") or "development").lower(),
             dev_reviewer_header_enabled=(_env(env, "DEV_REVIEWER_HEADER_ENABLED") or "").lower() == "true",
+            supabase_url=_supabase_url(env),
             mail_provider=_choice(env, "MAIL_PROVIDER", ("fake", "gmail"), "fake"),
             send_lease_s=_send_lease(env),
             send_deadline_s=_send_deadline(env),
@@ -231,6 +235,18 @@ def _base_url(env: dict[str, str]) -> str | None:
     if value and not valid_base_url(value):
         raise ValueError("APP_BASE_URL must be an http(s) URL with no query or fragment")
     return value
+
+
+def _supabase_url(env: dict[str, str]) -> str | None:
+    """https only: the signing keys fetched from here decide who is let in."""
+    value = _env(env, "SUPABASE_URL")
+    if value is None:
+        return None
+    parts = urlsplit(value)
+    plain = parts.path in ("", "/") and not (parts.query or parts.fragment or parts.username)
+    if parts.scheme != "https" or not parts.hostname or not plain:
+        raise ValueError("SUPABASE_URL must be the project's https:// address, with no path")
+    return value.rstrip("/")
 
 
 def _price(env: dict[str, str], name: str) -> Decimal | None:

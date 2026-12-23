@@ -81,6 +81,45 @@ In this order; older code cannot start on a newer revision, and this code refuse
 
 The Neon restore branch made before the upgrade is the last resort: it loses what was written since.
 
+## 7. Sign-in for the review API (Supabase)
+
+The public demo needs none of this. The review API accepts Supabase access tokens; with `APP_ENV=production` it does not start without `SUPABASE_URL`. Dashboard labels may have moved since this was written.
+
+1. Create a free Supabase project. Only its sign-in is used; the data stays in Postgres here.
+2. JWT Keys (project settings): the current signing key must be asymmetric (ECC P-256 or RSA). If the project still uses the legacy secret, "Migrate JWT secret", then "Rotate keys". Check that this lists a key with `ES256` or `RS256`:
+   ```bash
+   curl -s https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
+   ```
+3. Authentication: turn off "Allow new users to sign up".
+4. Authentication → Users → add a user with an email and password, confirmed. Use a synthetic address. Copy the User UID.
+5. Note the project URL and the publishable key (`sb_publishable_…`). The app needs no secret or `service_role` key; do not copy one anywhere.
+
+### Try it locally (zsh)
+
+```bash
+docker compose up -d db
+cd api
+export MIGRATION_DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox   # the local compose database
+export DATABASE_URL=$MIGRATION_DATABASE_URL
+export SUPABASE_URL=https://<project-ref>.supabase.co
+alembic upgrade head
+python -m app.cli.create_org --org acme --user-id <UID> --role owner
+uvicorn app.main:app
+```
+
+In a second terminal:
+
+```bash
+export SUPABASE_URL=https://<project-ref>.supabase.co
+read -rs "PW?password: "
+TOKEN=$(printf '{"email":"<the address>","password":"%s"}' "$PW" \
+  | curl -s "$SUPABASE_URL/auth/v1/token?grant_type=password" -H "apikey: <publishable key>" \
+    -H "Content-Type: application/json" --data @- \
+  | python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])'); unset PW
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" http://localhost:8000/drafts   # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/drafts                                    # 401
+```
+
 ## Cold start
 
 Measured once on the live demo (2026-12-14, after a night idle; Render and Neon both in Oregon), from the first request:

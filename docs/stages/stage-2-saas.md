@@ -13,7 +13,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | Task | Issue | PR | Status |
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | | Todo |
-| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140, #141, #142, this PR | In progress (part 4 of 6: row level security) |
+| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#143, this PR | In progress (part 5 of 6: sign-in) |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
@@ -119,3 +119,7 @@ Migration `0011` creates `inbox_app` with its grants and default privileges; `MI
 ### 2026-12-23 — 2.2 part 4: row level security
 
 Migration `0012` reruns the audit backfill, then enables and forces RLS with one policy per org table and three on `audit_log`. In production, `start.sh` and the app refuse a role that would ignore it. Tests in `test_rls.py` run as `inbox_app`: cross-org reads and writes on every table, the catalog of protected tables, the role check before migration, downgrade; `test_app_role.py` runs the demo from seed to expiry under the policies. Operating it and undoing it: [deploy.md](../deploy.md#6-the-apps-own-database-role-required).
+
+### 2026-12-23 — 2.2 part 5: sign-in
+
+Migration `0013` adds `orgs` and `members`. The review API takes Supabase access tokens (`auth/tokens.py`), with org and role from `members`; `python -m app.cli.create_org` adds them. In production it needs `SUPABASE_URL`; the public demo does not. Dev headers are still there until part 6. Tests in `test_auth.py` use keys made in the test, no Supabase project. Setup: [deploy.md](../deploy.md#7-sign-in-for-the-review-api-supabase).

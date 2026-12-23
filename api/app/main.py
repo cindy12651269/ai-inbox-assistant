@@ -47,6 +47,8 @@ def create_app(settings: Settings) -> FastAPI:
         # The second layer behind start.sh, for any other way of starting the app.
         if settings.app_env == "production":
             require_safe_role(settings.database_url)
+            if not settings.demo_mode and not settings.supabase_url:
+                raise RuntimeError("the review API needs SUPABASE_URL in production")
         yield
 
     if settings.demo_mode:

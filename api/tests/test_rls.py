@@ -38,7 +38,8 @@ UNPROTECTED = {"alembic_version", "demo_sessions", "demo_usage"}
 ORG_TABLES = sorted(
     name
     for name, table in Base.metadata.tables.items()
-    if "org_id" in table.columns and name not in UNPROTECTED
+    # orgs and members are read-only for the app and have their own tests (test_auth.py).
+    if "org_id" in table.columns and name not in UNPROTECTED | {"orgs", "members"}
 )
 A, B = "acme", "globex"
 
@@ -329,7 +330,11 @@ def test_a_wrong_role_stops_start_sh_before_any_migration(roles, kind):
 @needs_postgres
 def test_inbox_app_passes_and_the_app_checks_again_at_startup(database):
     require_safe_role(database[1])
-    settings = {"APP_ENV": "production", "DATABASE_URL": database[1]}
+    settings = {
+        "APP_ENV": "production",
+        "DATABASE_URL": database[1],
+        "SUPABASE_URL": "https://project.supabase.test",
+    }
     with TestClient(create_app(Settings.from_env(settings))) as client:
         assert client.get("/health").status_code == 200
     with (

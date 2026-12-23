@@ -34,6 +34,8 @@ TABLES = {
     "demo_usage",
     "contact_memories",
     "tasks",
+    "orgs",
+    "members",
 }
 
 
