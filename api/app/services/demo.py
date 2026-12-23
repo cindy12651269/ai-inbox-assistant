@@ -147,7 +147,11 @@ def audit_of(session: Session, org_id: str) -> ColumnElement[bool]:
         if kind:
             ids = session.scalars(select(model.id).where(model.org_id == org_id))
             entities += [f"{kind}:{i}" for i in ids]
-    return or_(AuditLog.entity.in_(entities), AuditLog.payload["org_id"].as_string() == org_id)
+    return or_(
+        AuditLog.org_id == org_id,
+        AuditLog.entity.in_(entities),
+        AuditLog.payload["org_id"].as_string() == org_id,
+    )
 
 
 def purge_org(session: Session, org_id: str, *, now: datetime) -> dict[str, int]:
