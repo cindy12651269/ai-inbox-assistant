@@ -7,8 +7,6 @@ of writes, so a call site that forgets to bind fails here.
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -84,8 +82,9 @@ def test_the_guard_refuses_an_unbound_and_a_wrong_org(engine):
             session.commit()
 
 
-def run_demo(engine, url: str, monkeypatch) -> None:
-    """The public demo from seeding to the expiry of its visitor, connected as `url`."""
+def run_demo(engine, url: str, monkeypatch) -> str:
+    """The public demo from seeding to the expiry of its visitor, connected as `url`. Returns the
+    visitor's org."""
     settings = Settings.from_env(
         {"DEMO_MODE": "true", "DEMO_SECRET": "s" * 32, "DEMO_PROXY_HOPS": "1", "DATABASE_URL": url}
     )
@@ -102,7 +101,9 @@ def run_demo(engine, url: str, monkeypatch) -> None:
 
     assert client.get("/demo/state").json()["extractions"]  # the shared samples, with no session
     mine = client.post("/demo/start", json={}).json()["extractions"][0]
-    assert client.get(f"/demo/extractions/{mine['id']}/document").status_code == 200
+    monkeypatch.setattr(api, "MAX_DOWNLOADS", 2)  # counted from the audit rows of this org
+    codes = [client.get(f"/demo/extractions/{mine['id']}/document").status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
     response = client.post("/demo/emails", json=EMAIL)
     assert response.status_code == 200
     draft = response.json()["emails"][0]["draft"]
@@ -114,10 +115,13 @@ def run_demo(engine, url: str, monkeypatch) -> None:
     assert approved.status_code == 200
     assert client.get("/demo/state").json()["audit"]
 
+    org_id = client.cookies[api.COOKIE].partition(".")[0]
+    with engine.begin() as conn:  # the database decides too whether a session is over
+        conn.execute(text("UPDATE demo_sessions SET expires_at = now() - interval '2 days'"))
     with factory() as session:
-        later = deps.get_clock()() + timedelta(hours=settings.demo_ttl_hours, days=1)
-        assert demo.purge_expired(session, now=later) == 1
+        assert demo.purge_expired(session, now=deps.get_clock()()) == 1
     api._deps.cache_clear()
+    return org_id
 
 
 def run_command_line_tools(engine, url: str, monkeypatch, tmp_path) -> None:

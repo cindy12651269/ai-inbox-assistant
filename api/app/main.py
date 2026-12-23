@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -14,6 +16,7 @@ from app.api.extractions import router as extractions_router
 from app.api.memories import router as memories_router
 from app.api.tasks import router as tasks_router
 from app.config import Settings
+from app.db.role_check import require_safe_role
 
 
 def _encodable(part: Any) -> Any:
@@ -38,11 +41,19 @@ def create_app(settings: Settings) -> FastAPI:
     """The review API, or with DEMO_MODE=true only the public demo: the review API with its dev
     identity, and the API's own documentation pages, are then not there at all (ADR 0015)."""
     title = "AI Inbox & Document Assistant"
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # The second layer behind start.sh, for any other way of starting the app.
+        if settings.app_env == "production":
+            require_safe_role(settings.database_url)
+        yield
+
     if settings.demo_mode:
-        app = FastAPI(title=title, docs_url=None, redoc_url=None, openapi_url=None)
+        app = FastAPI(title=title, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
         add_demo(app, settings)
     else:
-        app = FastAPI(title=title)
+        app = FastAPI(title=title, lifespan=lifespan)
         app.include_router(drafts_router)
         app.include_router(extractions_router)
         app.include_router(memories_router)

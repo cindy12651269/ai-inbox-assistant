@@ -138,10 +138,19 @@ def test_downgrade_revokes_and_keeps_the_role_and_upgrade_can_be_repeated(migrat
 
 @needs_postgres
 def test_the_demo_runs_as_inbox_app(migrated, monkeypatch):
-    _, _, app_url = migrated
+    owner, _, app_url = migrated
     app = create_engine(app_url)
-    run_demo(app, app_url, monkeypatch)
+    org_id = run_demo(app, app_url, monkeypatch)
     app.dispose()
+    with owner.connect() as conn:  # the owner of the test server sees past the policies
+        for table in (t for t in Base.metadata.tables if t not in ("demo_sessions", "demo_usage")):
+            query = text(f"SELECT count(*) FROM {table} WHERE org_id = :org")
+            assert conn.execute(query, {"org": org_id}).scalar_one() == 0, table
+        system = text("SELECT action, org_id FROM audit_log WHERE action IN ('demo.reserve', 'demo.settle')")
+        assert sorted(tuple(r) for r in conn.execute(system)) == [
+            ("demo.reserve", None),
+            ("demo.settle", None),
+        ]
 
 
 @needs_postgres
@@ -167,8 +176,8 @@ def test_start_script_gives_the_owner_url_to_alembic_only(tmp_path, demo):
         ["sh", str(API_DIR / "start.sh")], env=env, capture_output=True, text=True, check=True
     )
     ran = seen.read_text().splitlines()
-    expected = ["alembic owner-url", "python unset", "uvicorn unset"]
-    assert ran == (expected if demo == "true" else ["uvicorn unset"])
+    expected = ["python unset", "alembic owner-url", "python unset", "uvicorn unset"]
+    assert ran == (expected if demo == "true" else ["python unset", "uvicorn unset"])
     assert "-url" not in done.stdout + done.stderr
 
 

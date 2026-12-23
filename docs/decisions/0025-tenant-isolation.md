@@ -24,8 +24,16 @@ Org isolation is only `WHERE org_id` in application code. Task 2.2 moves it into
 - **The app gets `inbox_app`**, not the owner: an owner, a superuser or a BYPASSRLS role ignores policies. Migrations keep the owner through `MIGRATION_DATABASE_URL`; `start.sh` unsets it before the app's processes start.
 - **The migration creates the role NOLOGIN, with no password.** An operator enables it. The downgrade revokes grants and keeps the role.
 - **Grants:** read and write on the app's tables; no UPDATE on `audit_log`; nothing on `alembic_version`. The default for later tables is read-only, so `orgs` and `members` cannot become writable by omission. A test lists every table's grants.
-- **Nothing is enforced yet.** One owner URL still works. The role check comes with the policies.
+- **Nothing was enforced by this part;** the role check came with the policies (part 4).
 - **Limit:** the owner URL is still in the host's environment; only the app's processes do not hold it.
+
+## Decisions (part 4: policies, migration 0012)
+
+- **RLS enabled and forced** on the ten org tables and `audit_log`. Policy: `org_id = NULLIF(current_setting('app.org_id', true), '')` for reads and writes, so no org means no rows.
+- **`audit_log`:** read own org; insert own org or NULL; no update; delete only for the bound org when it is an expired `demo_sessions` row.
+- **Not covered:** `demo_sessions` and `demo_usage` belong to no org. A catalog test fails for any other table without `org_id`, forced RLS and a policy.
+- **Production refuses an unsafe role**, in `start.sh` before any migration and again when the app starts.
+- **Limits:** the app can set any org, so this stops forgotten filters, not SQL injection or a compromised server. Local Docker Compose connects as a superuser, so it is not protected there. A later data migration runs under forced RLS: it must check that its owner role bypasses it, or it will see no rows.
 
 ## Consequences
 

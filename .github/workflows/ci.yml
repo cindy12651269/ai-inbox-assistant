@@ -61,21 +61,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t demo api
-      # First as the live demo starts today: one owner URL for migrations and app.
-      - run: >-
-          docker run -d --name demo --network host
-          -e PORT=8000 -e DEMO_MODE=true -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef
-          -e DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_demo
-          demo
-      - run: python3 scripts/smoke_demo.py http://localhost:8000
-      # Then the switch of docs/deploy.md on the same database: the app as inbox_app.
-      - run: docker rm -f demo
+      # The owner's URL alone is refused in production, before the empty database is touched.
+      - name: start.sh refuses the owner role and migrates nothing
+        run: |
+          if docker run --rm --network host -e APP_ENV=production -e DEMO_MODE=true \
+              -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef \
+              -e DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_demo demo > refused.log 2>&1; then
+            exit 1
+          fi
+          cat refused.log
+          grep -q 'database role check failed' refused.log
+          docker exec ${{ job.services.db.id }} psql -U inbox -d inbox_demo -tAc \
+            "SELECT to_regclass('public.alembic_version') IS NULL" | grep -qx t
+      # A new deployment makes the role first (docs/deploy.md); the migration leaves it as it is.
       - run: >-
           docker exec ${{ job.services.db.id }} psql -U inbox -d inbox_demo -v ON_ERROR_STOP=1
-          -c "ALTER ROLE inbox_app LOGIN PASSWORD 'ci-only-not-a-secret'"
+          -c "CREATE ROLE inbox_app LOGIN PASSWORD 'ci-only-not-a-secret'"
       - run: >-
           docker run -d --name demo --network host
-          -e PORT=8000 -e DEMO_MODE=true -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef
+          -e PORT=8000 -e APP_ENV=production -e DEMO_MODE=true
+          -e DEMO_SECRET=ci-only-not-a-secret-0123456789abcdef
           -e MIGRATION_DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_demo
           -e DATABASE_URL=postgresql://inbox_app:ci-only-not-a-secret@localhost:5432/inbox_demo
           demo

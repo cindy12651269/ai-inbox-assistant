@@ -23,7 +23,7 @@ New → Blueprint → this repository. [`render.yaml`](../render.yaml) creates o
 | Variable | What to enter |
 |---|---|
 | `DATABASE_URL` | the Neon connection string |
-| `MIGRATION_DATABASE_URL` | leave empty until step 6 |
+| `MIGRATION_DATABASE_URL` | the owner string, and `inbox_app` in `DATABASE_URL`: do step 6 first |
 | `OPENAI_API_KEY` | the Groq key |
 | `DEMO_PROXY_HOPS` | `0` for now (step 4) |
 
@@ -49,9 +49,11 @@ python3 scripts/smoke_demo.py https://<your-service>.onrender.com
 
 It sends one synthetic email and expects a cited draft. Then time a first visit after 15 idle minutes, and update the sentence about the cold start on the page.
 
-## 6. Give the app its own database role
+## 6. The app's own database role (required)
 
-Migration `0011` creates `inbox_app` with no password and no login. Until you do this, one owner URL does everything, as before. Secrets are typed only into Neon and Render.
+With `APP_ENV=production` the app and `start.sh` refuse a `DATABASE_URL` role that row level security would not hold back: a superuser, BYPASSRLS, or a table owner. `start.sh` checks before any migration, so a refused deploy leaves the database as it was.
+
+The role is `inbox_app`. On a new deployment, create it before the first deploy (SQL Editor: `CREATE ROLE inbox_app NOLOGIN;`); an existing one already has it from migration `0011`. Secrets are typed only into Neon and Render.
 
 1. Neon → SQL Editor, on the deployed branch. Set any strong throwaway password (Neon refuses weak ones); the role cannot log in yet, and step 2 replaces it:
    ```sql
@@ -60,13 +62,24 @@ Migration `0011` creates `inbox_app` with no password and no login. Until you do
 2. Neon → the branch → Roles → `inbox_app` → Reset password. Neon generates the real one.
 3. SQL Editor: `ALTER ROLE inbox_app LOGIN;`
 4. Neon → Connect: same branch and database, role `inbox_app`, connection pooling off. Copy the string.
-5. Render → the service → Environment. Add `MIGRATION_DATABASE_URL` with the value `DATABASE_URL` has now (the owner). Then change `DATABASE_URL` to the `inbox_app` string. Save both in one go and deploy.
-6. Check: the deploy succeeds, the page loads, one email gets a draft that you can approve, and right after that this shows a row for `inbox_app`:
+5. Render → the service → Environment: `MIGRATION_DATABASE_URL` is the owner string, `DATABASE_URL` the `inbox_app` one. Save both in one go and deploy.
+6. Check: the deploy log says `database role check passed`, the page loads, one email gets a draft that you can approve, and right after that this shows a row for `inbox_app`:
    ```sql
    SELECT usename, count(*) FROM pg_stat_activity WHERE datname = current_database() GROUP BY usename;
    ```
 
-**Undo:** set `DATABASE_URL` back to the owner string, delete `MIGRATION_DATABASE_URL`, deploy. Then `ALTER ROLE inbox_app NOLOGIN;` if it should not be usable.
+### Taking row level security off again
+
+In this order; older code cannot start on a newer revision, and this code refuses the owner role.
+
+1. From a checkout that has migration `0012`, typing the owner string at the prompt (zsh):
+   ```bash
+   cd api && read -rs "MIGRATION_DATABASE_URL?owner URL: " && export MIGRATION_DATABASE_URL && alembic downgrade 0011; unset MIGRATION_DATABASE_URL
+   ```
+   This only drops the policies; no data changes.
+2. Revert the merge of the change that added them, at once: a restart of the current code would add them again.
+
+The Neon restore branch made before the upgrade is the last resort: it loses what was written since.
 
 ## Cold start
 
