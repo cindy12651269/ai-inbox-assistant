@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.models import AuditLog
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.documents import PDF
 from app.domain.ocr import ModelCall, OcrBackend, OcrResult, OcrUnavailable, OnCall, ignore_call
@@ -148,6 +149,7 @@ def _evaluate_vision(
     engine = make_engine(settings.database_url)
     try:
         with make_sessionmaker(engine)() as session:
+            bind_org(session, ORG_ID)
             try:
                 session.execute(select(AuditLog.id).limit(1))
                 session.rollback()

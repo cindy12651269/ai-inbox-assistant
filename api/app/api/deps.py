@@ -15,6 +15,7 @@ from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.ids import is_valid_ref_id
 from app.domain.mail import MailProvider
@@ -62,6 +63,7 @@ class Reviewer:
 
 def get_reviewer(
     settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_session)],
     x_dev_reviewer: Annotated[str | None, Header()] = None,
     x_dev_org: Annotated[str | None, Header()] = None,
 ) -> Reviewer:
@@ -75,6 +77,7 @@ def get_reviewer(
         raise HTTPException(401, "reviewer identity is not configured")
     if not is_valid_ref_id(x_dev_reviewer) or not is_valid_ref_id(x_dev_org):
         raise HTTPException(401, "X-Dev-Reviewer and X-Dev-Org must be lowercase slugs or UUIDs")
+    bind_org(session, x_dev_org)  # the same session the endpoint gets
     return Reviewer(id=x_dev_reviewer, org_id=x_dev_org)
 
 

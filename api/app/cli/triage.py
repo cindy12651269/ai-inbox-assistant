@@ -11,6 +11,7 @@ from collections import Counter
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.flow.defaults import default_deps
 from app.flow.state import FlowDeps
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
     deps = deps_or_exit(settings, factory)
     print(describe(deps.llm, settings))
     with factory() as session:
+        bind_org(session, args.org or settings.default_org_id)
         try:
             results = triage_new(session, deps, org_id=args.org or settings.default_org_id, limit=args.limit)
         except KnowledgeBaseError as exc:

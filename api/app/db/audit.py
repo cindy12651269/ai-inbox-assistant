@@ -10,12 +10,19 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog
+from app.db.org import bound_org
 from app.domain.ids import is_safe_ref
 from app.domain.pii import LOG_TEXT_MAX, mask_for_log, mask_obj
 
 RefScalar = str | int | float | bool | datetime | uuid.UUID | None
 ACTOR_MAX = 200  # fits the 255-character column with the truncation marker
 _REF_TYPES = (str, int, float, bool, datetime, uuid.UUID, type(None))
+# The only actions that belong to no org (the demo's limits and expiry, ADR 0015).
+SYSTEM_ACTIONS = frozenset({"demo.reserve", "demo.settle", "demo.purge", "demo.purge_failed"})
+
+
+class AuditOrgError(ValueError):
+    """The row's org is missing, contradicts the session's, or a system row is not one."""
 
 
 def _serialize_ref_item(key: str, value: Any) -> Any:
@@ -51,10 +58,13 @@ def record(
     tokens: int | None = None,
     cost_usd: Decimal | float | None = None,
     latency_ms: int | None = None,
+    system: bool = False,
 ) -> AuditLog:
     """Add an audit row to the session. The caller owns the transaction.
 
-    The row's `org_id` is `refs["org_id"]`; without one the row is a system row (NULL).
+    The row's `org_id` is `refs["org_id"]`, else the org bound to the session (`db.org`); with
+    neither, or if they differ, AuditOrgError. `system=True` writes no org, and is required for,
+    and only allowed for, `SYSTEM_ACTIONS`.
 
     - `payload` is free text (prompts, outputs, error messages): every string in it is PII-masked.
     - `refs` are internal identifiers and counters, passed as typed values (UUID, datetime, int,
@@ -68,12 +78,13 @@ def record(
       masking, so a huge input can neither slow `mask` down nor overflow a column (ADR 0007).
     """
     serialized_refs = {key: _serialize_ref(key, value) for key, value in (refs or {}).items()}
+    org_id = _row_org(session, action, serialized_refs.get("org_id"), system)
     row = AuditLog(
         actor=mask_for_log(actor, ACTOR_MAX),
         action=action,
         entity=entity,
         payload={**mask_obj(payload or {}, LOG_TEXT_MAX), **serialized_refs},
-        org_id=serialized_refs.get("org_id"),
+        org_id=org_id,
         model=model,
         tokens=tokens,
         cost_usd=Decimal(str(cost_usd)) if cost_usd is not None else None,
@@ -81,3 +92,16 @@ def record(
     )
     session.add(row)
     return row
+
+
+def _row_org(session: Session, action: str, named: str | None, system: bool) -> str | None:
+    if system != (action in SYSTEM_ACTIONS) or (system and named):
+        raise AuditOrgError(f"audit action {action!r}: system=True is for system actions, with no org")
+    if system:
+        return None
+    bound = bound_org(session)
+    if named and bound and named != bound:
+        raise AuditOrgError(f"audit action {action!r} names another org than the session's")
+    if not (named or bound):
+        raise AuditOrgError(f"audit action {action!r} has no org")
+    return named or bound

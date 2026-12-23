@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import DemoSession, Document, Extraction, Message
+from app.db.org import org_scope
 from app.domain.documents import CheckedFile, check_content
 from app.domain.ocr import OcrBackend
 from app.domain.pii import drop_invisible, mask
@@ -43,18 +44,19 @@ class SharedKnowledgeBase:
 
 def seed_shared(session: Session, embedder: Embedder, backend: OcrBackend) -> tuple[int, int]:
     """Ingest the demo knowledge base and read the sample attachments. Safe to run again."""
-    files = sorted(KB_DIR.glob("*.md"))
-    for path in files:
-        kb.ingest(session, embedder, org_id=SHARED_ORG, source=path.name, content=path.read_bytes())
-    checked: dict[str, CheckedFile] = {}
-    for path in sorted(DOCUMENTS_DIR.glob("*.pdf")):
-        result = check_content(path.name, path.read_bytes())
-        if not isinstance(result, CheckedFile):
-            raise ValueError(f"a sample attachment was refused: {result}")
-        checked[result.sha256] = result
-    store_documents(session, SHARED_ORG, checked)
-    session.commit()
-    extract_new(session, backend, org_id=SHARED_ORG)
+    with org_scope(session, SHARED_ORG):
+        files = sorted(KB_DIR.glob("*.md"))
+        for path in files:
+            kb.ingest(session, embedder, org_id=SHARED_ORG, source=path.name, content=path.read_bytes())
+        checked: dict[str, CheckedFile] = {}
+        for path in sorted(DOCUMENTS_DIR.glob("*.pdf")):
+            result = check_content(path.name, path.read_bytes())
+            if not isinstance(result, CheckedFile):
+                raise ValueError(f"a sample attachment was refused: {result}")
+            checked[result.sha256] = result
+        store_documents(session, SHARED_ORG, checked)
+        session.commit()
+        extract_new(session, backend, org_id=SHARED_ORG)
     return len(files), len(checked)
 
 
@@ -84,41 +86,46 @@ def new_visitor(session: Session, *, now: datetime, ttl: timedelta) -> str:
         session.rollback()
         raise NoSessionsLeft
     org_id = demo.create_session(session, now=now, ttl=ttl)
-    copied = []
-    for sample in shared_samples(session):
-        source = session.scalars(select(Document).where(Document.id == sample.document_id)).one()
-        document = Document(
-            id=uuid.uuid4(),
-            org_id=org_id,
-            sha256=source.sha256,
-            content_type=source.content_type,
-            size_bytes=source.size_bytes,
-            content=source.content,
+    with org_scope(session, SHARED_ORG):
+        samples = []
+        for sample in shared_samples(session):
+            source = session.scalars(select(Document).where(Document.id == sample.document_id)).one()
+            samples.append((sample, source, source.content))  # the content is loaded on access
+    with org_scope(session, org_id):
+        copied = []
+        for sample, source, content in samples:
+            document = Document(
+                id=uuid.uuid4(),
+                org_id=org_id,
+                sha256=source.sha256,
+                content_type=source.content_type,
+                size_bytes=source.size_bytes,
+                content=content,
+            )
+            session.add(document)
+            session.flush()
+            extraction = Extraction(
+                id=uuid.uuid4(),
+                org_id=org_id,
+                document_id=document.id,
+                status=sample.status,
+                doc_type=sample.doc_type,
+                fields=sample.original_fields,
+                original_fields=sample.original_fields,
+                issues=sample.issues,
+                ocr_engine=sample.ocr_engine,
+                version=1,
+            )
+            session.add(extraction)
+            copied.append(extraction.id)
+        record(
+            session,
+            actor=demo.ACTOR,
+            action="demo.samples",
+            entity=f"org:{org_id}",
+            refs={"org_id": org_id, "extraction_ids": copied},
         )
-        session.add(document)
-        session.flush()
-        extraction = Extraction(
-            id=uuid.uuid4(),
-            org_id=org_id,
-            document_id=document.id,
-            status=sample.status,
-            doc_type=sample.doc_type,
-            fields=sample.original_fields,
-            original_fields=sample.original_fields,
-            issues=sample.issues,
-            ocr_engine=sample.ocr_engine,
-            version=1,
-        )
-        session.add(extraction)
-        copied.append(extraction.id)
-    record(
-        session,
-        actor=demo.ACTOR,
-        action="demo.samples",
-        entity=f"org:{org_id}",
-        refs={"org_id": org_id, "extraction_ids": copied},
-    )
-    session.commit()
+        session.commit()
     return org_id
 
 

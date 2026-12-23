@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 
-from app.db.audit import record
 from app.db.models import (
     AuditLog,
     Contact,
@@ -76,7 +75,8 @@ def fill_org(session, org_id: str) -> None:
         ]
     )
     session.flush()
-    # Audit rows as the app writes them: some name the org, most only the object.
+    # Audit rows with no `org_id`, as before migration 0010: expiry must still find them, by the
+    # object they name or by the payload.
     for entity in (
         f"message:{message.id}",
         f"draft:{draft.id}",
@@ -86,8 +86,8 @@ def fill_org(session, org_id: str) -> None:
         f"kb_document:{kb_document.id}",
         f"org:{org_id}",
     ):
-        record(session, actor="t", action="t.object", entity=entity, payload={"text": "synthetic"})
-    record(session, actor="t", action="t.org", entity="other:1", refs={"org_id": org_id})
+        session.add(AuditLog(actor="t", action="t.object", entity=entity, payload={"text": "synthetic"}))
+    session.add(AuditLog(actor="t", action="t.org", entity="other:1", payload={"org_id": org_id}))
     session.commit()
 
 

@@ -14,10 +14,8 @@ pytest.importorskip("alembic")
 import sqlalchemy as sa  # noqa: E402
 from alembic import command  # noqa: E402
 
-from app.db.audit import record  # noqa: E402
 from app.db.audit_backfill import backfill  # noqa: E402
 from app.db.models import Document, DraftRecord, Extraction, Message, MessageAttachment, Task  # noqa: E402
-from app.db.session import make_sessionmaker  # noqa: E402
 from tests.pg import URL, drop_everything, empty_database, needs_postgres  # noqa: E402
 from tests.test_migrations import _config  # noqa: E402
 
@@ -248,11 +246,3 @@ def test_postgres_refuses_a_link_to_another_orgs_row():
     finally:
         drop_everything(engine)
         engine.dispose()
-
-
-@pytest.mark.parametrize("refs, org", [({"org_id": "acme"}, "acme"), ({"tokens": 1}, None), (None, None)])
-def test_record_takes_the_org_from_refs(engine, refs, org):
-    with make_sessionmaker(engine)() as session:
-        row = record(session, actor="a", action="x", entity="y", refs=refs)
-        session.commit()
-        assert row.org_id == org

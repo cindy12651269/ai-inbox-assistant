@@ -28,6 +28,7 @@ from app.db.models import (
     MessageAttachment,
     Task,
 )
+from app.db.org import org_scope
 from app.domain.demo import Limits, Refusal, Usage, refusal
 from app.domain.ids import is_uuid
 
@@ -68,9 +69,10 @@ class NotADemoOrg(ValueError):
 def create_session(session: Session, *, now: datetime, ttl: timedelta) -> str:
     """A new visitor with its own org. The id is random and never taken from the request."""
     org_id = str(uuid.uuid4())
-    session.add(DemoSession(org_id=org_id, created_at=now, expires_at=now + ttl))
-    record(session, actor=ACTOR, action="demo.session", entity=f"org:{org_id}", refs={"org_id": org_id})
-    session.commit()
+    with org_scope(session, org_id):
+        session.add(DemoSession(org_id=org_id, created_at=now, expires_at=now + ttl))
+        record(session, actor=ACTOR, action="demo.session", entity=f"org:{org_id}", refs={"org_id": org_id})
+        session.commit()
     return org_id
 
 
@@ -110,6 +112,7 @@ def reserve(session: Session, *, ip_hash: str, now: datetime, limits: Limits) ->
         session,
         actor=ACTOR,
         action="demo.reserve",
+        system=True,
         entity="demo:usage",
         refs={"usage_id": row.id, "tokens": row.tokens},
     )
@@ -125,6 +128,7 @@ def settle(session: Session, usage_id: uuid.UUID, tokens: int) -> None:
             session,
             actor=ACTOR,
             action="demo.settle",
+            system=True,
             entity="demo:usage",
             refs={"usage_id": usage_id, "tokens": tokens},
         )
@@ -166,9 +170,11 @@ def purge_org(session: Session, org_id: str, *, now: datetime) -> dict[str, int]
         raise NotADemoOrg("the demo session has not expired")
 
     # Collect the ids of the audit rows before the objects they name are gone.
-    counts = {"audit_log": session.execute(delete(AuditLog).where(audit_of(session, org_id))).rowcount}
-    for model, _ in _ORG_TABLES:
-        counts[model.__tablename__] = session.execute(delete(model).where(model.org_id == org_id)).rowcount
+    with org_scope(session, org_id):
+        counts = {"audit_log": session.execute(delete(AuditLog).where(audit_of(session, org_id))).rowcount}
+        for model, _ in _ORG_TABLES:
+            deleted = session.execute(delete(model).where(model.org_id == org_id))
+            counts[model.__tablename__] = deleted.rowcount
     return counts
 
 
@@ -190,13 +196,21 @@ def purge_expired(session: Session, *, now: datetime) -> int:
                 session,
                 actor=ACTOR,
                 action="demo.purge_failed",
+                system=True,
                 entity="demo:purge",
                 refs={"error": type(exc).__name__},
             )
             session.commit()
     old = session.execute(delete(DemoUsage).where(DemoUsage.created_at <= now - timedelta(days=2))).rowcount
     if old:
-        record(session, actor=ACTOR, action="demo.purge", entity="demo:purge", refs={"demo_usage": old})
+        record(
+            session,
+            actor=ACTOR,
+            action="demo.purge",
+            entity="demo:purge",
+            refs={"demo_usage": old},
+            system=True,
+        )
     session.commit()
     return purged
 
@@ -210,7 +224,7 @@ def _purge_one(session: Session, org_id: str, *, now: datetime) -> int:
     counts = purge_org(session, org_id, now=now)
     had_data = any(counts.values())
     if had_data:
-        record(session, actor=ACTOR, action="demo.purge", entity="demo:purge", refs=counts)
+        record(session, actor=ACTOR, action="demo.purge", entity="demo:purge", refs=counts, system=True)
     # SQLite gives back naive times.
     expired = visitor.expires_at.replace(tzinfo=visitor.expires_at.tzinfo or now.tzinfo)
     if expired <= now - SESSION_RETENTION:

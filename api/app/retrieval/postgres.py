@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import KbChunk
+from app.db.org import bind_org
 from app.domain.kb import fuse, prepare_query, search_terms
 from app.llm.embeddings import Embedder
 from app.retrieval.base import ModelCall, OnModelCall, Passage
@@ -71,6 +72,7 @@ class PgKnowledgeBase:
             return []
         vector = self._embed(query, on_call)  # no transaction is open during the call
         with self._sessions() as session:
+            bind_org(session, org_id)
             ids = fuse(self.vector_search(session, org_id, vector), self.text_search(session, org_id, query))
             return self._passages(session, org_id, ids[:k])
 
@@ -101,6 +103,7 @@ class PgKnowledgeBase:
         """False for an empty knowledge base. Chunks of other models only are an error: answering
         with nothing would look like an empty knowledge base."""
         with self._sessions() as session:
+            bind_org(session, org_id)
             mine = select(KbChunk.id).where(KbChunk.org_id == org_id).limit(1)
             if session.scalar(mine) is None:
                 return False

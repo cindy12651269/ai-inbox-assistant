@@ -13,7 +13,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | Task | Issue | PR | Status |
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | | Todo |
-| 2.2 Supabase Auth; org_id + RLS on every table | #17 | this PR | In progress (part 1 of 6: ownership) |
+| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140, this PR | In progress (part 2 of 6: org per transaction) |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
@@ -107,3 +107,7 @@ The session cap (`demo_app.new_visitor`) and the download cap (`/demo/extraction
 ### 2026-12-23 — 2.2 part 1: org ownership
 
 Migration `0010`: `audit_log.org_id` with a backfill that reports what it could not resolve, and `(id, org_id)` foreign keys so that no row can point into another org. It refuses to run over orphan or cross-org rows ([ADR 0025](../decisions/0025-tenant-isolation.md)). No RLS yet and no behaviour change. Tests in `test_org_ownership.py` (SQLite and Postgres). To go back: `alembic downgrade 0009` before reverting the code.
+
+### 2026-12-23 — 2.2 part 2: the org of a session
+
+`db/org.py` gives Postgres the session's org in every transaction, and every entry point binds it. `record()` now refuses a row with no org unless it is one of the four demo system actions. No RLS yet, no migration, no behaviour change. Tests: `test_org_context.py` (the setting across commit, rollback and a reused pooled connection) and `test_org_call_sites.py` (triggers that refuse a write for any org but the bound one).

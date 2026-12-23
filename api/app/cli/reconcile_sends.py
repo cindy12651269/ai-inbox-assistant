@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from app.config import Settings
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.send.providers import make_provider
 from app.send.service import SYSTEM_RECONCILE, reconcile, stale_or_unknown
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> None:
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     counts: Counter[str] = Counter()
     with factory() as session:
+        bind_org(session, org_id)
         now = datetime.now(UTC)
         for draft_id in stale_or_unknown(session, org_id, now, lease):
             try:

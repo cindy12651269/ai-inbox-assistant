@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.audit import record
 from app.db.models import KbChunk, KbDocument
+from app.db.org import bind_org
 from app.domain.eval_cases import KbPassage, RetrievalCase, parse_jsonl
 from app.domain.eval_report import THRESHOLDS, choose_threshold, mode_key
 from app.domain.eval_run import Result, is_finished
@@ -47,6 +48,7 @@ def prepare_knowledge_base(
     org = org_for(embedder)
     wanted = {f"{p.id}.md": p.text for p in passages}
     with sessions() as session:
+        bind_org(session, org)
         stored = session.scalars(select(KbDocument.source).where(KbDocument.org_id == org)).all()
         session.rollback()
         for source in set(stored) - set(wanted):
@@ -82,6 +84,7 @@ def search_case(
     found: dict[str, list[str]] = {}
     default = embedder.min_similarity
     with sessions() as session:
+        bind_org(session, org)
         record(
             session,
             actor="system:eval",

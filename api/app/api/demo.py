@@ -24,6 +24,7 @@ from app.api import drafts, extractions
 from app.api.deps import ClockDep, Reviewer, SessionDep, SettingsDep, _factory, get_settings
 from app.config import Settings
 from app.db.models import AuditLog, DraftRecord, Message
+from app.db.org import bind_org, org_scope
 from app.domain.demo import Limits, Refusal, hash_address, read_visitor, sign_visitor
 from app.flow.defaults import default_deps
 from app.flow.state import FlowDeps
@@ -110,6 +111,7 @@ def current_visitor(
     org_id = read_visitor(settings.demo_secret, request.cookies.get(COOKIE, ""))
     if org_id is None or not demo.is_active(session, org_id, now=clock()):
         return None
+    bind_org(session, org_id)
     return org_id
 
 
@@ -156,15 +158,21 @@ def _new_visitor(session: Session, settings: Settings, response: Response, now) 
         org_id = demo_app.new_visitor(session, now=now, ttl=timedelta(hours=settings.demo_ttl_hours))
     except demo_app.NoSessionsLeft:
         raise HTTPException(429, MESSAGES[Refusal.DAILY]) from None
+    bind_org(session, org_id)
     _set_cookie(response, settings, org_id)
     return org_id
+
+
+def _extraction(session: Session, x) -> dict[str, Any]:
+    return extractions._detail(session, x).model_dump(mode="json")
 
 
 def _state(session: Session, settings: Settings, deps: FlowDeps, org_id: str | None) -> dict[str, Any]:
     emails: list[dict[str, Any]] = []
     audit: list[dict[str, Any]] = []
     if org_id is None:
-        samples = demo_app.shared_samples(session)
+        with org_scope(session, demo_app.SHARED_ORG):
+            samples = [_extraction(session, x) for x in demo_app.shared_samples(session)]
     else:
         query = select(Message).where(Message.org_id == org_id).order_by(Message.created_at.desc())
         by_message = {
@@ -180,11 +188,12 @@ def _state(session: Session, settings: Settings, deps: FlowDeps, org_id: str | N
                     "draft": drafts._detail(draft, message).model_dump(mode="json") if draft else None,
                 }
             )
-        samples = session.scalars(
+        own = session.scalars(
             select(extractions.Extraction)
             .where(extractions.Extraction.org_id == org_id)
             .order_by(extractions.Extraction.created_at, extractions.Extraction.id)
         ).all()
+        samples = [_extraction(session, x) for x in own]
         rows = session.scalars(
             select(AuditLog)
             .where(demo.audit_of(session, org_id))
@@ -209,7 +218,7 @@ def _state(session: Session, settings: Settings, deps: FlowDeps, org_id: str | N
         "max_subject": MAX_SUBJECT,
         "max_email": MAX_EMAIL,
         "emails": emails,
-        "extractions": [extractions._detail(session, x).model_dump(mode="json") for x in samples],
+        "extractions": samples,
         "audit": audit,
     }
 

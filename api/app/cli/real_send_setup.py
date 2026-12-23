@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.cli.triage import deps_or_exit
 from app.config import Settings
 from app.db.models import DraftRecord, Message
+from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.consent import Channel
 from app.domain.ids import is_valid_org_id
@@ -96,6 +97,7 @@ def main(argv: list[str] | None = None) -> None:
     deps = deps_or_exit(settings, factory)
     gmail = GmailProvider.from_token(settings)
     with factory() as session:
+        bind_org(session, args.org or settings.default_org_id)
         try:
             draft_id, version = run(
                 session, gmail, deps, org_id=args.org or settings.default_org_id, self_email=args.self_email

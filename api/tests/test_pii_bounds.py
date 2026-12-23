@@ -9,6 +9,7 @@ import pytest
 
 from app.db.audit import record
 from app.db.models import AuditLog
+from app.db.org import bind_org
 from app.domain.guardrail import MAX_BODY_CHARS, check_draft
 from app.domain.ids import MAX_REF_LEN, is_safe_ref
 from app.domain.pii import LOG_TEXT_MAX, mask, mask_for_log, truncate_for_log
@@ -46,6 +47,12 @@ def test_guardrail_is_fast_at_its_cap(name):
 def test_guardrail_refuses_bodies_over_the_cap():
     with pytest.raises(ValueError):
         check_draft("x" * (MAX_BODY_CHARS + 1), [], [], category=Category.OTHER)
+
+
+@pytest.fixture
+def session(session):
+    bind_org(session, "acme")  # every audit row needs an org
+    return session
 
 
 @pytest.mark.parametrize("name", WORST)

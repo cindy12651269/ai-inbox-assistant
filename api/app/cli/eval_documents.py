@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from app.cli.eval_ocr import Audit, evaluate, no_audit
+from app.db.org import bind_org
 from app.domain.eval_run import Call, Result, fingerprint, is_finished
 from app.domain.ocr import ModelCall, OcrBackend
 from app.fixtures import document_bytes, gold
@@ -44,6 +45,7 @@ def auditor(runner, entity: str) -> Audit:
 
     def audit(name: str, call: ModelCall) -> None:
         with runner.sessions() as session:
+            bind_org(session, "eval")
             record_model_call(session, call, entity=f"{entity}/{name}", org_id="eval")
             session.commit()
 
