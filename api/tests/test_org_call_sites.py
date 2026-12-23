@@ -84,9 +84,10 @@ def test_the_guard_refuses_an_unbound_and_a_wrong_org(engine):
             session.commit()
 
 
-def test_the_public_demo_from_seed_to_expiry(engine, monkeypatch):
+def run_demo(engine, url: str, monkeypatch) -> None:
+    """The public demo from seeding to the expiry of its visitor, connected as `url`."""
     settings = Settings.from_env(
-        {"DEMO_MODE": "true", "DEMO_SECRET": "s" * 32, "DEMO_PROXY_HOPS": "1", "DATABASE_URL": URL}
+        {"DEMO_MODE": "true", "DEMO_SECRET": "s" * 32, "DEMO_PROXY_HOPS": "1", "DATABASE_URL": url}
     )
     factory = make_sessionmaker(engine)
     with factory() as session:  # what app.cli.seed_public_demo does
@@ -119,8 +120,8 @@ def test_the_public_demo_from_seed_to_expiry(engine, monkeypatch):
     api._deps.cache_clear()
 
 
-def test_the_command_line_tools(engine, monkeypatch, tmp_path):
-    monkeypatch.setenv("DATABASE_URL", URL)
+def run_command_line_tools(engine, url: str, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("DEFAULT_ORG_ID", "acme")
     seed_demo.main([])
     triage.main([])
@@ -134,6 +135,14 @@ def test_the_command_line_tools(engine, monkeypatch, tmp_path):
     kb.main(["delete", "hours.md"])
     for table in ("messages", "drafts", "contacts", "extractions", "kb_chunks", "audit_log"):
         assert _count(engine, table, "acme") > 0, table
+
+
+def test_the_public_demo_from_seed_to_expiry(engine, monkeypatch):
+    run_demo(engine, URL, monkeypatch)
+
+
+def test_the_command_line_tools(engine, monkeypatch, tmp_path):
+    run_command_line_tools(engine, URL, monkeypatch, tmp_path)
 
 
 def test_the_eval_knowledge_base(engine):

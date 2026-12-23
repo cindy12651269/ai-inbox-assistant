@@ -1,4 +1,8 @@
-"""Alembic environment. Reads DATABASE_URL from the process environment only."""
+"""Alembic environment. Reads the database URL from the process environment only.
+
+Migrations need the owner of the tables: MIGRATION_DATABASE_URL, or DATABASE_URL when that is unset
+(one role for everything). The app itself only ever reads DATABASE_URL (ADR 0025).
+"""
 
 from __future__ import annotations
 
@@ -16,7 +20,9 @@ config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
-url = config.get_main_option("sqlalchemy.url") or os.environ.get("DATABASE_URL", "").strip()
+url = config.get_main_option("sqlalchemy.url") or next(
+    filter(None, (os.environ.get(n, "").strip() for n in ("MIGRATION_DATABASE_URL", "DATABASE_URL"))), None
+)
 if not url:
     raise RuntimeError("DATABASE_URL is not set")
 url = database_url(url)
