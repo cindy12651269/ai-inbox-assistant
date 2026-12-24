@@ -45,6 +45,8 @@ EXPECTED = {
         ALL,
     ),
     "audit_log": ALL - {"UPDATE"},
+    "orgs": {"SELECT"},
+    "members": {"SELECT"},
     "alembic_version": set(),
 }
 
@@ -125,7 +127,7 @@ def test_the_role_is_ordinary_and_cannot_change_the_audit_log_or_the_schema(migr
 def test_downgrade_revokes_and_keeps_the_role_and_upgrade_can_be_repeated(migrated):
     owner, cfg, app_url = migrated
     command.downgrade(cfg, "0010")
-    assert all(not _privileges(owner, t) for t in EXPECTED)
+    assert all(not _privileges(owner, t) for t in inspect(owner).get_table_names())
     with owner.connect() as conn:
         assert conn.execute(text("SELECT rolcanlogin FROM pg_roles WHERE rolname = 'inbox_app'")).scalar_one()
     command.upgrade(cfg, "head")  # the role is there already: its login and password stay

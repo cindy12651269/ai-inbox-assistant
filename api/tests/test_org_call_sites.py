@@ -54,7 +54,8 @@ def engine():
     with engine.begin() as conn:
         conn.execute(text(GUARD))
         for name, table in Base.metadata.tables.items():
-            if "org_id" in table.columns and name != "demo_sessions":  # the registry is global
+            # The registry is global; only the owner writes orgs and members.
+            if "org_id" in table.columns and name not in ("demo_sessions", "orgs", "members"):
                 conn.execute(
                     text(
                         f"CREATE TRIGGER org_guard BEFORE INSERT OR UPDATE OR DELETE ON {name}"
