@@ -13,10 +13,11 @@ from app.domain.tasks import MAX_TITLE, TaskKind, TaskRefused, TaskStatus, clean
 from app.domain.triage import UrgencyLevel
 from app.services import tasks as svc
 from tests.factories import ORG, OTHER_ORG, audit_rows
-from tests.test_api import H_OTHER, H, _call, client, provider, settings_box  # noqa: F401
+from tests.signin import ANA
+from tests.test_api import BAD_HEADERS, H_OTHER, H, _call, client, provider, settings_box  # noqa: F401
 from tests.test_memory import add_message
 
-ACTOR = "reviewer:ana"
+ACTOR = f"reviewer:{ANA}"
 PHONE = "415-555-0134"
 
 
@@ -138,7 +139,7 @@ ENDPOINTS = [
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
-@pytest.mark.parametrize("headers", [{}, {"X-Dev-Reviewer": "ana"}, {"X-Dev-Org": ORG}])
+@pytest.mark.parametrize("headers", BAD_HEADERS)
 def test_missing_identity_is_401(client, session, method, path, body, headers):  # noqa: F811
     assert _call(client, method, path, body, uuid.uuid4(), headers).status_code == 401
     assert session.scalars(select(Task)).all() == []
@@ -152,7 +153,7 @@ def test_add_list_and_edit_over_http(client, session):  # noqa: F811
         "callback",
         "open",
         1,
-        "reviewer:ana",
+        ACTOR,
     )
     assert PHONE not in created.text
     assert [t["id"] for t in client.get("/tasks", headers=H).json()] == [body["id"]]

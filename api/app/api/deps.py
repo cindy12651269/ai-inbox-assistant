@@ -18,7 +18,6 @@ from app.auth.tokens import InvalidToken, KeysUnavailable, TokenVerifier
 from app.config import Settings
 from app.db.org import bind_org, bind_user
 from app.db.session import make_engine, make_sessionmaker
-from app.domain.ids import is_valid_ref_id
 from app.domain.mail import MailProvider
 from app.domain.notify import Notifier
 from app.notify.factory import make_notifier
@@ -74,37 +73,18 @@ def get_verifier(settings: Annotated[Settings, Depends(get_settings)]) -> TokenV
 
 
 def get_reviewer(
-    settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_session)],
     verifier: Annotated[TokenVerifier | None, Depends(get_verifier)],
     authorization: Annotated[str | None, Header()] = None,
-    x_dev_reviewer: Annotated[str | None, Header()] = None,
-    x_dev_org: Annotated[str | None, Header()] = None,
 ) -> Reviewer:
     """Who is calling, with the request's session bound to their org.
 
-    A request with `Authorization` is judged by its token alone: the user is the verified `sub`, the
-    org and role come from `members`, and nothing else the client sends is looked at.
-
-    TEMPORARY until the last step of task 2.2: without it, the dev headers `X-Dev-Reviewer` and
-    `X-Dev-Org` are accepted when DEV_REVIEWER_HEADER_ENABLED=true and APP_ENV is not production.
+    Only the Supabase access token in `Authorization` counts, in every environment: the user is the
+    verified `sub`, the org and role come from `members`, and nothing else the client sends is
+    looked at. Without a `SUPABASE_URL` there is nothing to check a token against, so all are
+    refused.
     """
-    if authorization is not None:
-        return _signed_in(session, verifier, authorization)
-    if not settings.dev_identity_allowed:
-        raise _unauthorized("sign in required")
-    if not is_valid_ref_id(x_dev_reviewer) or not is_valid_ref_id(x_dev_org):
-        raise HTTPException(401, "X-Dev-Reviewer and X-Dev-Org must be lowercase slugs or UUIDs")
-    bind_org(session, x_dev_org)  # the same session the endpoint gets
-    return Reviewer(id=x_dev_reviewer, org_id=x_dev_org)
-
-
-def _unauthorized(detail: str) -> HTTPException:
-    return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
-
-
-def _signed_in(session: Session, verifier: TokenVerifier | None, authorization: str) -> Reviewer:
-    scheme, _, token = authorization.partition(" ")
+    scheme, _, token = (authorization or "").partition(" ")
     if verifier is None or scheme.lower() != "bearer":
         raise _unauthorized("sign in required")
     try:
@@ -117,8 +97,12 @@ def _signed_in(session: Session, verifier: TokenVerifier | None, authorization: 
     member = membership(session, user_id)
     if member is None:
         raise HTTPException(403, "this user belongs to no organization")
-    bind_org(session, member.org_id)
+    bind_org(session, member.org_id)  # the same session the endpoint gets
     return Reviewer(id=str(user_id), org_id=member.org_id, role=member.role)
+
+
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]

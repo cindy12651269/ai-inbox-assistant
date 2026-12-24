@@ -100,24 +100,28 @@ passages, and approves, edits or rejects them. **Approval never sends.** Only
 `POST /drafts/{id}/send` does, after it checks consent. See
 [ADR 0007](docs/decisions/0007-review-api-and-send-layer.md).
 
+Every request needs the access token of a signed-in user who is a member of an org; without one it
+is 401. [deploy.md](docs/deploy.md#7-sign-in-for-the-review-api-supabase) shows how to set up the
+project, add the member and get `$TOKEN`.
+
 ```bash
 cd api
 export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
-export DEV_REVIEWER_HEADER_ENABLED=true   # dev-only identity, temporary until task 2.2
+export SUPABASE_URL=https://<project-ref>.supabase.co   # whose sign-ins are accepted
 export MAIL_PROVIDER=fake                 # default; `gmail` sends for real (needs gmail.send)
 uvicorn app.main:app --reload
 
-H='-H X-Dev-Reviewer:ana -H X-Dev-Org:demo -H Content-Type:application/json'
-curl $H 'localhost:8000/drafts?status=pending'
-curl $H localhost:8000/drafts/<id>
-curl $H -X POST localhost:8000/drafts/<id>/approve -d '{"expected_version": 1, "acknowledged_flags": ["restricted_category"]}'
-curl $H -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 2}'
+H=(-H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json")   # zsh or bash
+curl "${H[@]}" 'localhost:8000/drafts?status=pending'
+curl "${H[@]}" localhost:8000/drafts/<id>
+curl "${H[@]}" -X POST localhost:8000/drafts/<id>/approve -d '{"expected_version": 1, "acknowledged_flags": ["restricted_category"]}'
+curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 2}'
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `DEV_REVIEWER_HEADER_ENABLED` | unset (off) | Accept `X-Dev-Reviewer` / `X-Dev-Org`. Anything but `true` means 401 on every endpoint, and so does `APP_ENV=production`. |
-| `APP_ENV` | `development` | `production` disables the dev identity whatever the flag says. |
+| `SUPABASE_URL` | unset | The Supabase project whose access tokens are accepted. Unset means 401 on every endpoint; with `APP_ENV=production` the API does not start. |
+| `APP_ENV` | `development` | `production` also refuses an unsafe database role. |
 | `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` sends through the Gmail API. |
 | `SEND_LEASE_SECONDS` | 600 | After this long, a `sending` draft may be reconciled, and a `send_unknown` one resolved as not sent. |
 
@@ -168,13 +172,13 @@ add `--org docs-demo` to both commands.
 The review queue uses the same server and headers as the draft review above:
 
 ```bash
-curl $H localhost:8000/extractions        # needs_review by default; ?status=validated and so on
-curl $H localhost:8000/extractions/<id>
-curl $H -X POST localhost:8000/extractions/<id>/approve -d '{"expected_version": 1}'
-curl $H -X POST localhost:8000/extractions/<id>/correct -d '{"expected_version": 1, "fields": {"total": "1240.00"}}'
-curl $H -X POST localhost:8000/extractions/<id>/reject -d '{"expected_version": 1, "reason": "not an invoice"}'
-curl $H -X POST localhost:8000/extractions/<id>/reopen -d '{"expected_version": 1}'   # validated only
-curl $H -OJ localhost:8000/extractions/<id>/document
+curl "${H[@]}" localhost:8000/extractions        # needs_review by default; ?status=validated and so on
+curl "${H[@]}" localhost:8000/extractions/<id>
+curl "${H[@]}" -X POST localhost:8000/extractions/<id>/approve -d '{"expected_version": 1}'
+curl "${H[@]}" -X POST localhost:8000/extractions/<id>/correct -d '{"expected_version": 1, "fields": {"total": "1240.00"}}'
+curl "${H[@]}" -X POST localhost:8000/extractions/<id>/reject -d '{"expected_version": 1, "reason": "not an invoice"}'
+curl "${H[@]}" -X POST localhost:8000/extractions/<id>/reopen -d '{"expected_version": 1}'   # validated only
+curl "${H[@]}" -OJ localhost:8000/extractions/<id>/document
 ```
 
 Approving as is works for low confidence. A blocking issue such as a missing total answers 422 until
@@ -253,7 +257,7 @@ Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service
 
 ## Roadmap (v2, deferred)
 
-Not built yet: the web app and sign-in, billing, SMS, WhatsApp and voice, a mobile app, a Chrome extension, long-term contact memory, a Slack webhook, retries and a queue, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+Not built yet: the web app and its sign-in screen (the API already checks Supabase sign-ins), billing, SMS, WhatsApp and voice, a mobile app, a Chrome extension, long-term contact memory, a Slack webhook, retries and a queue, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
 
 ## Project tracking
 

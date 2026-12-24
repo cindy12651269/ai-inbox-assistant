@@ -19,12 +19,23 @@ from app.db.session import make_sessionmaker  # noqa: E402
 from app.mail.fake import FakeMailProvider  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.factories import NOW, ORG, OTHER_ORG, SENDER, add_draft, audit_rows, reload  # noqa: E402
+from tests.signin import ANA, BEN, SUPABASE, Keys, add_test_members, bearer  # noqa: E402
 
-H = {"X-Dev-Reviewer": "ana", "X-Dev-Org": ORG}
-H_OTHER = {"X-Dev-Reviewer": "ben", "X-Dev-Org": OTHER_ORG}
-BASE_SETTINGS = Settings.from_env(
-    {"DEV_REVIEWER_HEADER_ENABLED": "true", "APP_ENV": "development", "SEND_LEASE_SECONDS": "600"}
-)
+H = bearer(ANA)  # a member of ORG
+H_OTHER = bearer(BEN)  # a member of OTHER_ORG
+BASE_ENV = {"SUPABASE_URL": SUPABASE, "APP_ENV": "development", "SEND_LEASE_SECONDS": "600"}
+BASE_SETTINGS = Settings.from_env(BASE_ENV)
+# The headers the review API once took as identity: now they are only ignored.
+OLD_HEADERS = {"X-Dev-Reviewer": "ana", "X-Dev-Org": ORG}
+BAD_HEADERS = [
+    {},
+    OLD_HEADERS,
+    {"Authorization": "Bearer not-a-token"},
+    {"Authorization": "Basic abc"},
+    bearer(ANA, exp=1),
+    bearer(ANA, aud="anon"),
+]
+ANY_ENV = [{}, {"APP_ENV": "development"}, {"APP_ENV": "production"}]
 
 
 @pytest.fixture
@@ -40,6 +51,8 @@ def settings_box():
 @pytest.fixture
 def client(engine, provider, settings_box):
     factory = make_sessionmaker(engine)
+    verifier = Keys().verifier()
+    add_test_members(engine)
 
     def session_dep():
         with factory() as s:
@@ -50,6 +63,7 @@ def client(engine, provider, settings_box):
         deps.get_provider: lambda: provider,
         deps.get_clock: lambda: lambda: NOW,
         deps.get_settings: lambda: settings_box["settings"],
+        deps.get_verifier: lambda: verifier,
     }
     yield TestClient(app)
     app.dependency_overrides = {}
@@ -80,34 +94,17 @@ def _call(client, method, path, body, draft_id, headers):
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {},
-        {"X-Dev-Reviewer": "ana"},
-        {"X-Dev-Org": ORG},
-        {"X-Dev-Reviewer": "Ana Smith", "X-Dev-Org": ORG},
-        {"X-Dev-Reviewer": "ana@example.com", "X-Dev-Org": ORG},
-        {"X-Dev-Reviewer": "ana", "X-Dev-Org": "4155550134"},
-    ],
-)
-def test_missing_or_invalid_reviewer_header_is_401(client, session, method, path, body, headers):
+@pytest.mark.parametrize("headers", BAD_HEADERS)
+def test_without_a_valid_token_it_is_401(client, session, method, path, body, headers):
     draft = add_draft(session)
     assert _call(client, method, path, body, draft.id, headers).status_code == 401
     assert reload(session, draft.id).status == "pending"
 
 
-@pytest.mark.parametrize(
-    "env",
-    [{"DEV_REVIEWER_HEADER_ENABLED": ""}, {"DEV_REVIEWER_HEADER_ENABLED": "yes"}, {"APP_ENV": "production"}],
-)
-@pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
-def test_dev_header_fails_closed_unless_enabled_outside_production(
-    client, session, settings_box, env, method, path, body
-):
-    settings_box["settings"] = Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "true", **env})
-    draft = add_draft(session)
-    assert _call(client, method, path, body, draft.id, H).status_code == 401
+@pytest.mark.parametrize("env", ANY_ENV)
+def test_the_old_headers_are_401_in_every_environment(client, session, settings_box, env):
+    settings_box["settings"] = Settings.from_env({"SUPABASE_URL": SUPABASE, **env})
+    assert client.get("/drafts", headers=OLD_HEADERS).status_code == 401
 
 
 # --- org isolation --------------------------------------------------------------------------
@@ -174,7 +171,7 @@ def test_approve_requires_acknowledging_flags(client, session):
         json={"expected_version": 1, "acknowledged_flags": ["amount"]},
     )
     assert r.status_code == 200 and r.json()["draft"]["status"] == "approved"
-    assert r.json()["draft"]["flag_acks"][0]["by"] == "reviewer:ana"
+    assert r.json()["draft"]["flag_acks"][0]["by"] == f"reviewer:{ANA}"
 
 
 def test_repeated_approve_and_stale_version(client, session):

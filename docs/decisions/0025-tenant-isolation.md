@@ -1,10 +1,10 @@
 # ADR 0025: Tenant isolation in the database
 
-Date: 2026-12-23 · Status: accepted, being built (task 2.2, #17)
+Date: 2026-12-23 · Status: accepted, built (task 2.2, #17)
 
 ## Context
 
-Org isolation is only `WHERE org_id` in application code. Task 2.2 moves it into Postgres with Row Level Security. This ADR grows with each of its PRs.
+Org isolation is only `WHERE org_id` in application code. Task 2.2 moves it into Postgres with Row Level Security.
 
 ## Decisions (part 1: ownership, migration 0010)
 
@@ -39,9 +39,18 @@ Org isolation is only `WHERE org_id` in application code. Task 2.2 moves it into
 
 - **Supabase Auth only;** the data stays on Neon. A token is checked here against the project's JWKS: ES256 or RS256, `iss`, `aud=authenticated`, `exp` and `sub` required.
 - **Keys** are cached 10 minutes and fetched at most once per 30 seconds, so unknown key ids cannot drive requests to Supabase. A stale key is never used: if a needed fetch fails, the request is refused.
-- **Org and role come from `members` only,** read under `app.user_id`. One org per user. No row: 403. A request with `Authorization` never falls back to the dev headers.
+- **Org and role come from `members` only,** read under `app.user_id`. One org per user. No row: 403.
 - **`orgs` and `members` are read-only for the app,** which sees its own membership and bound org. `app.cli.create_org` writes them as the owner; it never moves a user or changes a role.
-- **Limit:** a signed-out or deleted Supabase user's token works until it expires; removing the `members` row ends access at once. `owner` and `reviewer` have the same permissions for now.
+- **Limit:** tokens are checked here, not looked up at Supabase. See part 6 for what ends access. `owner` and `reviewer` have the same permissions for now.
+
+## Decisions (part 6: sign-in is the only identity)
+
+- **The access token is the only identity, in every environment.** No token, a bad one or no `SUPABASE_URL` is 401, whatever `APP_ENV` says or leaves unsaid. No header, setting or environment turns this off.
+- **Clock leeway:** 10 seconds on the token's times, for a difference between this host's clock and Supabase's. An expired token therefore works for up to 10 seconds more.
+- **Signing out does not revoke:** a signed-out user's access token stays valid until it expires (plus the leeway). The same holds for a deleted Supabase user.
+- **Removing a membership does:** `members` is read on every request, so deleting the row refuses the very next one (403).
+- **Not part of this task:** the sign-in screen (#16, which sends the token this check reads) and self-service sign-up. Members are added with `app.cli.create_org`.
+- **Tests** sign tokens with keys made in the test; `scripts/check_sign_in.py` checks a real project by hand.
 
 ## Consequences
 

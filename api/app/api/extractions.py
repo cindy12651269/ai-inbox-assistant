@@ -1,7 +1,7 @@
 """Extraction review API (task 1.6a): list, read, approve, correct, reject, reopen, and download
 the document.
 
-The same rules as the draft review API: dev reviewer identity (fails closed), scoped to the
+The same rules as the draft review API: signed-in reviewer (fails closed), scoped to the
 reviewer's org (404 otherwise), `expected_version` on every change.
 """
 

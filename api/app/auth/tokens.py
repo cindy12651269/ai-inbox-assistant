@@ -23,6 +23,7 @@ CACHE_S = 600.0  # a key removed from the project stops working within this
 MIN_REFETCH_S = 30.0  # however many unknown key ids arrive, one fetch per this long
 FETCH_TIMEOUT_S = 5.0
 MAX_JWKS_BYTES = 65_536
+LEEWAY_S = 10  # how far this clock and Supabase's may disagree
 
 
 class InvalidToken(Exception):
@@ -76,6 +77,7 @@ class TokenVerifier:
                 algorithms=[algorithm],
                 audience=AUDIENCE,
                 issuer=self.issuer,
+                leeway=LEEWAY_S,
                 options={"require": ["exp", "sub", "iss", "aud"]},
             )
             return uuid.UUID(claims["sub"])

@@ -17,7 +17,7 @@ needs_review ─correct─▶ corrected
 needs_review ─reject──▶ rejected
 ```
 
-- **The rules of 1.5 apply:** dev reviewer identity that fails closed, 404 for another org, an optimistic lock on `version` and `status`, 409 on a conflict, and a repeat that changes nothing and writes no audit row.
+- **The rules of 1.5 apply:** a reviewer identity that fails closed, 404 for another org, an optimistic lock on `version` and `status`, 409 on a conflict, and a repeat that changes nothing and writes no audit row.
 - **Only `needs_review` can be reviewed.** A `validated` extraction answers 409, like one that was already reviewed.
 - **Approve accepts non-blocking issues** (`low_confidence`, `not_found`). Any other issue, including a code added later, needs a correction first: 422 with the list.
 - **Correct fixes fields and approves in one step.**

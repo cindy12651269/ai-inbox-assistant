@@ -38,7 +38,7 @@ An email reserves 3,500 tokens, replaced by the real usage afterwards.
 
 `services/demo.purge_org` is the only code that does this. It refuses any org that is not an expired row of `demo_sessions`, and those rows are only made with a new random id.
 
-**The page and its API.** In demo mode the app serves one page and `/demo/*`, and nothing else but `/health`: the review API, its dev identity and the API docs are not mounted, and no route sends. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Everything a visitor types (email, edited draft, reasons, corrected vendor and document number) is masked before it is stored or sent to a model. Bodies over 32 KB are refused. The page builds no HTML from data and sets a `default-src 'none'` content policy.
+**The page and its API.** In demo mode the app serves one page and `/demo/*`, and nothing else but `/health`: the review API and the API docs are not mounted, and no route sends. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Everything a visitor types (email, edited draft, reasons, corrected vendor and document number) is masked before it is stored or sent to a model. Bodies over 32 KB are refused. The page builds no HTML from data and sets a `default-src 'none'` content policy.
 
 **Masking limits, accepted for v1.** Email addresses and phone numbers are masked by pattern. Names and street addresses are not, and some forms are missed, such as `jane (at) example.com`. The demo accepts this: the page asks for made-up data only, and a visitor's data is deleted on expiry. Better masking is [#88](https://github.com/cindy12651269/ai-inbox-assistant/issues/88), in v2.
 

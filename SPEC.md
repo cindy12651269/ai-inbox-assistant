@@ -57,7 +57,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 ## Stage 2 — SaaS
 
 - [ ] 2.1 Next.js (App Router) + shadcn/ui: inbox, detail, review, extraction results, KB upload, audit log (#16) · **v2**
-- [ ] 2.2 Supabase Auth; `org_id` + RLS on every table (#17) · **v2**
+- [x] 2.2 Supabase Auth; `org_id` + RLS on every table (#17) · **v2**
 - [ ] 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap (#18) · **v2**
 - [ ] 2.4 Usage dashboard: messages, LLM cost, eval accuracy (#19) · **v2**
 - [ ] 2.5 Background queue: intake keeps working when the LLM is down; backlog processed after recovery (#20) · **v2**
@@ -100,6 +100,17 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [ ] 5.1 Manifest V3 side panel: pending drafts, approve/edit (#45) · **v2**
 - [ ] 5.2 User-triggered `captureVisibleTab` → vision LLM summary → task (#46) · **v2**
 - [ ] 5.3 LoRA fine-tune of a small open model for classification (Colab), served via Ollama, compared in the eval report (#47) · **v2**
+
+## Stage 6 — Security
+
+Security review and hardening, the last stage, under its own milestone.
+
+- [ ] 6.1 Threat model: assets, actors, data flows, trust boundaries, accepted risks (#134)
+- [ ] 6.2 AI attack tests: prompt injection and data leakage, in CI without a paid model call (#135)
+- [ ] 6.3 CI security scans: dependencies, secrets, static analysis (#136)
+- [ ] 6.4 Access control and API review: who may call every endpoint and job, input and rate limits (#137)
+- [ ] 6.5 Secrets management and rotation: inventory, rotation steps, least access (#138)
+- [ ] 6.6 Detection and incident response: alerts, runbook, tabletop exercise (#139)
 
 ## Out of scope
 

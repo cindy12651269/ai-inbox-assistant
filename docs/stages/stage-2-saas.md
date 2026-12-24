@@ -13,7 +13,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | Task | Issue | PR | Status |
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | | Todo |
-| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#143, this PR | In progress (part 5 of 6: sign-in) |
+| 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#144, this PR | Done |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
@@ -122,4 +122,8 @@ Migration `0012` reruns the audit backfill, then enables and forces RLS with one
 
 ### 2026-12-23 — 2.2 part 5: sign-in
 
-Migration `0013` adds `orgs` and `members`. The review API takes Supabase access tokens (`auth/tokens.py`), with org and role from `members`; `python -m app.cli.create_org` adds them. In production it needs `SUPABASE_URL`; the public demo does not. Dev headers are still there until part 6. Tests in `test_auth.py` use keys made in the test, no Supabase project. Setup: [deploy.md](../deploy.md#7-sign-in-for-the-review-api-supabase).
+Migration `0013` adds `orgs` and `members`. The review API takes Supabase access tokens (`auth/tokens.py`), with org and role from `members`; `python -m app.cli.create_org` adds them. In production it needs `SUPABASE_URL`; the public demo does not. Tests in `test_auth.py` use keys made in the test, no Supabase project. Setup: [deploy.md](../deploy.md#7-sign-in-for-the-review-api-supabase).
+
+### 2026-12-24 — 2.2 part 6: sign-in is the only identity
+
+The temporary header identity of 1.5 and its setting are gone: a request without a valid Supabase token is 401 in every environment. The JWT check allows 10 seconds of clock difference. `scripts/check_sign_in.py` checks a real project against a fresh local database. No migration; the public demo is unaffected. Tests in `test_auth.py`: every review endpoint refuses the old headers, and both sides of the leeway. Closes #17. The sign-in screen is #16.

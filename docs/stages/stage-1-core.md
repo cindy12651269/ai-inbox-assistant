@@ -299,7 +299,7 @@ All findings from both passes were fixed in this PR, so there is no `[60 follow-
   - An edit re-runs the guardrail; the 422 lists the flags, new ones included.
   - Who acknowledged what, against which body hash, is stored and audited.
 - **Optimistic locking** (`drafts.version`). Two reviewers: one wins, the other gets 409. A repeated approve or edit is a 200 no-op.
-- **Dev identity.** `X-Dev-Reviewer` and `X-Dev-Org` are required on every endpoint. 401 unless `DEV_REVIEWER_HEADER_ENABLED=true` and `APP_ENV` is not production. Temporary until 2.2.
+- **Identity.** Required on every endpoint and failing closed. Since 2.2 it is a Supabase sign-in ([ADR 0025](../decisions/0025-tenant-isolation.md)).
 - **Org scoping.** Every query filters `org_id`; another org's draft is 404.
 - **Send layer** (`app/send/`, the only caller of `provider.send`, enforced by the architecture test):
   - Consent is checked at send time, with the recipient's contact row locked. Missing or revoked consent, or an opt-out, blocks. Quiet hours and frequency limits defer, with the status unchanged.
@@ -318,7 +318,7 @@ All findings from both passes were fixed in this PR, so there is no `[60 follow-
   - `gmail_auth --check` prints only the granted scopes; consent uses `prompt=consent`.
 - **Bounded masking.** Free text in audit rows is cut to 2,000 chars before `pii.mask`, never mid-token or mid-number. Refs are refused over 255 chars. The guardrail refuses bodies over 5,000.
 
-**Key design decisions** ([ADR 0007](../decisions/0007-review-api-and-send-layer.md)): the states and retry rule, one Message-ID per draft with reconcile and resolve, the approval hash, optimistic locking, the per-recipient lock, the dev identity, contacts as the consent source, and the `pii.mask` input caps. It also records two remaining risks: search lag longer than the lease, and Gmail rewriting the Message-ID.
+**Key design decisions** ([ADR 0007](../decisions/0007-review-api-and-send-layer.md)): the states and retry rule, one Message-ID per draft with reconcile and resolve, the approval hash, optimistic locking, the per-recipient lock, the reviewer identity, contacts as the consent source, and the `pii.mask` input caps. It also records two remaining risks: search lag longer than the lease, and Gmail rewriting the Message-ID.
 
 **Property-based test.** A Hypothesis `RuleBasedStateMachine` runs random approve / edit / reject / send / retry / reconcile / resolve / consent / clock / provider-failure / crash / tamper steps, with a random search lag below the lease. It checks invariants A, B and C after every step. It catches each of four injected bugs:
 - no consent check
@@ -421,7 +421,7 @@ This completes 1.6a. Task 1.6 stays open for 1.6b: the vision LLM backend, the b
 
 **What shipped**
 - **Endpoints:** `GET /extractions` (default `needs_review`, keyset paginated), `GET /extractions/{id}`, and POST `approve`, `correct` and `reject`. No migration.
-- **Same rules as draft review:** dev identity that fails closed, 404 across orgs, `expected_version` with 409, and repeats as no-ops.
+- **Same rules as draft review:** an identity that fails closed, 404 across orgs, `expected_version` with 409, and repeats as no-ops.
 - **Approve** accepts low confidence; a blocking issue answers 422 until it is corrected. **Correct** can also set the document type, and validates the whole document again.
 - **Audit:** rows name the corrected fields, never a value. The reject reason is masked.
 - **Shared paging:** the cursor code moved to `api/paging.py`. A cursor with an out-of-range date now answers 422 on both lists.
@@ -576,7 +576,7 @@ Migration 0008 (`contact_memories`, optimistic `version`, downgrade refuses whil
 
 ### 2026-12-17 — 1.8 contact memory, part 2: API (#12)
 
-`GET/POST /memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}?expected_version=N` in `api/memories.py`, with the dev reviewer identity and org scoping of the drafts API. Contacts are named by `contact_key`; a new memory (always `manual`) names a message of the org, never an address. A stale version is 409 and changes nothing; another org's memory or message is 404. Tests cover identity, isolation, versions, validation and that no address or text reaches audit rows, logs or error bodies. The routes are not mounted in the demo (tested). No migration.
+`GET/POST /memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}?expected_version=N` in `api/memories.py`, with the reviewer identity and org scoping of the drafts API. Contacts are named by `contact_key`; a new memory (always `manual`) names a message of the org, never an address. A stale version is 409 and changes nothing; another org's memory or message is 404. Tests cover identity, isolation, versions, validation and that no address or text reaches audit rows, logs or error bodies. The routes are not mounted in the demo (tested). No migration.
 
 ### 2026-12-17 — 1.8 contact memory, part 3: `remember` on edit (#12)
 
@@ -627,7 +627,7 @@ If `find_sent` (Message-ID) misses, the send layer looks at the messages we sent
 
 ### 2026-12-21 — 1.5 follow-up (#66), part C: demo backfill
 
-`python -m app.cli.backfill_rfc_ids [--org ORG_ID]` fills `messages.rfc_message_id` for demo messages stored before migration 0004, from the synthetic fixtures, matched on provider and `provider_id`. It only fills a NULL, never overwrites, is org-scoped and idempotent; no migration, no deletion, no re-seed. Audit `backfill.rfc_message_id` holds counts only. 4 new tests. `.env.example` is edited by hand by Cindy: the keys are `DEV_REVIEWER_HEADER_ENABLED`, `APP_ENV`, `MAIL_PROVIDER`, `SEND_LEASE_SECONDS`, `SEND_DEADLINE_S`, all blank.
+`python -m app.cli.backfill_rfc_ids [--org ORG_ID]` fills `messages.rfc_message_id` for demo messages stored before migration 0004, from the synthetic fixtures, matched on provider and `provider_id`. It only fills a NULL, never overwrites, is org-scoped and idempotent; no migration, no deletion, no re-seed. Audit `backfill.rfc_message_id` holds counts only. 4 new tests. `.env.example` is edited by hand by Cindy: the keys are `APP_ENV`, `MAIL_PROVIDER`, `SEND_LEASE_SECONDS`, `SEND_DEADLINE_S`, all blank.
 
 ### 2026-12-21 — 1.5 follow-up (#66), real-send check result
 
@@ -703,7 +703,7 @@ export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox_127
 export APP_ENV=development
 export DEFAULT_ORG_ID=demo
 export MAIL_PROVIDER=gmail
-export DEV_REVIEWER_HEADER_ENABLED=true
+export SUPABASE_URL=https://<project-ref>.supabase.co
 export LLM_PROVIDER=openai
 export OPENAI_BASE_URL=https://api.groq.com/openai/v1
 export OPENAI_MODEL=openai/gpt-oss-20b
@@ -767,7 +767,7 @@ Expect `draft_id=… expected_version=1`. Put that id in the first line:
 
 ```
 DRAFT=PASTE_DRAFT_ID
-H=(-H 'X-Dev-Reviewer: cindy' -H 'X-Dev-Org: demo' -H 'Content-Type: application/json')
+H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')   # a token: deploy.md section 7
 URL=http://127.0.0.1:8000/drafts/$DRAFT
 SAFE='{outcome,reason,detail,status:.draft.status,version:.draft.version,attempts:.draft.send_attempts,has_provider_id:(.draft.provider_message_id!=null)}'
 ```

@@ -38,8 +38,8 @@ def health() -> dict[str, str]:
 
 
 def create_app(settings: Settings) -> FastAPI:
-    """The review API, or with DEMO_MODE=true only the public demo: the review API with its dev
-    identity, and the API's own documentation pages, are then not there at all (ADR 0015)."""
+    """The review API, or with DEMO_MODE=true only the public demo: the review API and the API's own
+    documentation pages are then not there at all (ADR 0015)."""
     title = "AI Inbox & Document Assistant"
 
     @asynccontextmanager

@@ -12,7 +12,18 @@ from app.config import Settings
 from app.db.models import AuditLog, ContactMemory
 from app.domain.memory import contact_key
 from tests.factories import ORG, OTHER_ORG, add_contact, audit_rows
-from tests.test_api import H_OTHER, H, _call, client, provider, settings_box  # noqa: F401
+from tests.signin import ANA, SUPABASE
+from tests.test_api import (  # noqa: F401
+    ANY_ENV,
+    BAD_HEADERS,
+    H_OTHER,
+    OLD_HEADERS,
+    H,
+    _call,
+    client,
+    provider,
+    settings_box,
+)
 from tests.test_memory import SENDER, add_message
 
 ENDPOINTS = [
@@ -31,26 +42,23 @@ def make(client, session, text="Prefers phone calls", org=ORG, headers=H):  # no
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
-@pytest.mark.parametrize(
-    "headers",
-    [{}, {"X-Dev-Reviewer": "ana"}, {"X-Dev-Org": ORG}, {"X-Dev-Reviewer": "a@b.com", "X-Dev-Org": ORG}],
-)
+@pytest.mark.parametrize("headers", BAD_HEADERS)
 def test_missing_or_invalid_identity_is_401(client, session, method, path, body, headers):  # noqa: F811
     assert _call(client, method, path, body, uuid.uuid4(), headers).status_code == 401
     assert session.scalars(select(ContactMemory)).all() == []
 
 
-@pytest.mark.parametrize("env", [{"DEV_REVIEWER_HEADER_ENABLED": ""}, {"APP_ENV": "production"}])
-def test_identity_fails_closed(client, settings_box, env):  # noqa: F811
-    settings_box["settings"] = Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "true", **env})
-    assert client.get("/memories", headers=H).status_code == 401
+@pytest.mark.parametrize("env", ANY_ENV)
+def test_the_old_headers_are_401_in_every_environment(client, settings_box, env):  # noqa: F811
+    settings_box["settings"] = Settings.from_env({"SUPABASE_URL": SUPABASE, **env})
+    assert client.get("/memories", headers=OLD_HEADERS).status_code == 401
 
 
 def test_add_then_list_shows_the_source_and_never_an_address(client, session):  # noqa: F811
     msg, created = make(client, session)
     assert created.status_code == 201
     body = created.json()
-    assert (body["source"], body["version"], body["created_by"]) == ("manual", 1, "reviewer:ana")
+    assert (body["source"], body["version"], body["created_by"]) == ("manual", 1, f"reviewer:{ANA}")
     assert body["contact_key"] == contact_key(ORG, SENDER)
     assert SENDER not in created.text
     listed = client.get("/memories", headers=H, params={"contact_key": body["contact_key"]})

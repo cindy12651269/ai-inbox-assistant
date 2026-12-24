@@ -25,15 +25,8 @@ def test_default_token_path_is_gitignored_dir():
     assert DEFAULT_TOKEN_PATH.parent.name == ".secrets"
 
 
-def test_dev_identity_fails_closed():
+def test_mail_provider_and_send_lease_settings():
     import pytest
-
-    assert not Settings.from_env({}).dev_identity_allowed
-    assert not Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "1"}).dev_identity_allowed
-    assert Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "true"}).dev_identity_allowed
-    assert Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "TRUE"}).dev_identity_allowed
-    prod = {"DEV_REVIEWER_HEADER_ENABLED": "true", "APP_ENV": "Production"}
-    assert not Settings.from_env(prod).dev_identity_allowed
 
     assert Settings.from_env({}).mail_provider == "fake"
     assert Settings.from_env({"MAIL_PROVIDER": "gmail"}).mail_provider == "gmail"

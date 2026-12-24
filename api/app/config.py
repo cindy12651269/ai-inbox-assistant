@@ -48,11 +48,8 @@ class Settings:
     # Knowledge-base embeddings: EMBEDDING_PROVIDER=ollama|baseline (app.llm.embeddings).
     embedding_provider: str | None = None
     ollama_embedding_model: str | None = None
-    # Review API identity. TEMPORARY until task 2.2 (Supabase Auth): the reviewer and org come from
-    # the X-Dev-Reviewer / X-Dev-Org headers, accepted only when DEV_REVIEWER_HEADER_ENABLED=true
-    # and APP_ENV is not production. Fails closed otherwise.
+    # "production" turns on the database role check and requires SUPABASE_URL (app.main).
     app_env: str = "development"
-    dev_reviewer_header_enabled: bool = False
     # The Supabase project whose sign-ins the review API accepts, e.g. https://abc.supabase.co.
     supabase_url: str | None = None
     # MAIL_PROVIDER=fake|gmail for the send layer. Gmail must be chosen explicitly.
@@ -110,7 +107,6 @@ class Settings:
             embedding_provider=(_env(env, "EMBEDDING_PROVIDER") or "").lower() or None,
             ollama_embedding_model=_env(env, "OLLAMA_EMBEDDING_MODEL"),
             app_env=(_env(env, "APP_ENV") or "development").lower(),
-            dev_reviewer_header_enabled=(_env(env, "DEV_REVIEWER_HEADER_ENABLED") or "").lower() == "true",
             supabase_url=_supabase_url(env),
             mail_provider=_choice(env, "MAIL_PROVIDER", ("fake", "gmail"), "fake"),
             send_lease_s=_send_lease(env),
@@ -133,11 +129,6 @@ class Settings:
             if _env(env, "DEMO_PROXY_HOPS") == "0"
             else _positive_int(env, "DEMO_PROXY_HOPS", 0),
         )
-
-    @property
-    def dev_identity_allowed(self) -> bool:
-        """The dev reviewer header is honoured only when explicitly enabled, and never in production."""
-        return self.dev_reviewer_header_enabled and self.app_env != "production"
 
     def __repr__(self) -> str:
         # Never print the API key, e.g. in a traceback or a log line.

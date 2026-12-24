@@ -1,6 +1,6 @@
 """Contact memory API (task 1.8, ADR 0020): view, add, edit and delete what we remember.
 
-Same dev reviewer identity and org scoping as the drafts API: another org's memory is 404. A
+Same signed-in reviewer and org scoping as the drafts API: another org's memory is 404. A
 contact is named by its `contact_key`, never by address, and a new memory finds its contact from a
 message of the org. Edits and deletes need the version the caller read; a stale one is 409. Not
 mounted in the public demo.
