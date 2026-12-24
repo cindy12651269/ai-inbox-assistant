@@ -49,9 +49,8 @@ send_failed  ─confirm_sent─▶ sent        (the message was found after all)
   - Who acknowledged which flag against which body hash is stored in `drafts.flag_acks` and in a `draft.flags_acknowledged` audit row.
 - **Optimistic locking.** Every write is `UPDATE … WHERE id, org_id, version = :expected, status = :from` and bumps `version`.
   - Of two reviewers, the database lets one through. The other gets 409, unless it asked for exactly what already happened (a repeated approve, or the same edit): that is a 200 no-op with no audit row.
-- **Dev identity (temporary until 2.2).** `X-Dev-Reviewer` and `X-Dev-Org` are required on every endpoint, because the org comes from them.
-  - Fails closed: 401 unless `DEV_REVIEWER_HEADER_ENABLED=true` (exactly) and `APP_ENV` is not `production`.
-  - Values must be slugs or UUIDs with no PII, because they are stored unmasked in audit refs.
+- **Identity.** Every endpoint needs one, because the org comes from it. Since task 2.2 it is a Supabase sign-in ([ADR 0025](0025-tenant-isolation.md)).
+  - Reviewer and org ids must be free of PII, because they are stored unmasked in audit refs.
 - **Org isolation.** Every query filters `org_id`. Another org's draft is 404, never 403, so existence does not leak.
 
 ### Send layer (`app/send/service.py`): the only caller of `provider.send`

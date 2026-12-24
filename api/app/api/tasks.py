@@ -1,6 +1,6 @@
 """Tasks API (task 1.9, ADR 0022): list, add and change tasks.
 
-Same dev reviewer identity and org scoping as the other review endpoints: another org's task is
+Same signed-in reviewer and org scoping as the other review endpoints: another org's task is
 404. A change needs the version the caller read; a stale one is 409. There is no delete. Not
 mounted in the public demo.
 """

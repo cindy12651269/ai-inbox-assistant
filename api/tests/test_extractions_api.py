@@ -14,7 +14,18 @@ from app.db.models import Document, Extraction
 from app.domain.documents import MAX_DOCUMENT_BYTES
 from app.domain.extraction import FIELD_NAMES
 from tests.factories import NOW, ORG, OTHER_ORG, add_extraction, audit_rows
-from tests.test_api import H_OTHER, H, _call, client, provider, settings_box  # noqa: F401
+from tests.signin import ANA, SUPABASE
+from tests.test_api import (  # noqa: F401
+    ANY_ENV,
+    BAD_HEADERS,
+    H_OTHER,
+    OLD_HEADERS,
+    H,
+    _call,
+    client,
+    provider,
+    settings_box,
+)
 
 ENDPOINTS = [
     ("get", "/extractions", None),
@@ -36,22 +47,19 @@ def untouched(session, x) -> bool:
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
-@pytest.mark.parametrize(
-    "headers",
-    [{}, {"X-Dev-Reviewer": "ana"}, {"X-Dev-Org": ORG}, {"X-Dev-Reviewer": "a@b.com", "X-Dev-Org": ORG}],
-)
+@pytest.mark.parametrize("headers", BAD_HEADERS)
 def test_missing_or_invalid_identity_is_401(client, session, method, path, body, headers):  # noqa: F811
     x = add_extraction(session)
     assert _call(client, method, path, body, x.id, headers).status_code == 401
     assert untouched(session, x)
 
 
-@pytest.mark.parametrize("env", [{"DEV_REVIEWER_HEADER_ENABLED": ""}, {"APP_ENV": "production"}])
+@pytest.mark.parametrize("env", ANY_ENV)
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
-def test_identity_fails_closed(client, session, settings_box, env, method, path, body):  # noqa: F811
-    settings_box["settings"] = Settings.from_env({"DEV_REVIEWER_HEADER_ENABLED": "true", **env})
+def test_the_old_headers_are_401_in_every_environment(client, session, settings_box, env, method, path, body):  # noqa: F811
+    settings_box["settings"] = Settings.from_env({"SUPABASE_URL": SUPABASE, **env})
     x = add_extraction(session)
-    assert _call(client, method, path, body, x.id, H).status_code == 401
+    assert _call(client, method, path, body, x.id, OLD_HEADERS).status_code == 401
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS[1:])
@@ -118,7 +126,7 @@ def test_approve_then_correct_then_reject_over_http(client, session):  # noqa: F
     r = client.post(f"{url}/correct", headers=H, json=body)
     assert r.status_code == 200 and r.json()["changed"] is True
     out = r.json()["extraction"]
-    assert (out["status"], out["version"], out["reviewed_by"]) == ("corrected", 2, "reviewer:ana")
+    assert (out["status"], out["version"], out["reviewed_by"]) == ("corrected", 2, f"reviewer:{ANA}")
     assert client.post(f"{url}/correct", headers=H, json=body).json()["changed"] is False
     r = client.post(f"{url}/reject", headers=H, json={"expected_version": 2, "reason": "no"})
     assert r.status_code == 409
@@ -159,7 +167,7 @@ def test_reopen_over_http(client, session):  # noqa: F811
     r = client.post(url, headers=H, json={"expected_version": 1})
     assert r.status_code == 200 and r.json()["changed"] is True
     out = r.json()["extraction"]
-    assert (out["status"], out["version"], out["reviewed_by"]) == ("needs_review", 2, "reviewer:ana")
+    assert (out["status"], out["version"], out["reviewed_by"]) == ("needs_review", 2, f"reviewer:{ANA}")
     assert client.post(url, headers=H, json={"expected_version": 1}).json()["changed"] is False
     other = add_extraction(session)
     r = client.post(f"/extractions/{other.id}/reopen", headers=H, json={"expected_version": 1})
@@ -192,7 +200,7 @@ def test_download_is_an_attachment_and_audited(client, session, stored, served, 
     assert r.headers["content-security-policy"] == "sandbox"
     session.expire_all()
     [row] = audit_rows(session)
-    assert (row.action, row.actor) == ("document.download", "reviewer:ana")
+    assert (row.action, row.actor) == ("document.download", f"reviewer:{ANA}")
     assert row.payload == {
         "org_id": ORG,
         "extraction_id": str(x.id),

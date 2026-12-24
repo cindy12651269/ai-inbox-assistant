@@ -94,6 +94,16 @@ The public demo needs none of this. The review API accepts Supabase access token
 4. Authentication → Users → add a user with an email and password, confirmed. Use a synthetic address. Copy the User UID.
 5. Note the project URL and the publishable key (`sb_publishable_…`). The app needs no secret or `service_role` key; do not copy one anywhere.
 
+### Check a real sign-in
+
+From the repository root, with Docker running:
+
+```bash
+api/.venv/bin/python scripts/check_sign_in.py
+```
+
+It asks for the project URL, the publishable key and the test user (the password is not shown), makes a fresh local database `inbox_auth`, starts the API as `inbox_app` and prints PASS or FAIL for four requests. Nothing but that local database is used or kept.
+
 ### Try it locally (zsh)
 
 ```bash

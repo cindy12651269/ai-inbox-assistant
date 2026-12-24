@@ -1,6 +1,6 @@
 """Review API (task 1.5): list and read drafts, approve, edit-and-approve, reject, send, reconcile.
 
-Every endpoint needs the dev reviewer identity (see `deps.get_reviewer`) and is scoped to its org:
+Every endpoint needs the signed-in reviewer (see `deps.get_reviewer`) and is scoped to its org:
 another org's draft is 404. Approval never sends; only POST /drafts/{id}/send does.
 """
 

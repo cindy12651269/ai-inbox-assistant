@@ -18,6 +18,7 @@ from app.services import tasks as tasks_svc
 from app.services.notify import notify_task
 from app.services.triage import triage_message
 from tests.factories import ORG, audit_rows
+from tests.signin import SUPABASE
 from tests.test_api import H, client, provider, settings_box  # noqa: F401
 from tests.test_memory import add_message
 from tests.test_triage_flow import DRAFT_OK, ScriptedLLM, _deps
@@ -279,7 +280,7 @@ def test_adding_a_task_over_http_notifies_once_without_the_title(client, setting
     slack = Stub()
     settings_box["settings"] = Settings.from_env(
         {
-            "DEV_REVIEWER_HEADER_ENABLED": "true",
+            "SUPABASE_URL": SUPABASE,
             "APP_BASE_URL": "https://inbox.example.com",
         }
     )

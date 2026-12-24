@@ -4,13 +4,12 @@ The keys are made here; nothing reaches the network."""
 
 from __future__ import annotations
 
-import json
+import re
 import time
 import uuid
+from datetime import UTC, datetime
 
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import make_url
@@ -18,7 +17,7 @@ from sqlalchemy.exc import ProgrammingError
 
 from app.api import deps
 from app.auth import tokens
-from app.auth.tokens import InvalidToken, KeysUnavailable, TokenVerifier
+from app.auth.tokens import InvalidToken, KeysUnavailable
 from app.cli import create_org
 from app.config import Settings
 from app.db.models import AuditLog, DraftRecord, Member, Org
@@ -29,46 +28,19 @@ from app.services import orgs
 from tests.factories import NOW, add_draft
 from tests.pg import URL as PG_URL
 from tests.pg import drop_everything, empty_database, needs_postgres
-
-SUPABASE = "https://project.supabase.test"
-ISSUER = f"{SUPABASE}/auth/v1"
-ANA, BEN, NOBODY = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-EC_KEY = ec.generate_private_key(ec.SECP256R1())
-RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-OTHER_KEY = ec.generate_private_key(ec.SECP256R1())
-
-
-def _jwk(key, kid: str, algorithm: str) -> dict:
-    cls = jwt.algorithms.ECAlgorithm if algorithm == "ES256" else jwt.algorithms.RSAAlgorithm
-    return {**json.loads(cls.to_jwk(key.public_key())), "kid": kid, "alg": algorithm, "use": "sig"}
-
-
-JWKS = {"keys": [_jwk(EC_KEY, "ec", "ES256"), _jwk(RSA_KEY, "rsa", "RS256")]}
-
-
-def token(sub=ANA, *, key=EC_KEY, algorithm="ES256", kid="ec", drop=(), **claims) -> str:
-    body = {"sub": str(sub), "iss": ISSUER, "aud": "authenticated", "exp": int(time.time()) + 600}
-    body.update(claims)
-    for name in drop:
-        del body[name]
-    return jwt.encode(body, key, algorithm=algorithm, headers={"kid": kid})
-
-
-class Keys:
-    """A stand-in for the JWKS endpoint."""
-
-    def __init__(self) -> None:
-        self.document, self.down, self.fetches, self.now = JWKS, False, 0, 1000.0
-
-    def fetch(self, url: str) -> dict:
-        assert url == f"{ISSUER}/.well-known/jwks.json"
-        self.fetches += 1
-        if self.down:
-            raise OSError("unreachable")
-        return self.document
-
-    def verifier(self) -> TokenVerifier:
-        return TokenVerifier(SUPABASE, fetch=self.fetch, clock=lambda: self.now)
+from tests.signin import (
+    ANA,
+    BEN,
+    EC_KEY,
+    NOBODY,
+    OTHER_KEY,
+    RSA_KEY,
+    SUPABASE,
+    Keys,
+    bearer,
+    jwk,
+    token,
+)
 
 
 @pytest.mark.parametrize("key, algorithm, kid", [(EC_KEY, "ES256", "ec"), (RSA_KEY, "RS256", "rsa")])
@@ -84,7 +56,7 @@ BAD = {
     "unaccepted algorithm": lambda: token(key=RSA_KEY, algorithm="RS512", kid="rsa"),
     "wrong issuer": lambda: token(iss="https://evil.supabase.test/auth/v1"),
     "wrong audience": lambda: token(aud="anon"),
-    "expired": lambda: token(exp=int(time.time()) - 1),
+    "expired": lambda: token(exp=int(time.time()) - 60),
     "no exp": lambda: token(drop=["exp"]),
     "no sub": lambda: token(drop=["sub"]),
     "no iss": lambda: token(drop=["iss"]),
@@ -99,6 +71,24 @@ BAD = {
 def test_a_bad_token_is_refused(kind):
     with pytest.raises(InvalidToken):
         Keys().verifier().user_id(BAD[kind]())
+
+
+@pytest.mark.parametrize("seconds_past, accepted", [(9, True), (11, False)])
+def test_expiry_allows_ten_seconds_of_clock_difference(monkeypatch, seconds_past, accepted):
+    now = int(time.time())
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(now, tz or UTC)
+
+    monkeypatch.setattr("jwt.api_jwt.datetime", Frozen)
+    expired = token(exp=now - seconds_past)
+    if accepted:
+        assert Keys().verifier().user_id(expired) == ANA
+    else:
+        with pytest.raises(InvalidToken):
+            Keys().verifier().user_id(expired)
 
 
 def test_keys_are_cached_and_unknown_ids_cannot_force_fetches():
@@ -120,7 +110,7 @@ def test_a_rotated_key_is_picked_up():
     keys = Keys()
     verifier = keys.verifier()
     verifier.user_id(token())
-    keys.document = {"keys": [_jwk(OTHER_KEY, "new", "ES256")]}
+    keys.document = {"keys": [jwk(OTHER_KEY, "new", "ES256")]}
     keys.now += tokens.MIN_REFETCH_S
     assert verifier.user_id(token(key=OTHER_KEY, kid="new")) == ANA
 
@@ -142,7 +132,7 @@ def test_unreachable_keys_refuse_and_stale_keys_are_not_used():
 
 def test_private_or_unusable_entries_are_ignored():
     keys = Keys()
-    good = _jwk(EC_KEY, "ec", "ES256")
+    good = jwk(EC_KEY, "ec", "ES256")
     keys.document = {"keys": [{**good, "d": "AAAA"}, {**good, "use": "enc"}, {"kty": "oct", "kid": "ec"}]}
     with pytest.raises(InvalidToken):
         keys.verifier().user_id(token())
@@ -167,10 +157,6 @@ def _client(factory, keys: Keys, **env: str) -> TestClient:
         deps.get_clock: lambda: lambda: NOW,
     }
     return TestClient(app)
-
-
-def _bearer(sub=ANA, **claims) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token(sub, **claims)}"}
 
 
 def _two_orgs(factory) -> dict[str, str]:
@@ -213,7 +199,7 @@ def api(request, engine):
 def test_a_member_sees_only_their_org_whatever_else_they_send(api):
     client, drafts, _ = api
     sent = {
-        **_bearer(user_metadata={"org_id": "globex"}, org_id="globex"),
+        **bearer(user_metadata={"org_id": "globex"}, org_id="globex"),
         "X-Dev-Org": "globex",
         "X-Dev-Reviewer": "ben",
         "X-Org-Id": "globex",
@@ -233,7 +219,7 @@ def test_a_member_sees_only_their_org_whatever_else_they_send(api):
 def test_a_review_is_recorded_under_the_user_and_org(api):
     client, drafts, owner = api
     response = client.post(
-        f"/drafts/{drafts['acme']}/approve", json={"expected_version": 1}, headers=_bearer()
+        f"/drafts/{drafts['acme']}/approve", json={"expected_version": 1}, headers=bearer()
     )
     assert response.status_code == 200, response.text
     with owner() as s:
@@ -244,8 +230,8 @@ def test_a_review_is_recorded_under_the_user_and_org(api):
 
 def test_no_membership_bad_token_and_no_token(api):
     client, _, _ = api
-    assert client.get("/drafts", headers=_bearer(NOBODY)).status_code == 403
-    refused = client.get("/drafts", headers=_bearer(aud="anon"))
+    assert client.get("/drafts", headers=bearer(NOBODY)).status_code == 403
+    refused = client.get("/drafts", headers=bearer(aud="anon"))
     assert refused.status_code == 401 and refused.headers["www-authenticate"] == "Bearer"
     assert client.get("/drafts").status_code == 401
     assert client.get("/drafts", headers={"Authorization": "Basic abc"}).status_code == 401
@@ -255,13 +241,36 @@ def test_unreachable_keys_deny_the_request(engine):
     keys = Keys()
     keys.down = True
     client = _client(make_sessionmaker(engine), keys)
-    assert client.get("/drafts", headers=_bearer()).status_code == 503
+    assert client.get("/drafts", headers=bearer()).status_code == 503
 
 
-def test_a_token_is_never_ignored_in_favour_of_dev_headers(engine):
-    client = _client(make_sessionmaker(engine), Keys(), DEV_REVIEWER_HEADER_ENABLED="true")
-    headers = {**_bearer(exp=1), "X-Dev-Reviewer": "ana", "X-Dev-Org": "acme"}
-    assert client.get("/drafts", headers=headers).status_code == 401
+OLD_HEADERS = {"X-Dev-Reviewer": "ana", "X-Dev-Org": "acme"}
+
+
+@pytest.mark.parametrize("supabase", [SUPABASE, ""])
+@pytest.mark.parametrize("app_env", [None, "", "development", "production"])
+def test_every_review_endpoint_needs_a_valid_token_and_ignores_the_old_headers(engine, app_env, supabase):
+    env = {"SUPABASE_URL": supabase, "DEV_REVIEWER_HEADER_ENABLED": "true"}
+    if app_env is not None:
+        env["APP_ENV"] = app_env
+    client = _client(make_sessionmaker(engine), Keys(), **env)
+    if not supabase:  # nothing to check a token against
+        del client.app.dependency_overrides[deps.get_verifier]
+    operations = [
+        (method, path)
+        for path, item in client.app.openapi()["paths"].items()
+        for method in item
+        if path != "/health"
+    ]
+    assert len(operations) > 20
+    refused = [{}, OLD_HEADERS, {**OLD_HEADERS, **bearer(exp=1)}, {"Authorization": "Basic abc"}]
+    if not supabase:
+        refused.append(bearer())
+    for method, path in operations:
+        url = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path)
+        for headers in refused:
+            response = client.request(method, url, headers=headers, json={})
+            assert response.status_code == 401, (method, path, headers.keys())
 
 
 @needs_postgres

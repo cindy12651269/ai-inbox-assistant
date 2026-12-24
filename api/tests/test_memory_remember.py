@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.db.models import AuditLog, ContactMemory, DraftRecord
 from app.domain.memory import contact_key
 from tests.factories import ORG, SENDER, add_draft, audit_rows
+from tests.signin import ANA
 from tests.test_api import H, client, provider, settings_box  # noqa: F401
 
 EDIT = {"expected_version": 1, "body": "Thanks for your message, our team has noted it."}
@@ -34,7 +35,7 @@ def test_remember_is_stored_with_the_draft_as_its_source_in_the_same_transaction
     assert r.status_code == 200
     [m] = memories(session)
     assert (m.source, m.source_ref, m.org_id, m.text) == ("review_edit", draft.id, ORG, note)
-    assert m.contact_key == contact_key(ORG, SENDER) and m.created_by == "reviewer:ana"
+    assert m.contact_key == contact_key(ORG, SENDER) and m.created_by == f"reviewer:{ANA}"
     [created] = audit_rows(session, "memory.create")
     assert created.payload["source"] == "review_edit" and note not in str(created.payload)
     assert len(audit_rows(session, "draft.edit")) == 1
