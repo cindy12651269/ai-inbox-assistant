@@ -10,3 +10,25 @@ export function apiUrl(env: Record<string, string | undefined> = process.env): s
   }
   return url.origin;
 }
+
+/** The Supabase project that signs reviewers in. Server only, like `API_URL`. Only the
+ * publishable key belongs here: a secret or service_role key is refused. */
+export function supabaseConfig(env: Record<string, string | undefined> = process.env) {
+  const url = env.SUPABASE_URL?.trim().replace(/\/$/, "");
+  const key = env.SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (!url || !URL.canParse(url) || !key) {
+    throw new Error("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be set");
+  }
+  if (key.startsWith("sb_secret_") || role(key) === "service_role") {
+    throw new Error("SUPABASE_PUBLISHABLE_KEY holds a secret key; use the publishable one");
+  }
+  return { url, key };
+}
+
+function role(key: string): string | undefined {
+  try {
+    return JSON.parse(atob(key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role;
+  } catch {
+    return undefined;
+  }
+}

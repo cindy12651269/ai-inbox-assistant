@@ -12,13 +12,13 @@ describe("Content-Security-Policy", () => {
     expect(policy).toContain("frame-ancestors 'none'");
   });
 
-  it("is on every response, with a new nonce each time", () => {
-    const nonce = () =>
-      proxy(new NextRequest("http://localhost/"))
+  it("is on every response, with a new nonce each time", async () => {
+    const nonce = async () =>
+      (await proxy(new NextRequest("http://localhost/")))
         .headers.get("Content-Security-Policy")
         ?.match(/'nonce-([^']+)'/)?.[1];
-    const first = nonce();
+    const first = await nonce();
     expect(first).toBeTruthy();
-    expect(nonce()).not.toBe(first);
+    expect(await nonce()).not.toBe(first);
   });
 });

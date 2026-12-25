@@ -143,3 +143,7 @@ A malformed body to the drafts, extractions, memories or tasks endpoints is now 
 ### 2026-12-25 — 2.1 part 4: web scaffold
 
 `web/` is a Next.js app (App Router, Tailwind, shadcn/ui, Node 24, exact versions, lockfile) with a nonce-based Content-Security-Policy, a lint ban on raw HTML, a server-only `API_URL` and Vitest tests; CI has a `web` job ([ADR 0026](../decisions/0026-server-side-access.md)). No sign-in and no API call yet. TypeScript 6 and ESLint 9, not the newest majors: Next.js's lint rules do not support TypeScript 7 or ESLint 10.
+
+### 2026-12-25 — 2.1 part 5: sign-in
+
+The web app signs in with email and password, keeps the session in HttpOnly cookies, shows org, role and mail mode from `GET /me`, sends 401 to sign-in with a same-site `next`, and shows clear 403 and 503 messages. `python -m app.cli.local_web` runs the API on its own local database `inbox_web`. Tests: `web/tests/session.test.ts` (two users, cookies, refresh, sign-out), `next-path.test.ts` and `api/tests/test_local_web.py`. No migration, `render.yaml` unchanged. The browser end-to-end test is part 6.

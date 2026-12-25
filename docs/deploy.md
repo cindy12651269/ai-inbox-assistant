@@ -104,6 +104,8 @@ api/.venv/bin/python scripts/check_sign_in.py
 
 It asks for the project URL, the publishable key and the test user (the password is not shown), makes a fresh local database `inbox_auth`, starts the API as `inbox_app` and prints PASS or FAIL for four requests. Nothing but that local database is used or kept.
 
+For the web app, `python -m app.cli.local_web` does the local setup ([web/README.md](../web/README.md)); it runs the API as `inbox_app`, so row level security applies.
+
 ### Try it locally (zsh)
 
 ```bash
