@@ -10,18 +10,20 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import KbChunk, KbDocument
 from app.domain.ids import is_valid_org_id
-from app.domain.kb import check_source, content_hash, prepare_chunks
+from app.domain.kb import check_source, content_hash, has_room, prepare_chunks
 from app.llm.embeddings import Embedder
 
 EMBED_BATCH = 32
 ACTOR = "system:kb"
+# The first key of a two-key advisory lock, so it cannot meet the demo's one-key lock.
+_LOCK_CLASS = 0x4B42
 
 
 class KbNotFound(LookupError):
@@ -30,6 +32,14 @@ class KbNotFound(LookupError):
 
 class KbConflict(RuntimeError):
     """Another run stored the same file at the same moment. Run it again."""
+
+
+class KbFull(RuntimeError):
+    """The org has as many documents as it may; only a replacement would be taken."""
+
+
+class EmbeddingFailed(RuntimeError):
+    """The model call failed. Its type is in the `embedding.call` row."""
 
 
 @dataclass(frozen=True)
@@ -46,6 +56,20 @@ def _check_org(org_id: str) -> None:
 
 def _document(org_id: str, source: str):
     return select(KbDocument).where(KbDocument.org_id == org_id, KbDocument.source == source)
+
+
+def _check_room(session: Session, org_id: str, limit: int) -> None:
+    count = session.scalar(select(func.count()).select_from(KbDocument).where(KbDocument.org_id == org_id))
+    if not has_room(count, replacing=False, limit=limit):
+        session.rollback()
+        raise KbFull(f"the knowledge base is full: at most {limit} documents")
+
+
+def _lock_org(session: Session, org_id: str) -> None:
+    """Until the transaction ends, so that of two new documents only one is counted at a time."""
+    if session.get_bind().dialect.name == "postgresql":
+        statement = text("SELECT pg_advisory_xact_lock(:class, hashtext(:org))")
+        session.execute(statement, {"class": _LOCK_CLASS, "org": org_id})
 
 
 def _is_current(session: Session, document: KbDocument, sha256: str, model: str) -> bool:
@@ -92,9 +116,22 @@ def _embed(
     return vectors
 
 
-def ingest(session: Session, embedder: Embedder, *, org_id: str, source: str, content: bytes) -> IngestResult:
+def ingest(
+    session: Session,
+    embedder: Embedder,
+    *,
+    org_id: str,
+    source: str,
+    content: bytes,
+    actor: str = ACTOR,
+    max_documents: int | None = None,
+) -> IngestResult:
     """Add the file, or replace the org's document of the same name. A file whose masked text and
-    embedding model are unchanged is left alone, with no model call."""
+    embedding model are unchanged is left alone, with no model call.
+
+    With `max_documents`, a new name is refused (KbFull) when the org has that many: once before the
+    model is called, and again under the org's lock, in the transaction that stores it. `actor` is
+    who the `kb.ingest` row names."""
     _check_org(org_id)
     check_source(source)
     chunks = prepare_chunks(content)
@@ -106,16 +143,26 @@ def ingest(session: Session, embedder: Embedder, *, org_id: str, source: str, co
         session.rollback()
         return result
     document_id = existing.id if existing is not None else uuid.uuid4()
+    if existing is None and max_documents is not None:
+        _check_room(session, org_id, max_documents)
     session.rollback()  # no transaction is open during the model calls
 
-    vectors = _embed(session, embedder, chunks, org_id, document_id)
     try:
+        vectors = _embed(session, embedder, chunks, org_id, document_id)
+    except Exception as exc:
+        session.rollback()
+        raise EmbeddingFailed("the text could not be embedded") from exc
+    try:
+        if max_documents is not None:
+            _lock_org(session, org_id)
         # Locked, so two replacements of one document run one after the other.
         document = session.scalar(
             _document(org_id, source).with_for_update().execution_options(populate_existing=True)
         )
         replaced = 0
         if document is None:
+            if max_documents is not None:
+                _check_room(session, org_id, max_documents)
             outcome = "created"
             document = KbDocument(id=document_id, org_id=org_id, source=source, sha256=sha256)
             session.add(document)
@@ -137,7 +184,7 @@ def ingest(session: Session, embedder: Embedder, *, org_id: str, source: str, co
         )
         record(
             session,
-            actor=ACTOR,
+            actor=actor,
             action="kb.ingest",
             entity=f"kb_document:{document.id}",
             refs={
