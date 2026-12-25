@@ -60,3 +60,33 @@ npm run build && npm run e2e
 ```
 
 Ports 3100, 8100 and 54321 must be free.
+
+## Try every send outcome by hand
+
+This needs no Supabase project: it is the browser tests' stand-in, with fake mail. From the
+repository root:
+
+```sh
+docker compose up -d db
+(cd api && .venv/bin/python -m tests.e2e_server)        # terminal 1: drops and remakes inbox_e2e
+```
+
+```sh
+cd web                                                  # terminal 2
+export API_URL=http://127.0.0.1:8100 SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_PUBLISHABLE_KEY=sb_publishable_e2e
+npm run build && npm run start                          # these win over .env.local
+```
+
+Sign in at <http://localhost:3000> as `owner@example.com` with `e2e-only-password`. Approve a draft,
+then use **Send…**. The API's clock starts at 12:00 UTC. In a third terminal, before a send:
+
+```sh
+steer() { curl -s -o /dev/null -w '%{http_code}\n' -d "$2" http://127.0.0.1:54321/test/$1; }  # 204 is good
+steer fail-next '{"mode":"rejected"}'            # send failed; it can be sent again
+steer fail-next '{"mode":"timeout_after_send"}'  # unknown; Reconcile finds it
+steer fail-next '{"mode":"timeout_not_sent"}'    # unknown; Reconcile does not find it
+steer advance '{"seconds":700}'                  # then "It was not sent" is accepted
+steer advance '{"seconds":36000}'                # 22:00: quiet hours defer (-36000 to go back)
+```
+
+The digest from `newsletter@example.net` has no consent, so its send is blocked.

@@ -22,6 +22,9 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
     );
   }
   const { message, category, urgency, model } = draft.data;
+  const me = await read<{ mail_provider: string }>("/me");
+  // If it cannot be told, say mail is real: the safe way to be wrong.
+  const realMail = !me.ok || me.data.mail_provider !== "fake";
   return (
     <>
       <Link href={`/messages/${message.id}`} className="text-sm underline">
@@ -37,7 +40,7 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
         <summary>The message</summary>
         <p className="mt-2 break-words whitespace-pre-wrap">{message.body}</p>
       </details>
-      <Review key={draft.data.id} initial={draft.data} />
+      <Review key={draft.data.id} initial={draft.data} realMail={realMail} />
     </>
   );
 }

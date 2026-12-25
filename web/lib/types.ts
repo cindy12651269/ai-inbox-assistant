@@ -39,5 +39,8 @@ export type DraftDetail = {
   guardrail_reasons: string[];
   cited_passages: { id: string | null; source: string | null; text: string | null }[];
   rejection_reason: string | null;
+  reply_subject: string;
+  send_error: string | null;
+  sent_at: string | null;
   message: { id: string; sender: string; subject: string; body: string; received_at: string };
 };

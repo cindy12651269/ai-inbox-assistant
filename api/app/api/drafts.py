@@ -21,6 +21,7 @@ from app.db.models import DraftRecord, Message
 from app.domain.drafts import MAX_REJECTION_REASON, DraftStatus
 from app.domain.guardrail import MAX_BODY_CHARS
 from app.domain.memory import MAX_TEXT as MAX_MEMORY_TEXT
+from app.domain.sending import reply_subject
 from app.send import service as send_service
 from app.services import review
 from app.services.review import utc
@@ -107,6 +108,7 @@ class DraftDetail(BaseModel):
     provider_message_id: str | None
     send_error: str | None
     created_at: datetime
+    reply_subject: str  # the subject a send would use, for the confirmation
     message: MessageOut
 
 
@@ -156,6 +158,7 @@ def _detail(draft: DraftRecord, message: Message) -> DraftDetail:
         provider_message_id=draft.provider_message_id,
         send_error=draft.send_error,
         created_at=utc(draft.created_at),
+        reply_subject=reply_subject(message.subject),
         message=MessageOut(
             id=message.id,
             sender=message.sender,

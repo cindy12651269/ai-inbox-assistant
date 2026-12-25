@@ -8,6 +8,12 @@ It drops and remakes the database `inbox_e2e` (nothing else) on the Postgres of 
 or the Compose one, seeds it as `local_web` does, and serves the real API with fake mail and the
 baseline models. Tokens are signed with the test key and checked against it, so no Supabase project
 is involved. The stand-in signs in the made-up users below and nobody else.
+
+The API's clock starts at 12:00 UTC today, so that quiet hours do not depend on when the tests run.
+Two calls on the stand-in's port steer what a browser cannot:
+
+    POST /test/fail-next  {"mode": "rejected" | "timeout_not_sent" | "timeout_after_send"}
+    POST /test/advance    {"seconds": 700}     (negative goes back)
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ import os
 import threading
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -26,6 +33,8 @@ from sqlalchemy.engine import make_url
 from app.api import deps
 from app.auth.tokens import TokenVerifier
 from app.cli import local_web
+from app.mail.fake import FAILURE_MODES
+from app.send import providers
 from tests.signin import JWKS, SUPABASE, token
 
 API_PORT, AUTH_PORT = 8100, 54321
@@ -37,6 +46,16 @@ USERS = {
     "owner@example.com": OWNER,
     "stranger@example.com": uuid.UUID("e2e0b0b0-0000-4000-8000-00000000000b"),  # in no org
 }
+
+
+class Clock:
+    offset = datetime.now(UTC).replace(hour=12, minute=0) - datetime.now(UTC)
+
+    def now(self) -> datetime:
+        return datetime.now(UTC) + self.offset
+
+
+clock = Clock()
 
 
 def session(email: str) -> dict:
@@ -52,12 +71,21 @@ def session(email: str) -> dict:
 
 
 class Auth(BaseHTTPRequestHandler):
-    """The three calls the web app makes: password sign-in, refresh and sign-out."""
+    """The three calls the web app makes: password sign-in, refresh and sign-out. And the two that
+    steer a test."""
 
     def do_POST(self) -> None:
         url = urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length) or b"{}")
+        if url.path == "/test/advance":
+            clock.offset += timedelta(seconds=body["seconds"])
+            return self.answer(204)
+        if url.path == "/test/fail-next":
+            if body.get("mode") not in FAILURE_MODES[:3]:  # not the one that kills the process
+                return self.answer(422)
+            providers._fake().fail_next = body["mode"]
+            return self.answer(204)
         if url.path == "/auth/v1/logout":
             return self.answer(204)
         if url.path != "/auth/v1/token":
@@ -99,6 +127,7 @@ def main() -> None:
 
     verifier = TokenVerifier(SUPABASE, fetch=lambda url: JWKS)
     app.dependency_overrides[deps.get_verifier] = lambda: verifier
+    app.dependency_overrides[deps.get_clock] = lambda: clock.now
     auth = ThreadingHTTPServer(("127.0.0.1", AUTH_PORT), Auth)
     threading.Thread(target=auth.serve_forever, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=API_PORT, log_level="warning")
