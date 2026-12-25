@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.api import deps  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.db.session import make_sessionmaker  # noqa: E402
+from app.domain.sending import reply_subject  # noqa: E402
 from app.mail.fake import FakeMailProvider  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.factories import NOW, ORG, OTHER_ORG, SENDER, add_draft, audit_rows, reload  # noqa: E402
@@ -159,6 +160,7 @@ def test_get_returns_message_flags_and_cited_passages(client, session):
     assert body["guardrail_flags"] == ["amount"] and body["guardrail_reasons"]
     assert body["cited_passages"] == [{"id": "kb-1", "source": "kb/faq.md", "text": "Orders ship in 3 days."}]
     assert body["version"] == 1
+    assert body["reply_subject"] == reply_subject(body["message"]["subject"])
 
 
 def test_approve_requires_acknowledging_flags(client, session):
