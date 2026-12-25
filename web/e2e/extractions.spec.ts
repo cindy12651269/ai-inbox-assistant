@@ -2,13 +2,15 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
-// The seed reads two invoices, both doubtful about the document number. Each test decides one.
+// The seed reads two invoices, and each test decides one. How sure Tesseract is differs between
+// machines: INV-2026-0981 is always doubtful about the document number, INV-2026-1107 may be read
+// without any issue and so skip the queue.
 
 async function openFromMessage(page: Page, subject: string, filename: string) {
   await page.goto("/");
   await page.getByRole("link", { name: subject }).click();
   await page.getByRole("link", { name: filename }).click();
-  await expect(page.getByText("Status: needs review")).toBeVisible();
+  await expect(page.getByText(/^Status: (needs review|validated)$/)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -17,14 +19,11 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 });
 
-test("confidence and issues are shown, the file downloads, a correction is saved", async ({
-  page,
-}) => {
-  await page.getByRole("link", { name: "Extractions" }).click();
-  await expect(page.getByText("document number: low confidence")).toHaveCount(2);
-
+test("confidence is shown, the file downloads, a correction is saved", async ({ page }) => {
   await openFromMessage(page, "Invoice INV-2026-1107", "INV-2026-1107.pdf");
-  await expect(page.getByText("document number: low confidence")).toBeVisible();
+  const reopen = page.getByRole("button", { name: "Reopen for review" });
+  if (await reopen.isVisible()) await reopen.click();
+  await expect(page.getByText("Status: needs review")).toBeVisible();
   await expect(page.getByLabel("document number")).toHaveAccessibleDescription(/Confidence \d+%/);
 
   const [download] = await Promise.all([
@@ -34,19 +33,22 @@ test("confidence and issues are shown, the file downloads, a correction is saved
   expect(download.suggestedFilename()).toMatch(/^document-[0-9a-f-]{36}\.pdf$/);
   expect((await readFile(await download.path())).subarray(0, 5).toString()).toBe("%PDF-");
 
-  await page.getByLabel("document number").fill("INV-2026-1107");
+  await page.getByLabel("document number").fill("INV-2026-1107-A");
   await expect(page.getByRole("button", { name: "Approve as it is" })).toBeDisabled();
   await page.getByRole("button", { name: "Save corrections and approve" }).click();
   await expect(page.getByText("Corrections saved and approved.")).toBeVisible();
   await expect(page.getByText("Status: corrected")).toBeVisible();
-  await expect(page.getByLabel("document number")).toHaveValue("INV-2026-1107");
+  await expect(page.getByLabel("document number")).toHaveValue("INV-2026-1107-A");
 });
 
 test("a blocking issue saves nothing, and a conflict keeps what was typed", async ({
   page,
   context,
 }) => {
+  await page.getByRole("link", { name: "Extractions" }).click();
+  await expect(page.getByText("document number: low confidence")).toBeVisible();
   await openFromMessage(page, "Overdue invoice reminder", "INV-2026-0981.pdf");
+  await expect(page.getByText("document number: low confidence")).toBeVisible();
   const other = await context.newPage();
   await openFromMessage(other, "Overdue invoice reminder", "INV-2026-0981.pdf");
 
