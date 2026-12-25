@@ -139,3 +139,7 @@ A malformed body to the drafts, extractions, memories or tasks endpoints is now 
 ### 2026-12-25 — 2.1 part 3: the audit API
 
 `GET /audit` (newest first, keyset cursor, filters by action and entity) lists the org's rows only, never system rows. Of the payload it shows an allow-list per action (`domain/audit_view.py`): statuses, category, urgency, outcome, flags, counts, valid. An unknown action or key shows nothing. No migration, not mounted in the demo. Tests in `test_audit_api.py`.
+
+### 2026-12-25 — 2.1 part 4: web scaffold
+
+`web/` is a Next.js app (App Router, Tailwind, shadcn/ui, Node 24, exact versions, lockfile) with a nonce-based Content-Security-Policy, a lint ban on raw HTML, a server-only `API_URL` and Vitest tests; CI has a `web` job ([ADR 0026](../decisions/0026-server-side-access.md)). No sign-in and no API call yet. TypeScript 6 and ESLint 9, not the newest majors: Next.js's lint rules do not support TypeScript 7 or ESLint 10.

@@ -42,6 +42,26 @@ jobs:
           REQUIRE_POSTGRES: "1"  # the same for the Postgres tests
           REQUIRE_OCR: "1"  # fail, don't skip, if an OCR program is missing
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   # The image that is deployed, started as the demo against an empty Postgres, with the offline model.
   demo-image:
     runs-on: ubuntu-latest
