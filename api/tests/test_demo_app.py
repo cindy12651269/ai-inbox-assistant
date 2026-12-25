@@ -111,11 +111,15 @@ def test_the_demo_app_has_no_send_route_review_api_or_docs(world):
         "/audit",
         "/drafts",
         "/extractions",
+        "/kb/documents",
         "/memories",
         "/docs",
         "/openapi.json",
     ):
         assert client.get(path).status_code == 404
+    upload = client.post("/kb/documents", content=b"text", headers={"X-File-Name": "faq.md"})
+    assert upload.status_code == 404
+    assert not [p for p in paths if p.startswith("/kb")]
     page = client.get("/")
     assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
     assert client.get("/app.js").status_code == 200

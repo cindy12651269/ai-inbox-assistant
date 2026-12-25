@@ -23,6 +23,7 @@ from app.db.org import bind_org, bind_user
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.domain.notify import Notifier
+from app.llm.embeddings import Embedder, make_embedder
 from app.notify.factory import make_notifier
 from app.send.providers import make_provider
 from app.services.orgs import membership
@@ -49,6 +50,15 @@ def get_provider(settings: Annotated[Settings, Depends(get_settings)]) -> MailPr
 
 def get_notifier(settings: Annotated[Settings, Depends(get_settings)]) -> Notifier | None:
     return make_notifier(settings)
+
+
+@lru_cache(maxsize=1)
+def _embedder(settings: Settings) -> Embedder:
+    return make_embedder(settings)  # one per process: an Ollama embedder keeps a connection pool
+
+
+def get_embedder(settings: Annotated[Settings, Depends(get_settings)]) -> Embedder:
+    return _embedder(settings)
 
 
 def get_clock():
@@ -146,4 +156,5 @@ SessionDep = Annotated[Session, Depends(get_session)]
 ProviderDep = Annotated[MailProvider, Depends(get_provider)]
 ReviewerDep = Annotated[Reviewer, Depends(get_reviewer)]
 NotifierDep = Annotated[Notifier | None, Depends(get_notifier)]
+EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 ClockDep = Annotated[object, Depends(get_clock)]

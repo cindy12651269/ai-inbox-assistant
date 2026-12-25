@@ -14,6 +14,7 @@ from app.api.audit import router as audit_router
 from app.api.demo import add_demo
 from app.api.drafts import router as drafts_router
 from app.api.extractions import router as extractions_router
+from app.api.kb import router as kb_router
 from app.api.me import router as me_router
 from app.api.memories import router as memories_router
 from app.api.messages import router as messages_router
@@ -64,6 +65,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(audit_router)
         app.include_router(drafts_router)
         app.include_router(extractions_router)
+        app.include_router(kb_router)
         app.include_router(memories_router)
         app.include_router(tasks_router)
     app.exception_handler(RequestValidationError)(invalid_request)
