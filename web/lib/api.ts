@@ -5,7 +5,9 @@ import { apiUrl } from "@/lib/config";
 import { signInPath } from "@/lib/next-path";
 import { requestClient } from "@/lib/supabase";
 
-export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number };
+/** `body` is what the API said with a refusal, when it sent JSON. */
+export type ApiResult<T> =
+  { ok: true; data: T } | { ok: false; status: number; body?: unknown };
 
 /** One call to the review API as the signed-in reviewer. The API decides what they may do. */
 export async function callApi<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
@@ -20,7 +22,10 @@ export async function callApi<T>(path: string, init: RequestInit = {}): Promise<
     const sent = new Headers(init.headers);
     sent.set("Authorization", `Bearer ${token}`);
     const response = await fetch(base + path, { ...init, headers: sent, cache: "no-store" });
-    if (!response.ok) return { ok: false, status: response.status };
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => undefined);
+      return { ok: false, status: response.status, body };
+    }
     return { ok: true, data: (await response.json()) as T };
   } catch {
     return { ok: false, status: 503 };

@@ -31,10 +31,11 @@ from tests.signin import JWKS, SUPABASE, token
 API_PORT, AUTH_PORT = 8100, 54321
 DATABASE = "inbox_e2e"
 PASSWORD = "e2e-only-password"  # made up, and known only to this stand-in
-OWNER = uuid.UUID("00000000-0000-4000-8000-000000000001")
+# With letters, as real UIDs have: the audit log takes an all-digit UUID for a phone number.
+OWNER = uuid.UUID("e2e0a11c-0000-4000-8000-00000000000a")
 USERS = {
     "owner@example.com": OWNER,
-    "stranger@example.com": uuid.UUID("00000000-0000-4000-8000-000000000002"),  # in no org
+    "stranger@example.com": uuid.UUID("e2e0b0b0-0000-4000-8000-00000000000b"),  # in no org
 }
 
 

@@ -25,3 +25,19 @@ export type MessageDetail = {
   draft_id: string | null;
   attachments: { filename: string; extraction_id: string | null }[];
 };
+
+export type DraftDetail = {
+  id: string;
+  status: string;
+  version: number;
+  body: string;
+  original_body: string;
+  category: string;
+  urgency: string;
+  model: string;
+  guardrail_flags: string[];
+  guardrail_reasons: string[];
+  cited_passages: { id: string | null; source: string | null; text: string | null }[];
+  rejection_reason: string | null;
+  message: { id: string; sender: string; subject: string; body: string; received_at: string };
+};
