@@ -155,3 +155,7 @@ Playwright runs the built web app against the real API on its own database `inbo
 ### 2026-12-25 — 2.1 part 7: inbox and message detail
 
 The home page lists the org's messages newest first, with draft status, urgency and guardrail flags and an "Older" page link; `/messages/{id}` shows the sender, subject, body and attachment names. All outside text is plain text, links are built from ids only, and an id that is not a UUID never reaches the API. Tests: `web/tests/inbox.test.ts` and `web/e2e/inbox.spec.ts`. No migration, no API change.
+
+### 2026-12-25 — 2.1 part 8: draft review
+
+`/drafts/{id}` shows the message, the guardrail reasons and flags to tick, the original AI draft beside the edit box and the cited passages. Approve, save-edit-and-approve and reject go through a Server Action; none of them sends. The reviewer's text stays on the page after any refusal: a version conflict shows the current draft beside it, a flag raised by the edit is added to the boxes to tick, and an ended sign-in offers a new tab. Tests: `web/tests/decide.test.ts` and `web/e2e/review.spec.ts` (two reviewers, ended sign-in). No migration, no API change. Found on the way: the audit log refuses a reviewer whose UID has no letter a–f (it looks like a phone number), so approving a flagged draft fails for them; about one random UID in a million, listed in the 2.1 follow-up issue.

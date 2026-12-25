@@ -46,7 +46,13 @@ function Message(message: MessageDetail) {
           </ul>
         </section>
       )}
-      {!message.draft_id && (
+      {message.draft_id ? (
+        <p className="mt-4">
+          <Link href={`/drafts/${message.draft_id}`} className="underline">
+            Review the draft
+          </Link>
+        </p>
+      ) : (
         <p className="mt-4 text-sm text-muted-foreground">There is no draft for this message.</p>
       )}
     </article>
