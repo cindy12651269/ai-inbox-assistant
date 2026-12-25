@@ -26,6 +26,31 @@ export type MessageDetail = {
   attachments: { filename: string; extraction_id: string | null }[];
 };
 
+export type Field = { name: string; value: string | null; confidence: number; page: number | null };
+
+export type Issue = { field: string; problem: string; blocking: boolean };
+
+export type ExtractionSummary = {
+  id: string;
+  status: string;
+  version: number;
+  doc_type: string;
+  issues: Issue[];
+  created_at: string;
+};
+
+export type ExtractionPage = { items: ExtractionSummary[]; next_cursor: string | null };
+
+export type ExtractionDetail = ExtractionSummary & {
+  fields: Field[];
+  original_fields: Field[];
+  ocr_engine: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  sources: { message_id: string; filename: string }[];
+};
+
 export type DraftDetail = {
   id: string;
   status: string;

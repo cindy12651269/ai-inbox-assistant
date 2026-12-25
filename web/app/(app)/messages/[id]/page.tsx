@@ -39,8 +39,13 @@ function Message(message: MessageDetail) {
           <ul className="mt-1 list-disc pl-5 text-sm">
             {message.attachments.map((file, index) => (
               <li key={index} className="break-all">
-                {file.filename}
-                {!file.extraction_id && " (nothing was extracted)"}
+                {file.extraction_id ? (
+                  <Link href={`/extractions/${file.extraction_id}`} className="underline">
+                    {file.filename}
+                  </Link>
+                ) : (
+                  `${file.filename} (nothing was extracted)`
+                )}
               </li>
             ))}
           </ul>

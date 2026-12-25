@@ -3,7 +3,8 @@
 Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: the Next.js server does
 ([ADR 0026](../docs/decisions/0026-server-side-access.md)). Synthetic data only; local use only for now.
 
-Needs Node 24, Docker, the API's virtual environment (`api/.venv`) and a Supabase project with a test
+Needs Node 24, Docker, Tesseract and Poppler (`brew install tesseract poppler`), the API's virtual
+environment (`api/.venv`) and a Supabase project with a test
 user ([deploy.md](../docs/deploy.md#7-sign-in-for-the-review-api-supabase)).
 
 Settings go in `web/.env.local` (never committed):
@@ -25,6 +26,7 @@ cd api
 .venv/bin/python -m app.cli.local_web      # asks for the project URL and your test user's UID
 ```
 
+Each start reads any sample attachment not yet read, so there are extractions to review.
 It keeps the data between runs; `--reset` drops `inbox_web` only. Each start gives the local
 `inbox_app` database role a new random password.
 
@@ -48,7 +50,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 
 Playwright drives the built app against the real API with fake mail and baseline models, and a
 stand-in for Supabase Auth (`api/tests/e2e_server.py`). Nothing outside this machine is called, and
-`.env.local` is overridden. Needs Docker and `api/.venv`; the tests drop and remake the local
+`.env.local` is overridden. Needs Docker, Tesseract, Poppler and `api/.venv`; the tests drop and remake the local
 database `inbox_e2e`, and give the local `inbox_app` role a new password (restart `local_web` if it
 is running).
 

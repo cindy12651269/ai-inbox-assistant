@@ -29,13 +29,17 @@ Part 4 set up `API_URL`, the policy, the lint ban and per-request rendering. Par
 - `next` after sign-in is a path on this site only (`lib/next-path.ts`).
 - Local runs use `python -m app.cli.local_web`: its own database `inbox_web`, the API as `inbox_app` with `APP_ENV=production`, fake mail and baseline models.
 
-Parts 8 and 9 added review and sending:
+Parts 8 to 10 added review, sending and extractions:
 
 - **The reviewer's text is never thrown away** by an answer of the API: the draft page keeps it in the
   page (not in storage), and after an ended sign-in with unsaved text it offers a new tab, not a redirect.
 - **A send is confirmed in a native `<dialog>`** that shows recipient, subject, body and whether mail is
   real. A dialog library would add styles that the Content-Security-Policy refuses. The subject comes
   from the API (`reply_subject` on a draft), so the rule exists once.
+- **Extraction review (part 10)** keeps only what the reviewer typed, so untouched boxes follow the
+  current values after a conflict. A document is downloaded through `/extractions/{id}/document` on the
+  web app, which passes on an attachment only, never stored. The page links to it with a plain `<a>`,
+  so nothing fetches it ahead: every download is audited.
 - **Each send, reconcile and resolve is one call.** A 409 or 502 with an `outcome` is that outcome; a
   409 with only `detail` is a refusal. Anything unclear is shown as uncertain, with the draft as the
   server now holds it; if that cannot be read, no send is offered until a reload.

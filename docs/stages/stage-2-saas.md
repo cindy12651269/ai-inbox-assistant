@@ -163,3 +163,7 @@ The home page lists the org's messages newest first, with draft status, urgency 
 ### 2026-12-25 — 2.1 part 9: send, reconcile, resolve
 
 An approved, edited or failed draft gets a send button with a confirmation; every outcome of the send layer is shown (sent, already sent, deferred, blocked, failed, unknown, refused, unclear). An unknown send offers Reconcile and Resolve, never Send, and nothing is retried. `DraftDetail` gained `reply_subject`; no other API change and no migration. Tests: `web/tests/send-actions.test.ts`, `web/e2e/send.spec.ts` (7, with fake mail) and one assertion in `test_api.py`. The plan's happy path ends at the audit page, which is part 13; the test gets that step then. How to try each outcome by hand: [web/README.md](../../web/README.md#try-every-send-outcome-by-hand).
+
+### 2026-12-25 — 2.1 part 10: extraction review and download
+
+`/extractions` lists one status at a time (the review queue by default); `/extractions/{id}` shows each field with its confidence and page, the validation issues and what was first read, and offers approve, correct, reject and reopen. Attachments of a message link to their extraction. The file is downloaded through the web app, as an attachment only. A refusal or conflict keeps what was typed. `local_web` (and so the browser tests) now reads the sample attachments with Tesseract, which the `e2e` CI job installs. No migration and no API endpoint change. Tests: `web/tests/extraction-actions.test.ts`, `web/e2e/extractions.spec.ts` and `test_local_web.py`.

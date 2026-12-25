@@ -9,19 +9,29 @@ import { requestClient } from "@/lib/supabase";
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; body?: unknown };
 
-/** One call to the review API as the signed-in reviewer. The API decides what they may do. */
-export async function callApi<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
+/** One request to the review API as the signed-in reviewer. The API decides what they may do.
+ * A number is the status to answer with when no request could be made. */
+export async function requestApi(path: string, init: RequestInit = {}): Promise<Response | number> {
   const base = apiUrl();
   const supabase = await requestClient();
   const { data, error } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) {
-    return { ok: false, status: error?.name === "AuthRetryableFetchError" ? 503 : 401 };
+    return error?.name === "AuthRetryableFetchError" ? 503 : 401;
   }
   try {
     const sent = new Headers(init.headers);
     sent.set("Authorization", `Bearer ${token}`);
-    const response = await fetch(base + path, { ...init, headers: sent, cache: "no-store" });
+    return await fetch(base + path, { ...init, headers: sent, cache: "no-store" });
+  } catch {
+    return 503;
+  }
+}
+
+export async function callApi<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
+  const response = await requestApi(path, init);
+  if (typeof response === "number") return { ok: false, status: response };
+  try {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => undefined);
       return { ok: false, status: response.status, body };
