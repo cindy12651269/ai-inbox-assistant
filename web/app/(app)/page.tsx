@@ -1,8 +1,61 @@
-export default function Home() {
+import Link from "next/link";
+import { read } from "@/lib/api";
+import { formatTime, words } from "@/lib/format";
+import type { MessagePage } from "@/lib/types";
+
+/** The inbox, newest first. No message text here. */
+export default async function InboxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cursor?: string | string[] }>;
+}) {
+  const { cursor } = await searchParams;
+  const older = typeof cursor === "string" ? cursor : null;
+  const page = await read<MessagePage>(
+    older ? `/messages?${new URLSearchParams({ cursor: older })}` : "/messages",
+  );
   return (
     <>
-      <h1 className="text-xl font-semibold">Review</h1>
-      <p className="mt-2 text-muted-foreground">You are signed in. The inbox comes next.</p>
+      <h1 className="text-xl font-semibold">Inbox</h1>
+      {!page.ok ? (
+        <p role="alert" className="mt-4">
+          {page.message}
+        </p>
+      ) : page.data.items.length === 0 ? (
+        <p className="mt-4 text-muted-foreground">No messages.</p>
+      ) : (
+        <ul className="mt-4 divide-y rounded-md border">
+          {page.data.items.map((message) => (
+            <li key={message.id}>
+              <Link href={`/messages/${message.id}`} className="block p-3 hover:bg-accent">
+                <span className="flex flex-wrap justify-between gap-x-4 text-sm">
+                  <span className="break-all">{message.sender}</span>
+                  <span className="text-muted-foreground">{formatTime(message.received_at)}</span>
+                </span>
+                <span className="block font-medium break-words">{message.subject}</span>
+                <span className="block text-sm text-muted-foreground">{state(message)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <nav aria-label="Pages" className="mt-4 flex gap-4 text-sm underline">
+        {older && <Link href="/">Newest</Link>}
+        {page.ok && page.data.next_cursor && (
+          <Link href={`/?${new URLSearchParams({ cursor: page.data.next_cursor })}`}>Older</Link>
+        )}
+      </nav>
     </>
   );
+}
+
+function state({ draft, triage_status, has_attachments }: MessagePage["items"][number]) {
+  const parts = draft
+    ? [`Draft ${words(draft.status)}`, `${words(draft.urgency)} urgency`]
+    : [`No draft (${words(triage_status)})`];
+  if (draft?.guardrail_flags.length) {
+    parts.push(`flags: ${draft.guardrail_flags.map(words).join(", ")}`);
+  }
+  if (has_attachments) parts.push("has attachments");
+  return parts.join(" · ");
 }
