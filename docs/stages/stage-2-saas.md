@@ -147,3 +147,7 @@ A malformed body to the drafts, extractions, memories or tasks endpoints is now 
 ### 2026-12-25 — 2.1 part 5: sign-in
 
 The web app signs in with email and password, keeps the session in HttpOnly cookies, shows org, role and mail mode from `GET /me`, sends 401 to sign-in with a same-site `next`, and shows clear 403 and 503 messages. `python -m app.cli.local_web` runs the API on its own local database `inbox_web`. Tests: `web/tests/session.test.ts` (two users, cookies, refresh, sign-out), `next-path.test.ts` and `api/tests/test_local_web.py`. No migration, `render.yaml` unchanged. The browser end-to-end test is part 6.
+
+### 2026-12-25 — 2.1 part 6: browser tests
+
+Playwright runs the built web app against the real API on its own database `inbox_e2e`, with fake mail, baseline models and a stand-in for Supabase Auth that signs with the test key (`api/tests/e2e_server.py`, test only). CI has an `e2e` job. Tests in `web/e2e/sign-in.spec.ts`: sign-in and sign-out, cookies that scripts cannot read, nothing in browser storage, a user of no org, and no redirect to another site. A sign-in against the real Supabase project was checked by hand after part 5. No migration; no app code changed.

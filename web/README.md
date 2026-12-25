@@ -43,3 +43,20 @@ Sign in with the test user's email and password.
 ```sh
 npm run lint && npm run typecheck && npm test && npm run build
 ```
+
+## Browser tests
+
+Playwright drives the built app against the real API with fake mail and baseline models, and a
+stand-in for Supabase Auth (`api/tests/e2e_server.py`). Nothing outside this machine is called, and
+`.env.local` is overridden. Needs Docker and `api/.venv`; the tests drop and remake the local
+database `inbox_e2e`, and give the local `inbox_app` role a new password (restart `local_web` if it
+is running).
+
+```sh
+docker compose up -d db                 # from the repository root
+cd web
+npx playwright install chromium         # once
+npm run build && npm run e2e
+```
+
+Ports 3100, 8100 and 54321 must be free.
