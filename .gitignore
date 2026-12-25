@@ -16,3 +16,5 @@ dist/
 .hypothesis/
 test-results/
 playwright-report/
+# Written by `next dev`.
+web/AGENTS.md

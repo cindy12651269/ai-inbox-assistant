@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/app/sign-in/actions";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,10 @@ export default async function SignedInLayout({ children }: { children: ReactNode
     <>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
         <span className="font-semibold">AI Inbox</span>
+        <nav aria-label="Main" className="flex gap-3 text-sm underline">
+          <Link href="/">Inbox</Link>
+          <Link href="/extractions">Extractions</Link>
+        </nav>
         {me.ok && (
           <>
             <span className="text-sm">

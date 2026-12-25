@@ -3,9 +3,10 @@
 Usage, from `api/` with Docker running:  python -m app.cli.local_web [--reset]
 
 It uses its own database, `inbox_web`, on the Compose Postgres: it runs the migrations, adds your
-Supabase test user as the owner of the org `local` and loads the synthetic inbox as the database
-owner, then serves the API on http://127.0.0.1:8000 as `inbox_app`, with fake mail and the offline
-baseline models. Data is kept between runs; `--reset` drops `inbox_web` and nothing else.
+Supabase test user as the owner of the org `local`, loads the synthetic inbox and reads its attachments
+(needs Tesseract and Poppler) as the database owner, then serves the API on http://127.0.0.1:8000 as
+`inbox_app`, with fake mail and the offline baseline models. Data is kept between runs; `--reset` drops
+`inbox_web` and nothing else.
 
 It asks for the project URL and the user's UID, never for a password. Nothing is printed or saved
 that would let anyone sign in: the database role gets a new random password on every start.
@@ -100,6 +101,8 @@ def prepare(
     create = ["app.cli.create_org", "--org", ORG, "--name", ORG_NAME, "--role", "owner"]
     _step([*create, "--user-id", str(user_id)], owner_env)
     _step(["app.cli.seed_demo", "--org", ORG], owner_env)
+    # Tesseract on the sample attachments; a document already read is not read again.
+    _step(["app.cli.extract", "--org", ORG], owner_env)
 
     password = secrets.token_hex(24)
     with server.admin() as conn:
