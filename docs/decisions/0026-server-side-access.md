@@ -22,4 +22,9 @@ The review app shows mail, drafts and extracted text, and acts with the reviewer
 
 ## Status of the build
 
-Part 4 sets up `API_URL`, the policy, the lint ban and per-request rendering. Sign-in and cookies come with part 5.
+Part 4 set up `API_URL`, the policy, the lint ban and per-request rendering. Part 5 added sign-in:
+
+- A Server Action signs in with `@supabase/ssr`; sign-out ends this session only (`scope=local`) and removes its cookies whatever Supabase answers. As with the API (ADR 0025), an access token copied before sign-out stays valid until it expires.
+- `proxy.ts` refreshes a session that is about to expire and marks that response `no-store`.
+- `next` after sign-in is a path on this site only (`lib/next-path.ts`).
+- Local runs use `python -m app.cli.local_web`: its own database `inbox_web`, the API as `inbox_app` with `APP_ENV=production`, fake mail and baseline models.
