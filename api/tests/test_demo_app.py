@@ -105,7 +105,7 @@ def test_the_demo_app_has_no_send_route_review_api_or_docs(world):
     assert "/demo/emails" in paths
     assert not [p for p in paths if "send" in p or "reconcile" in p]
     client = world.client()
-    for path in ("/drafts", "/extractions", "/memories", "/docs", "/openapi.json"):
+    for path in ("/me", "/messages", "/drafts", "/extractions", "/memories", "/docs", "/openapi.json"):
         assert client.get(path).status_code == 404
     page = client.get("/")
     assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]

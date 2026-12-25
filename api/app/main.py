@@ -13,7 +13,9 @@ from fastapi.responses import JSONResponse
 from app.api.demo import add_demo
 from app.api.drafts import router as drafts_router
 from app.api.extractions import router as extractions_router
+from app.api.me import router as me_router
 from app.api.memories import router as memories_router
+from app.api.messages import router as messages_router
 from app.api.tasks import router as tasks_router
 from app.config import Settings
 from app.db.role_check import require_safe_role
@@ -56,6 +58,8 @@ def create_app(settings: Settings) -> FastAPI:
         add_demo(app, settings)
     else:
         app = FastAPI(title=title, lifespan=lifespan)
+        app.include_router(me_router)
+        app.include_router(messages_router)
         app.include_router(drafts_router)
         app.include_router(extractions_router)
         app.include_router(memories_router)

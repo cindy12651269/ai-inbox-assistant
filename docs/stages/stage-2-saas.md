@@ -131,3 +131,7 @@ The temporary header identity of 1.5 and its setting are gone: a request without
 ### 2026-12-25 — 2.1 part 1: token before body (#145)
 
 A malformed body to the drafts, extractions, memories or tasks endpoints is now answered 401 without a valid token and 503 when the signing keys are unavailable; with a good token the answer is as before. The check runs off the event loop. No migration; the public demo is unaffected. Tests in `test_auth.py`. The plan for #16 is in [plans/2.1-web-app-plan.md](../plans/2.1-web-app-plan.md).
+
+### 2026-12-25 — 2.1 part 2: /me and the inbox API
+
+`GET /me` (org, role, mail provider), `GET /messages` (newest first, keyset cursor, no bodies) and `GET /messages/{id}` (body, draft id, attachments). Signed-in only, scoped to the org, not mounted in the public demo. No migration. Tests in `test_inbox_api.py`, on Postgres as `inbox_app`.
