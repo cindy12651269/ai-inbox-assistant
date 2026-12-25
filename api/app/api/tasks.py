@@ -14,14 +14,14 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.deps import NotifierDep, ReviewerDep, SessionDep, SettingsDep
+from app.api.deps import NotifierDep, ReviewerDep, SessionDep, SettingsDep, TokenFirstRoute
 from app.db.models import Task
 from app.domain.tasks import MAX_TITLE, TaskKind, TaskRefused, TaskStatus
 from app.domain.triage import UrgencyLevel
 from app.services import tasks as svc
 from app.services.notify import notify_task
 
-router = APIRouter(prefix="/tasks", tags=["tasks"])
+router = APIRouter(prefix="/tasks", tags=["tasks"], route_class=TokenFirstRoute)
 
 
 class _In(BaseModel):

@@ -15,12 +15,12 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.deps import ReviewerDep, SessionDep
+from app.api.deps import ReviewerDep, SessionDep, TokenFirstRoute
 from app.db.models import ContactMemory
 from app.domain.memory import MAX_TEXT, MemoryRefused, MemorySource
 from app.services import memory as svc
 
-router = APIRouter(prefix="/memories", tags=["memories"])
+router = APIRouter(prefix="/memories", tags=["memories"], route_class=TokenFirstRoute)
 
 
 class _In(BaseModel):

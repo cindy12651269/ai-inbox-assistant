@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import ClockDep, ReviewerDep, SessionDep
+from app.api.deps import ClockDep, ReviewerDep, SessionDep, TokenFirstRoute
 from app.api.paging import MAX_PAGE, after, encode_cursor
 from app.db.models import Extraction, MessageAttachment
 from app.domain.drafts import MAX_REJECTION_REASON
@@ -26,7 +26,7 @@ from app.domain.fields import MAX_VALUE_CHARS
 from app.services import extraction_review as service
 from app.services.review import Conflict, InvalidInput, NotFound, utc
 
-router = APIRouter(prefix="/extractions", tags=["extractions"])
+router = APIRouter(prefix="/extractions", tags=["extractions"], route_class=TokenFirstRoute)
 
 FieldName = Literal["vendor", "document_number", "issue_date", "due_date", "total", "currency"]
 FieldValue = Annotated[str, Field(max_length=MAX_VALUE_CHARS)]

@@ -4,6 +4,7 @@ The keys are made here; nothing reaches the network."""
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 import uuid
@@ -271,6 +272,57 @@ def test_every_review_endpoint_needs_a_valid_token_and_ignores_the_old_headers(e
         for headers in refused:
             response = client.request(method, url, headers=headers, json={})
             assert response.status_code == 401, (method, path, headers.keys())
+
+
+@pytest.mark.parametrize("body", [b'{"expected_version":', b"\xff\xfe\x00"], ids=["json", "bytes"])
+def test_a_malformed_body_is_answered_only_after_the_token(engine, body):
+    keys = Keys()
+    factory = make_sessionmaker(engine)
+    _two_orgs(factory)
+    client = _client(factory, keys)
+    operations = [
+        (method, re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path))
+        for path, item in client.app.openapi()["paths"].items()
+        for method, operation in item.items()
+        if "requestBody" in operation
+    ]
+    assert {url.split("/")[1] for _, url in operations} == {"drafts", "extractions", "memories", "tasks"}
+
+    def send(method, url, headers):
+        headers = {**headers, "Content-Type": "application/json"}
+        return client.request(method, url, headers=headers, content=body)
+
+    for method, url in operations:
+        for headers in ({}, bearer(aud="anon")):
+            refused = send(method, url, headers)
+            assert refused.status_code == 401, (method, url)
+            assert refused.headers["www-authenticate"] == "Bearer"
+        # A good token gets what FastAPI answers to such a body: 422 for bad JSON, 400 for bytes
+        # that are not text.
+        assert send(method, url, bearer()).status_code == (422 if body.startswith(b"{") else 400)
+
+    keys.down, keys.now = True, keys.now + tokens.CACHE_S
+    for method, url in operations:
+        assert send(method, url, bearer()).status_code == 503, (method, url)
+
+
+def test_the_token_is_checked_off_the_event_loop(engine):
+    keys = Keys()
+    on_loop = []
+
+    def fetch(url):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return keys.fetch(url)
+
+    client = _client(make_sessionmaker(engine), keys)
+    verifier = tokens.TokenVerifier(SUPABASE, fetch=fetch)
+    client.app.dependency_overrides[deps.get_verifier] = lambda: verifier
+    client.post("/tasks", headers=bearer(), content=b"{")
+    assert on_loop == [False]
 
 
 @needs_postgres

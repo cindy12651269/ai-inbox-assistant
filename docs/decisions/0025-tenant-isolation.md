@@ -49,6 +49,7 @@ Org isolation is only `WHERE org_id` in application code. Task 2.2 moves it into
 - **Clock leeway:** 10 seconds on the token's times, for a difference between this host's clock and Supabase's. An expired token therefore works for up to 10 seconds more.
 - **Signing out does not revoke:** a signed-out user's access token stays valid until it expires (plus the leeway). The same holds for a deleted Supabase user.
 - **Removing a membership does:** `members` is read on every request, so deleting the row refuses the very next one (403).
+- **The token is checked before the body** (#145): the routers of signed-in endpoints use `TokenFirstRoute`, so a caller without a valid token gets 401 (503 without keys) whatever the body holds.
 - **Not part of this task:** the sign-in screen (#16, which sends the token this check reads) and self-service sign-up. Members are added with `app.cli.create_org`.
 - **Tests** sign tokens with keys made in the test; `scripts/check_sign_in.py` checks a real project by hand.
 
