@@ -1,4 +1,4 @@
-"""Keyset pagination on (created_at, id), oldest first."""
+"""Keyset pagination on (a time, id). A cursor names the last row of a page."""
 
 from __future__ import annotations
 
@@ -33,3 +33,9 @@ def after(model: Any, cursor: str) -> ColumnElement[bool]:
     """The rows of `model` that come after the cursor."""
     created, row_id = _decode_cursor(cursor)
     return or_(model.created_at > created, and_(model.created_at == created, model.id > row_id))
+
+
+def before(time: Any, row_id: Any, cursor: str) -> ColumnElement[bool]:
+    """For lists that are newest first on (`time`, `row_id`): the rows that follow the cursor."""
+    at, last_id = _decode_cursor(cursor)
+    return or_(time < at, and_(time == at, row_id < last_id))

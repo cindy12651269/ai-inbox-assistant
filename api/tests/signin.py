@@ -8,12 +8,16 @@ import uuid
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from fastapi.testclient import TestClient
 
+from app.api import deps
 from app.auth.tokens import TokenVerifier
+from app.config import Settings
 from app.db.models import Member, Org
 from app.db.org import bind_org
 from app.db.session import make_sessionmaker
-from tests.factories import ORG, OTHER_ORG
+from app.main import create_app
+from tests.factories import NOW, ORG, OTHER_ORG
 
 SUPABASE = "https://project.supabase.test"
 ISSUER = f"{SUPABASE}/auth/v1"
@@ -58,6 +62,25 @@ class Keys:
 
     def verifier(self) -> TokenVerifier:
         return TokenVerifier(SUPABASE, fetch=self.fetch, clock=lambda: self.now)
+
+
+def client_for(factory, keys: Keys, **env: str) -> TestClient:
+    """The real app with sign-in checked against the test keys and the clock at NOW."""
+    settings = Settings.from_env({"SUPABASE_URL": SUPABASE, **env})
+    app = create_app(settings)
+    verifier = keys.verifier()
+
+    def session():
+        with factory() as s:
+            yield s
+
+    app.dependency_overrides = {
+        deps.get_settings: lambda: settings,
+        deps.get_session: session,
+        deps.get_verifier: lambda: verifier,
+        deps.get_clock: lambda: lambda: NOW,
+    }
+    return TestClient(app)
 
 
 def add_test_members(engine) -> None:

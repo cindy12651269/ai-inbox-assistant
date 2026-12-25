@@ -26,9 +26,9 @@ from app.db.org import bind_org, bind_user
 from app.db.session import make_sessionmaker
 from app.main import create_app
 from app.services import orgs
-from tests.factories import NOW, add_draft
+from tests.factories import add_draft
 from tests.pg import URL as PG_URL
-from tests.pg import drop_everything, empty_database, needs_postgres
+from tests.pg import needs_postgres
 from tests.signin import (
     ANA,
     BEN,
@@ -39,6 +39,7 @@ from tests.signin import (
     SUPABASE,
     Keys,
     bearer,
+    client_for,
     jwk,
     token,
 )
@@ -142,24 +143,6 @@ def test_private_or_unusable_entries_are_ignored():
 # --- the review API --------------------------------------------------------------------------------
 
 
-def _client(factory, keys: Keys, **env: str) -> TestClient:
-    settings = Settings.from_env({"SUPABASE_URL": SUPABASE, **env})
-    app = create_app(settings)
-    verifier = keys.verifier()
-
-    def session():
-        with factory() as s:
-            yield s
-
-    app.dependency_overrides = {
-        deps.get_settings: lambda: settings,
-        deps.get_session: session,
-        deps.get_verifier: lambda: verifier,
-        deps.get_clock: lambda: lambda: NOW,
-    }
-    return TestClient(app)
-
-
 def _two_orgs(factory) -> dict[str, str]:
     """Ana in acme, Ben in globex, a draft each. Returns org -> draft id."""
     with factory() as s:
@@ -173,28 +156,12 @@ def _two_orgs(factory) -> dict[str, str]:
     return drafts
 
 
-@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=needs_postgres)])
-def api(request, engine):
-    """(client, draft ids, owner's session factory). On Postgres the app connects as inbox_app,
-    so the membership lookup and the drafts are under row level security."""
-    if request.param == "sqlite":
-        factory = make_sessionmaker(engine)
-        yield _client(factory, Keys()), _two_orgs(factory), factory
-        return
-    owner = empty_database()
-    from alembic import command
-
-    from tests.test_migrations import _config
-
-    command.upgrade(_config(PG_URL.replace("%", "%%")), "head")
-    with owner.begin() as conn:
-        conn.execute(text("ALTER ROLE inbox_app LOGIN PASSWORD 'test-only-password'"))
-    app_engine = create_engine(make_url(PG_URL).set(username="inbox_app", password="test-only-password"))
-    drafts = _two_orgs(make_sessionmaker(owner))
-    yield _client(make_sessionmaker(app_engine), Keys()), drafts, make_sessionmaker(owner)
-    app_engine.dispose()
-    drop_everything(owner)
-    owner.dispose()
+@pytest.fixture
+def api(app_db):
+    """(client, draft ids, owner's session factory)."""
+    app, owner = app_db
+    drafts = _two_orgs(owner)
+    return client_for(app, Keys()), drafts, owner
 
 
 def test_a_member_sees_only_their_org_whatever_else_they_send(api):
@@ -241,7 +208,7 @@ def test_no_membership_bad_token_and_no_token(api):
 def test_unreachable_keys_deny_the_request(engine):
     keys = Keys()
     keys.down = True
-    client = _client(make_sessionmaker(engine), keys)
+    client = client_for(make_sessionmaker(engine), keys)
     assert client.get("/drafts", headers=bearer()).status_code == 503
 
 
@@ -254,7 +221,7 @@ def test_every_review_endpoint_needs_a_valid_token_and_ignores_the_old_headers(e
     env = {"SUPABASE_URL": supabase, "DEV_REVIEWER_HEADER_ENABLED": "true"}
     if app_env is not None:
         env["APP_ENV"] = app_env
-    client = _client(make_sessionmaker(engine), Keys(), **env)
+    client = client_for(make_sessionmaker(engine), Keys(), **env)
     if not supabase:  # nothing to check a token against
         del client.app.dependency_overrides[deps.get_verifier]
     operations = [
@@ -279,7 +246,7 @@ def test_a_malformed_body_is_answered_only_after_the_token(engine, body):
     keys = Keys()
     factory = make_sessionmaker(engine)
     _two_orgs(factory)
-    client = _client(factory, keys)
+    client = client_for(factory, keys)
     operations = [
         (method, re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path))
         for path, item in client.app.openapi()["paths"].items()
@@ -318,7 +285,7 @@ def test_the_token_is_checked_off_the_event_loop(engine):
             on_loop.append(False)
         return keys.fetch(url)
 
-    client = _client(make_sessionmaker(engine), keys)
+    client = client_for(make_sessionmaker(engine), keys)
     verifier = tokens.TokenVerifier(SUPABASE, fetch=fetch)
     client.app.dependency_overrides[deps.get_verifier] = lambda: verifier
     client.post("/tasks", headers=bearer(), content=b"{")

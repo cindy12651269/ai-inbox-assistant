@@ -22,6 +22,8 @@ from app.db import models  # noqa: E402,F401
 from app.db.base import Base  # noqa: E402
 from app.db.session import make_sessionmaker  # noqa: E402
 from app.mail.fake import FakeMailProvider  # noqa: E402
+from tests.pg import URL as PG_URL  # noqa: E402
+from tests.pg import drop_everything, empty_database, needs_postgres  # noqa: E402
 
 
 def _sqlite_engine(url: str = "sqlite+pysqlite:///:memory:", begin: str = "BEGIN"):
@@ -92,6 +94,31 @@ def engine():
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()
+
+
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=needs_postgres)])
+def app_db(request, engine):
+    """(the app's session factory, the owner's). On Postgres the app connects as inbox_app, so
+    everything it reads and writes is under row level security; tests seed through the owner."""
+    if request.param == "sqlite":
+        factory = make_sessionmaker(engine)
+        yield factory, factory
+        return
+    from alembic import command
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from tests.test_migrations import _config
+
+    owner = empty_database()
+    command.upgrade(_config(PG_URL.replace("%", "%%")), "head")
+    with owner.begin() as conn:
+        conn.execute(text("ALTER ROLE inbox_app LOGIN PASSWORD 'test-only-password'"))
+    app_engine = create_engine(make_url(PG_URL).set(username="inbox_app", password="test-only-password"))
+    yield make_sessionmaker(app_engine), make_sessionmaker(owner)
+    app_engine.dispose()
+    drop_everything(owner)
+    owner.dispose()
 
 
 @pytest.fixture
