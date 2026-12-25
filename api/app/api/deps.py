@@ -5,14 +5,17 @@ Every one can be overridden in tests through `app.dependency_overrides`.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import uuid
+from collections.abc import Callable, Coroutine, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request, Response
+from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.tokens import InvalidToken, KeysUnavailable, TokenVerifier
 from app.config import Settings
@@ -84,21 +87,54 @@ def get_reviewer(
     looked at. Without a `SUPABASE_URL` there is nothing to check a token against, so all are
     refused.
     """
-    scheme, _, token = (authorization or "").partition(" ")
-    if verifier is None or scheme.lower() != "bearer":
-        raise _unauthorized("sign in required")
-    try:
-        user_id = verifier.user_id(token.strip())
-    except InvalidToken:
-        raise _unauthorized("the sign-in is not valid") from None
-    except KeysUnavailable:
-        raise HTTPException(503, "sign-in cannot be checked right now") from None
+    user_id = _verified_user(verifier, authorization)
     bind_user(session, user_id)
     member = membership(session, user_id)
     if member is None:
         raise HTTPException(403, "this user belongs to no organization")
     bind_org(session, member.org_id)  # the same session the endpoint gets
     return Reviewer(id=str(user_id), org_id=member.org_id, role=member.role)
+
+
+def _verified_user(verifier: TokenVerifier | None, authorization: str | None) -> uuid.UUID:
+    scheme, _, token = (authorization or "").partition(" ")
+    if verifier is None or scheme.lower() != "bearer":
+        raise _unauthorized("sign in required")
+    try:
+        return verifier.user_id(token.strip())
+    except InvalidToken:
+        raise _unauthorized("the sign-in is not valid") from None
+    except KeysUnavailable:
+        raise HTTPException(503, "sign-in cannot be checked right now") from None
+
+
+class TokenFirstRoute(APIRoute):
+    """For routers of signed-in endpoints: the token is checked before the body is read.
+
+    FastAPI parses the body before it resolves dependencies, so without this a malformed body is
+    answered 422 (or 400) to a caller who has not signed in. Membership is still `get_reviewer`'s
+    job, which checks the token again.
+    """
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+        if self.body_field is None:
+            return handler
+
+        async def token_first(request: Request) -> Response:
+            overrides = request.app.dependency_overrides
+
+            def check() -> None:  # off the event loop: it may fetch the signing keys
+                if get_verifier in overrides:
+                    verifier = overrides[get_verifier]()
+                else:
+                    verifier = get_verifier(overrides.get(get_settings, get_settings)())
+                _verified_user(verifier, request.headers.get("authorization"))
+
+            await run_in_threadpool(check)
+            return await handler(request)
+
+        return token_first
 
 
 def _unauthorized(detail: str) -> HTTPException:

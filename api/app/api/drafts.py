@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, select
 
-from app.api.deps import ClockDep, ProviderDep, ReviewerDep, SessionDep, SettingsDep
+from app.api.deps import ClockDep, ProviderDep, ReviewerDep, SessionDep, SettingsDep, TokenFirstRoute
 from app.api.paging import MAX_PAGE, after, encode_cursor
 from app.db.models import DraftRecord, Message
 from app.domain.drafts import MAX_REJECTION_REASON, DraftStatus
@@ -25,7 +25,7 @@ from app.send import service as send_service
 from app.services import review
 from app.services.review import utc
 
-router = APIRouter(prefix="/drafts", tags=["drafts"])
+router = APIRouter(prefix="/drafts", tags=["drafts"], route_class=TokenFirstRoute)
 
 
 class _In(BaseModel):
