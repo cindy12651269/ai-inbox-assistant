@@ -151,3 +151,7 @@ The web app signs in with email and password, keeps the session in HttpOnly cook
 ### 2026-12-25 — 2.1 part 6: browser tests
 
 Playwright runs the built web app against the real API on its own database `inbox_e2e`, with fake mail, baseline models and a stand-in for Supabase Auth that signs with the test key (`api/tests/e2e_server.py`, test only). CI has an `e2e` job. Tests in `web/e2e/sign-in.spec.ts`: sign-in and sign-out, cookies that scripts cannot read, nothing in browser storage, a user of no org, and no redirect to another site. A sign-in against the real Supabase project was checked by hand after part 5. No migration; no app code changed.
+
+### 2026-12-25 — 2.1 part 7: inbox and message detail
+
+The home page lists the org's messages newest first, with draft status, urgency and guardrail flags and an "Older" page link; `/messages/{id}` shows the sender, subject, body and attachment names. All outside text is plain text, links are built from ids only, and an id that is not a UUID never reaches the API. Tests: `web/tests/inbox.test.ts` and `web/e2e/inbox.spec.ts`. No migration, no API change.
