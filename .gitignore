@@ -14,3 +14,5 @@ dist/
 .secrets/
 *token*.json
 .hypothesis/
+test-results/
+playwright-report/

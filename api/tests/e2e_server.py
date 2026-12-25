@@ -1,0 +1,107 @@
+"""The API and a stand-in for Supabase Auth, for the web app's browser tests (task 2.1).
+
+Test only. It is started by Playwright (web/playwright.config.ts) and never deployed.
+
+Usage, from `api/`:  python -m tests.e2e_server
+
+It drops and remakes the database `inbox_e2e` (nothing else) on the Postgres of TEST_DATABASE_URL,
+or the Compose one, seeds it as `local_web` does, and serves the real API with fake mail and the
+baseline models. Tokens are signed with the test key and checked against it, so no Supabase project
+is involved. The stand-in signs in the made-up users below and nobody else.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+import uvicorn
+from sqlalchemy.engine import make_url
+
+from app.api import deps
+from app.auth.tokens import TokenVerifier
+from app.cli import local_web
+from tests.signin import JWKS, SUPABASE, token
+
+API_PORT, AUTH_PORT = 8100, 54321
+DATABASE = "inbox_e2e"
+PASSWORD = "e2e-only-password"  # made up, and known only to this stand-in
+OWNER = uuid.UUID("00000000-0000-4000-8000-000000000001")
+USERS = {
+    "owner@example.com": OWNER,
+    "stranger@example.com": uuid.UUID("00000000-0000-4000-8000-000000000002"),  # in no org
+}
+
+
+def session(email: str) -> dict:
+    user_id = USERS[email]
+    return {
+        "access_token": token(user_id),
+        "refresh_token": f"e2e:{email}",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "expires_at": int(time.time()) + 3600,
+        "user": {"id": str(user_id), "email": email, "aud": "authenticated"},
+    }
+
+
+class Auth(BaseHTTPRequestHandler):
+    """The three calls the web app makes: password sign-in, refresh and sign-out."""
+
+    def do_POST(self) -> None:
+        url = urlsplit(self.path)
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if url.path == "/auth/v1/logout":
+            return self.answer(204)
+        if url.path != "/auth/v1/token":
+            return self.answer(404)
+        if parse_qs(url.query).get("grant_type") == ["refresh_token"]:
+            email = str(body.get("refresh_token", "")).removeprefix("e2e:")
+        else:
+            email = body.get("email") if body.get("password") == PASSWORD else None
+        if email not in USERS:
+            return self.answer(400, {"error_code": "invalid_credentials", "msg": "refused"})
+        self.answer(200, session(email))
+
+    def answer(self, status: int, body: dict | None = None) -> None:
+        data = b"" if body is None else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+def server() -> local_web.Server:
+    url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not url:
+        return local_web.Server()
+    pg = make_url(url)
+    return local_web.Server(pg.host, pg.port or 5432, pg.username, pg.password)
+
+
+def main() -> None:
+    env = local_web.prepare(server(), SUPABASE, OWNER, reset=True, database=DATABASE)
+    os.environ.clear()  # as the local script: nothing else from the shell reaches the API
+    os.environ.update(env)
+
+    from app.main import app  # reads the environment when imported
+
+    verifier = TokenVerifier(SUPABASE, fetch=lambda url: JWKS)
+    app.dependency_overrides[deps.get_verifier] = lambda: verifier
+    auth = ThreadingHTTPServer(("127.0.0.1", AUTH_PORT), Auth)
+    threading.Thread(target=auth.serve_forever, daemon=True).start()
+    uvicorn.run(app, host="127.0.0.1", port=API_PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
