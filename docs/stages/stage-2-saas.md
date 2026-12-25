@@ -135,3 +135,7 @@ A malformed body to the drafts, extractions, memories or tasks endpoints is now 
 ### 2026-12-25 — 2.1 part 2: /me and the inbox API
 
 `GET /me` (org, role, mail provider), `GET /messages` (newest first, keyset cursor, no bodies) and `GET /messages/{id}` (body, draft id, attachments). Signed-in only, scoped to the org, not mounted in the public demo. No migration. Tests in `test_inbox_api.py`, on Postgres as `inbox_app`.
+
+### 2026-12-25 — 2.1 part 3: the audit API
+
+`GET /audit` (newest first, keyset cursor, filters by action and entity) lists the org's rows only, never system rows. Of the payload it shows an allow-list per action (`domain/audit_view.py`): statuses, category, urgency, outcome, flags, counts, valid. An unknown action or key shows nothing. No migration, not mounted in the demo. Tests in `test_audit_api.py`.
