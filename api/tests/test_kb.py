@@ -346,7 +346,7 @@ def test_large_files_are_embedded_in_audited_batches(session):
 
 
 def test_a_failed_model_call_is_audited_and_stores_nothing(session):
-    with pytest.raises(TimeoutError):
+    with pytest.raises(kb.EmbeddingFailed):
         put(session, FixedEmbedder(fail=TimeoutError("secret detail")))
     [row] = audit_rows(session)
     assert row.payload["valid"] is False and row.payload["error"] == "TimeoutError"

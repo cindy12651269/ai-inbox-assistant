@@ -66,3 +66,10 @@ Packed paragraphs are not masked again: across a blank line `mask()` reads a dat
 - **A file name with a calendar date written with `_` or `.`** (`notes_2026_12_13.md`) is read as that date before the name is checked. `2026_13_13` is not a date and is still refused.
 - **Stopwords are dropped before the 100-term cap** of the full-text query (Postgres removes them anyway), so words late in a long email are still searched.
 - **A knowledge base embedded with another model is checked before the first LLM call** (`check_ready`, in `triage_new` once and in `triage_message` before the claim). The run stops with the reason, nothing is claimed or billed, and `cli.triage` prints it instead of `failed=N`.
+
+## Amendment (#16, 2026-12-25): upload through the review API
+
+- **The file is the raw request body** (`POST /kb/documents`, name in `X-File-Name`), not a multipart form. The route declares no body, so the token and the owner role are checked before anything is read, and reading stops at the first piece over 200,000 bytes, with or without `Content-Length`.
+- **50 documents per org**, for uploads through the API; the CLI is not limited. The count is checked before the model call, so a full knowledge base costs nothing, and again under a per-org advisory lock in the transaction that inserts. A replacement is allowed at the limit.
+- **Refusals are audited** as `kb.upload_refused` with a reason code and a size, never the name or content. Requests with no valid member get no row.
+- **The date listed is when the name was first added:** a replacement keeps it, as there is no `updated_at` column.

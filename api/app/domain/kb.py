@@ -15,6 +15,7 @@ from collections.abc import Hashable, Sequence
 from app.domain.pii import LOG_TEXT_MAX, drop_invisible, mask
 
 MAX_KB_FILE_BYTES = 200_000
+MAX_KB_DOCUMENTS = 50  # per org, for uploads through the review API
 # `mask` is super-linear on some inputs, so it only ever sees one bounded paragraph (ADR 0007).
 MAX_PARAGRAPH_CHARS = LOG_TEXT_MAX
 MAX_CHUNK_CHARS = 1200
@@ -43,6 +44,11 @@ def check_source(source: str) -> str:
     if mask(dated) != dated or mask(spaced) != spaced:
         raise InvalidDocument("the file name looks like it holds personal data; rename the file")
     return source
+
+
+def has_room(documents: int, *, replacing: bool, limit: int = MAX_KB_DOCUMENTS) -> bool:
+    """Whether an org with this many documents may store one more. Replacing adds none."""
+    return replacing or documents < limit
 
 
 def _split(text: str, limit: int) -> list[str]:

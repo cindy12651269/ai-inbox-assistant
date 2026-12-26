@@ -167,3 +167,7 @@ An approved, edited or failed draft gets a send button with a confirmation; ever
 ### 2026-12-25 — 2.1 part 10: extraction review and download
 
 `/extractions` lists one status at a time (the review queue by default); `/extractions/{id}` shows each field with its confidence and page, the validation issues and what was first read, and offers approve, correct, reject and reopen. Attachments of a message link to their extraction. The file is downloaded through the web app, as an attachment only. A refusal or conflict keeps what was typed. `local_web` (and so the browser tests) now reads the sample attachments with Tesseract, which the `e2e` CI job installs. No migration and no API endpoint change. Tests: `web/tests/extraction-actions.test.ts`, `web/e2e/extractions.spec.ts` and `test_local_web.py`.
+
+### 2026-12-25 — 2.1 part 11: knowledge base API
+
+`GET /kb/documents` (name, date, chunk count; any reviewer) and `POST /kb/documents` (owner only; `.md`/`.txt`, UTF-8, at most 200,000 bytes and 50 documents per org, the same name replaces). Nothing is stored for a bad file or a failed embedding, and no answer or audit row quotes the file ([ADR 0014](../decisions/0014-knowledge-base-storage.md)). `kb.ingest` names the reviewer. Not mounted in the public demo. No migration, no grant or RLS change. Tests: `test_kb_api.py` (SQLite and Postgres as `inbox_app`) and `test_demo_app.py`.
