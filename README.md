@@ -134,6 +134,15 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 `seed_demo` creates one contact per demo sender with email consent, except
 `newsletter@example.net` (no consent) and `procurement@northwind.example.org` (opted out).
 
+### Web app (task 2.1)
+
+A Next.js app in [`web/`](web/README.md) for signed-in reviewers: the inbox, draft review and send, extraction
+results with download, the knowledge base (owners upload) and the audit log. It runs on your machine only; the
+public demo above is a separate, smaller page. It needs Node 24, Docker, Tesseract, Poppler, the API's virtual
+environment in `api/.venv` and a Supabase project with a test user. [web/README.md](web/README.md) has the steps.
+The browser never calls the API: the Next.js server does, with the reviewer's token
+([ADR 0026](docs/decisions/0026-server-side-access.md)).
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
@@ -257,7 +266,7 @@ Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service
 
 ## Roadmap (v2, deferred)
 
-Not built yet: the web app and its sign-in screen (the API already checks Supabase sign-ins), billing, SMS, WhatsApp and voice, a mobile app, a Chrome extension, long-term contact memory, a Slack webhook, retries and a queue, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+Not built yet: deploying the web app (it runs locally), billing, a usage dashboard, a background queue, SMS, WhatsApp and voice, a mobile app, a Chrome extension, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
 
 ## Project tracking
 

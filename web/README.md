@@ -3,6 +3,14 @@
 Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: the Next.js server does
 ([ADR 0026](../docs/decisions/0026-server-side-access.md)). Synthetic data only; local use only for now.
 
+| Page | What a reviewer does there |
+|---|---|
+| `/` | Inbox, then a message and its attachments |
+| `/drafts/{id}` | Approve, edit or reject a draft; send it after a confirmation |
+| `/extractions` | Check, correct, approve or reject extracted fields; download the file |
+| `/knowledge-base` | List the documents; an owner uploads `.md` or `.txt` (the same name replaces) |
+| `/audit` | Read the audit log, filtered by action or entity; no message or model text |
+
 Needs Node 24, Docker, Tesseract and Poppler (`brew install tesseract poppler`), the API's virtual
 environment (`api/.venv`) and a Supabase project with a test
 user ([deploy.md](../docs/deploy.md#7-sign-in-for-the-review-api-supabase)).
@@ -49,7 +57,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 ## Browser tests
 
 Playwright drives the built app against the real API with fake mail and baseline models, and a
-stand-in for Supabase Auth (`api/tests/e2e_server.py`). Nothing outside this machine is called, and
+stand-in for Supabase Auth (`api/tests/e2e_server.py`). They include axe checks and a 375 px width pass. Nothing outside this machine is called, and
 `.env.local` is overridden. Needs Docker, Tesseract, Poppler and `api/.venv`; the tests drop and remake the local
 database `inbox_e2e`, and give the local `inbox_app` role a new password (restart `local_web` if it
 is running).
@@ -79,7 +87,8 @@ export API_URL=http://127.0.0.1:8100 SUPABASE_URL=http://127.0.0.1:54321 SUPABAS
 npm run build && npm run start                          # these win over .env.local
 ```
 
-Sign in at <http://localhost:3000> as `owner@example.com` with `e2e-only-password`. Approve a draft,
+Sign in at <http://localhost:3000> as `owner@example.com` with `e2e-only-password` (`reviewer@example.com`,
+same password, is a member who is not an owner). Approve a draft,
 then use **Send…**. The API's clock starts at 12:00 UTC. In a third terminal, before a send:
 
 ```sh

@@ -12,10 +12,11 @@ export default async function SignedInLayout({ children }: { children: ReactNode
     <>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
         <span className="font-semibold">AI Inbox</span>
-        <nav aria-label="Main" className="flex gap-3 text-sm underline">
+        <nav aria-label="Main" className="flex flex-wrap gap-x-3 gap-y-1 text-sm underline">
           <Link href="/">Inbox</Link>
           <Link href="/extractions">Extractions</Link>
           <Link href="/knowledge-base">Knowledge base</Link>
+          <Link href="/audit">Audit</Link>
         </nav>
         {me.ok && (
           <>
