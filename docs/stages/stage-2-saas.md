@@ -185,3 +185,7 @@ How to verify: [web/README.md](../../web/README.md).
 ### 2026-12-26 — 2.3 part 1: billing schema
 
 Migration `0014`: `usage`, `subscriptions` and `stripe_events` with forced RLS, and `create_own_org`, the one way the app's role can make an org (for the signed-in user, as its owner) ([ADR 0027](../decisions/0027-billing.md), [plan](../plans/2.3-billing-plan.md)). Nothing calls it yet: no behaviour change. Tests: `test_billing_schema.py` (also under an owner that is neither superuser nor `BYPASSRLS`), `test_rls.py`, `test_app_role.py`, `test_migrations.py`. To go back: `alembic downgrade 0013`, which refuses while there are subscriptions or usage.
+
+### 2026-12-26 — CI timing tests
+
+Two wall-clock tests failed `main` once each on single samples, which held back a deploy. Every such test now takes the fastest of up to 3 runs (`api/tests/timing.py`), with the same limits. Test-only change.

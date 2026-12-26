@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from decimal import Decimal
 
 import pytest
@@ -20,6 +19,7 @@ from app.services.triage import triage_message
 from tests.factories import audit_rows
 from tests.stubs import StaticKnowledgeBase
 from tests.test_triage_flow import ScriptedLLM, _add_message
+from tests.timing import fastest
 
 
 def test_a_query_is_bounded_and_masked():
@@ -132,9 +132,8 @@ def test_markdown_emphasis_is_not_mistaken_for_masking():
 
 @pytest.mark.parametrize("filler", ["-", "1", "1-", "( "])
 def test_a_crafted_email_does_not_stall_query_preparation(filler):
-    started = time.monotonic()
-    prepare_query(filler * (1900 // len(filler)) + "!" + "a" * 200)
-    assert time.monotonic() - started < 1.0
+    query = filler * (1900 // len(filler)) + "!" + "a" * 200
+    assert fastest(lambda: prepare_query(query), 1.0) < 1.0
 
 
 def test_the_baseline_reply_does_not_show_the_passage_id():

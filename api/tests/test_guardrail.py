@@ -2,6 +2,7 @@ import pytest
 
 from app.domain.guardrail import Flag, check_draft
 from app.domain.triage import Category
+from tests.timing import fastest
 
 CLEAN = "Thank you for your message. A member of our team will get back to you."
 SOURCES = ["kb-a"]
@@ -184,11 +185,8 @@ def test_a_date_is_a_commitment():
     ],
 )
 def test_worst_case_bodies_stay_fast(body):
-    import time
-
-    started = time.perf_counter()
-    check(body[:5000])  # DraftReply caps the body at 5000 characters
-    assert time.perf_counter() - started < 0.1
+    # DraftReply caps the body at 5000 characters
+    assert fastest(lambda: check(body[:5000]), 0.1) < 0.1
 
 
 # --- #60: guardrail hardening ---------------------------------------------------------------
