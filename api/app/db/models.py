@@ -350,6 +350,52 @@ class Member(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class Usage(Base):
+    """One message counted against its org's monthly cap (task 2.3, ADR 0027)."""
+
+    __tablename__ = "usage"
+    __table_args__ = (
+        UniqueConstraint("org_id", "message_id", name="uq_usage_org_message"),
+        ForeignKeyConstraint(
+            ["message_id", "org_id"], ["messages.id", "messages.org_id"], name="fk_usage_message_org"
+        ),
+        CheckConstraint("length(period) = 7", name="period_length"),
+        Index("ix_usage_org_period", "org_id", "period"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64), ForeignKey("orgs.org_id"))
+    message_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    period: Mapped[str] = mapped_column(String(7))  # "YYYY-MM", in UTC
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Subscription(Base):
+    """An org's Stripe customer and subscription, in test mode. No row means Free."""
+
+    __tablename__ = "subscriptions"
+
+    org_id: Mapped[str] = mapped_column(String(64), ForeignKey("orgs.org_id"), primary_key=True)
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    checkout_session_id: Mapped[str | None] = mapped_column(String(255))  # the one still open, if any
+    status: Mapped[str] = mapped_column(String(32), default="none", server_default="none")
+    # When the fetch that gave `status` was started: an older answer never replaces a newer one.
+    retrieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class StripeEvent(Base):
+    """A webhook event that has been handled, so that a repeat does nothing."""
+
+    __tablename__ = "stripe_events"
+
+    event_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), ForeignKey("orgs.org_id"), index=True)
+    type: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class DemoSession(Base):
     """A visitor of the public demo. Its org is the only kind that expiry may delete (ADR 0015)."""
 

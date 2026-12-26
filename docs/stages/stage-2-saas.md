@@ -14,7 +14,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | #147–#153, #155–#159, this PR | Done |
 | 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#144, this PR | Done |
-| 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
+| 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | this PR | In progress |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
 | 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | | Todo |
@@ -181,3 +181,7 @@ An approved, edited or failed draft gets a send button with a confirmation; ever
 `/audit` lists the org's audit rows newest first (time, action, entity, actor, model, tokens, cost, latency and only the details the API allows), with exact-match filters for action and entity. axe (`@axe-core/playwright`, test only) finds no violation on any page or the send dialog, and no page scrolls sideways at 375 px or at desktop width. The happy-path browser test now ends on the audit page. README and `SPEC.md` updated. No API, migration or permission change. Tests: `web/e2e/accessibility.spec.ts` and `send.spec.ts`. Closes #16.
 
 How to verify: [web/README.md](../../web/README.md).
+
+### 2026-12-26 — 2.3 part 1: billing schema
+
+Migration `0014`: `usage`, `subscriptions` and `stripe_events` with forced RLS, and `create_own_org`, the one way the app's role can make an org (for the signed-in user, as its owner) ([ADR 0027](../decisions/0027-billing.md), [plan](../plans/2.3-billing-plan.md)). Nothing calls it yet: no behaviour change. Tests: `test_billing_schema.py` (also under an owner that is neither superuser nor `BYPASSRLS`), `test_rls.py`, `test_app_role.py`, `test_migrations.py`. To go back: `alembic downgrade 0013`, which refuses while there are subscriptions or usage.

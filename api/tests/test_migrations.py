@@ -21,6 +21,9 @@ from app.db.base import Base  # noqa: E402
 
 API_DIR = Path(__file__).resolve().parent.parent
 TABLES = {
+    "usage",
+    "subscriptions",
+    "stripe_events",
     "messages",
     "audit_log",
     "drafts",
@@ -318,4 +321,34 @@ def test_0009_downgrade_refuses_while_tasks_exist_and_changes_nothing(tmp_path):
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM tasks")).scalar_one() == 1
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0009"
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "insert",
+    [
+        "INSERT INTO usage (id, org_id, message_id, period, created_at) VALUES"
+        " ('u1', 'acme', 'm1', '2026-12', '2026-12-26 00:00:00')",
+        "INSERT INTO subscriptions (org_id, status, created_at) VALUES ('acme', 'none', '2026-12-26')",
+    ],
+    ids=["usage", "subscription"],
+)
+def test_0014_downgrade_refuses_while_billing_rows_exist_and_changes_nothing(tmp_path, insert):
+    url = f"sqlite:///{tmp_path / 'bill.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0014")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text(insert))
+    before = _schema(engine)
+
+    with pytest.raises(RuntimeError, match="cannot downgrade 0014"):
+        command.downgrade(cfg, "0013")
+
+    assert _schema(engine) == before
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM usage"))
+        conn.execute(text("DELETE FROM subscriptions"))
+    command.downgrade(cfg, "0013")
+    assert "usage" not in inspect(engine).get_table_names()
     engine.dispose()

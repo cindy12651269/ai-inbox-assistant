@@ -34,6 +34,8 @@ def drop_everything(engine) -> None:
     Base.metadata.drop_all(engine)
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        # A function has no table to go with (migration 0014).
+        conn.execute(text("DROP FUNCTION IF EXISTS public.create_own_org(text)"))
         # Migration 0011's default privileges would outlive the tables and reach the next test's.
         if conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'inbox_app'")).first():
             conn.execute(
