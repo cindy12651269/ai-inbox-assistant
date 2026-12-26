@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 
 export const OWNER = "owner@example.com";
+/** In the same organization, but not an owner. */
+export const REVIEWER = "reviewer@example.com";
 /** Signs in with Supabase but belongs to no organization. */
 export const STRANGER = "stranger@example.com";
 export const PASSWORD = "e2e-only-password";
