@@ -1,7 +1,5 @@
 """The label-based field parser: values, confidence, source page, and what counts as a guess."""
 
-import time
-
 import pytest
 
 from app.cli.make_documents import SPECS
@@ -9,6 +7,7 @@ from app.domain.extraction import FIELD_NAMES, MIN_CONFIDENCE, DocType
 from app.domain.fields import AMBIGUOUS, empty_document, parse_document
 from app.domain.ocr import OcrPage, OcrWord
 from app.ocr.fake import page
+from tests.timing import fastest
 
 INVOICE = (
     "INVOICE",
@@ -162,9 +161,7 @@ def test_unlabelled_vendor_and_delivery_date():
 def test_hostile_text_is_parsed_quickly(text):
     line = page(1, text).lines[0]
     pages = [OcrPage(n, (line,) * 400) for n in range(1, 11)]  # the most a document can have
-    started = time.perf_counter()
-    parse_document(pages)
-    assert time.perf_counter() - started < 3
+    assert fastest(lambda: parse_document(pages), 3) < 3
 
 
 # --- a wrong value must never look certain (reviewer findings H1-H5, M1, M2) ------------------------

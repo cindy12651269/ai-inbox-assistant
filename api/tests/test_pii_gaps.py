@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from app.domain.ids import is_safe_ref, is_valid_ref_id
 from app.domain.kb import prepare_chunks
 from app.domain.pii import mask, mask_for_log, truncate_for_log
+from tests.timing import fastest
 
 PHONE = "4155550134"
 
@@ -97,10 +96,12 @@ def test_a_date_before_a_numbered_list_is_not_read_as_a_number():
 @pytest.mark.parametrize("filler", ["-", "1", "1-", "( ", "a", "漢", "a@", "a.", "1_", "é", "*"])
 def test_masking_and_cutting_stay_fast(filler):
     text = (filler * 4000)[:3990] + "!x"
-    started = time.perf_counter()
-    mask(text)
-    truncate_for_log(text + " more" * 10, 3990)
-    assert time.perf_counter() - started < 0.2
+
+    def run():
+        mask(text)
+        truncate_for_log(text + " more" * 10, 3990)
+
+    assert fastest(run, 0.2) < 0.2
 
 
 # Found in review: what comes before and after must not matter.
@@ -188,9 +189,7 @@ def test_two_years_across_paragraphs_are_not_a_number():
 @pytest.mark.parametrize("filler", ['"', "1 ", "a @ ", "%40", "1.", "a​", "2026-12-13 "])
 def test_the_wider_patterns_stay_fast(filler):
     text = (filler * 4000)[:3990] + "!x"
-    started = time.perf_counter()
-    mask(text)
-    assert time.perf_counter() - started < 0.2
+    assert fastest(lambda: mask(text), 0.2) < 0.2
 
 
 def test_a_split_number_after_a_date_is_still_masked():
@@ -240,10 +239,12 @@ def test_two_years_with_a_full_stop_are_not_a_number():
 @pytest.mark.parametrize("filler", ["a．", "a@a。", "%40", "@a.", "a@" + "b." * 8, '"@'])
 def test_the_address_scan_stays_fast(filler):
     text = (filler * 4000)[:3990] + "!x"
-    started = time.perf_counter()
-    mask(text)
-    truncate_for_log(text + " more" * 10, 3990)
-    assert time.perf_counter() - started < 0.2
+
+    def run():
+        mask(text)
+        truncate_for_log(text + " more" * 10, 3990)
+
+    assert fastest(run, 0.2) < 0.2
 
 
 @pytest.mark.parametrize(

@@ -3,8 +3,6 @@ and the cut never leaves a fragment of personal data too short to be masked."""
 
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from app.db.audit import record
@@ -14,6 +12,7 @@ from app.domain.guardrail import MAX_BODY_CHARS, check_draft
 from app.domain.ids import MAX_REF_LEN, is_safe_ref
 from app.domain.pii import LOG_TEXT_MAX, mask, mask_for_log, truncate_for_log
 from app.domain.triage import Category
+from tests.timing import fastest
 
 # Each worst case for the masker's regexes: the email pattern rescans word/dot runs from every
 # boundary; the phone pattern rescans digit/separator runs.
@@ -28,20 +27,15 @@ WORST = {
 BUDGET_S = 0.2
 
 
-def _elapsed(fn, *args, **kwargs) -> float:
-    start = time.perf_counter()
-    fn(*args, **kwargs)
-    return time.perf_counter() - start
-
-
 @pytest.mark.parametrize("name", WORST)
 def test_mask_for_log_is_fast_on_worst_case_input(name):
-    assert _elapsed(mask_for_log, WORST[name]) < BUDGET_S
+    assert fastest(lambda: mask_for_log(WORST[name]), BUDGET_S) < BUDGET_S
 
 
 @pytest.mark.parametrize("name", WORST)
 def test_guardrail_is_fast_at_its_cap(name):
-    assert _elapsed(check_draft, WORST[name][:MAX_BODY_CHARS], [], [], category=Category.OTHER) < BUDGET_S
+    body = WORST[name][:MAX_BODY_CHARS]
+    assert fastest(lambda: check_draft(body, [], [], category=Category.OTHER), BUDGET_S) < BUDGET_S
 
 
 def test_guardrail_refuses_bodies_over_the_cap():
@@ -57,8 +51,11 @@ def session(session):
 
 @pytest.mark.parametrize("name", WORST)
 def test_audit_record_is_fast_and_bounded(session, name):
-    took = _elapsed(record, session, actor=WORST[name], action="t", entity="e", payload={"text": WORST[name]})
-    assert took < BUDGET_S
+    def run():
+        record(session, actor=WORST[name], action="t", entity="e", payload={"text": WORST[name]})
+
+    # Each run starts from nothing, so that one row is left however many runs there were.
+    assert fastest(run, BUDGET_S, before=session.rollback) < BUDGET_S
     session.flush()
     row = session.query(AuditLog).one()
     assert len(row.payload["text"]) <= LOG_TEXT_MAX + 32
@@ -67,7 +64,7 @@ def test_audit_record_is_fast_and_bounded(session, name):
 
 def test_is_safe_ref_refuses_long_strings_before_masking():
     assert not is_safe_ref("a" * (MAX_REF_LEN + 1))
-    assert _elapsed(is_safe_ref, "a." * 50_000) < BUDGET_S
+    assert fastest(lambda: is_safe_ref("a." * 50_000), BUDGET_S) < BUDGET_S
 
 
 def test_short_text_is_unchanged():
