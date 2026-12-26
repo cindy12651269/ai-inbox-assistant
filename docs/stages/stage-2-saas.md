@@ -12,7 +12,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 
 | Task | Issue | PR | Status |
 |---|---|---|---|
-| 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | this PR | In progress |
+| 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | #147–#153, #155–#159, this PR | Done |
 | 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#144, this PR | Done |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | | Todo |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
@@ -175,3 +175,9 @@ An approved, edited or failed draft gets a send button with a confirmation; ever
 ### 2026-12-26 — 2.1 part 12: knowledge base page
 
 `/knowledge-base` lists the documents (name, first added, chunks) for any reviewer and offers an owner the upload; the API still decides. The page says before the upload that the same name replaces the old file. A name that cannot go into a header and a file over 200,000 bytes are stopped in the browser (Next refuses a Server Action body over 1 MB, which stays as it is) and again in the action. A refused file stays chosen. The browser-test stand-in gained a reviewer-role user (test only). No API, migration or permission change. Tests: `web/tests/kb-actions.test.ts` and `web/e2e/knowledge-base.spec.ts`.
+
+### 2026-12-26 — 2.1 part 13: audit page, accessibility and mobile
+
+`/audit` lists the org's audit rows newest first (time, action, entity, actor, model, tokens, cost, latency and only the details the API allows), with exact-match filters for action and entity. axe (`@axe-core/playwright`, test only) finds no violation on any page or the send dialog, and no page scrolls sideways at 375 px or at desktop width. The happy-path browser test now ends on the audit page. README and `SPEC.md` updated. No API, migration or permission change. Tests: `web/e2e/accessibility.spec.ts` and `send.spec.ts`. Closes #16.
+
+How to verify: [web/README.md](../../web/README.md).

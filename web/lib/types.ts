@@ -16,6 +16,22 @@ export type KbUpload = {
   chunks: number;
 };
 
+export type AuditRow = {
+  id: string;
+  created_at: string;
+  actor: string;
+  action: string;
+  entity: string;
+  model: string | null;
+  tokens: number | null;
+  cost_usd: number | null;
+  latency_ms: number | null;
+  /** Only what the API's allow-list lets through (api/app/domain/audit_view.py). */
+  details: Record<string, string | number | boolean | string[]>;
+};
+
+export type AuditPage = { items: AuditRow[]; next_cursor: string | null };
+
 export type MessageSummary = {
   id: string;
   sender: string;

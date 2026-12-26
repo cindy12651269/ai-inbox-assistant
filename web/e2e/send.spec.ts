@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { advanceClock, failNextSend, signIn } from "./helpers";
+import { advanceClock, expectAccessible, failNextSend, signIn } from "./helpers";
 
 // Each test sends a draft of its own, to a sender of its own.
 
@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 });
 
-test("sign in, approve, confirm and send", async ({ page }) => {
+test("sign in, approve, confirm, send and audit", async ({ page }) => {
   await approve(page, "Overdue invoice reminder");
   await page.getByRole("button", { name: "Send…" }).click();
   const dialog = page.getByRole("dialog", { name: "Send this reply?" });
@@ -39,6 +39,7 @@ test("sign in, approve, confirm and send", async ({ page }) => {
   await expect(dialog).toContainText("To: accounts@example.org");
   await expect(dialog).toContainText("Subject: Re: Overdue invoice reminder");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expectAccessible(page);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Draft approved")).toBeVisible();
@@ -49,6 +50,21 @@ test("sign in, approve, confirm and send", async ({ page }) => {
   await page.reload();
   await expect(page.getByText("Draft sent")).toBeVisible();
   await expect(page.getByRole("button", { name: "Send…" })).toHaveCount(0);
+
+  // The audit log has the two decisions of this draft, and no text of the mail.
+  const draft = `draft:${new URL(page.url()).pathname.split("/").pop()}`;
+  await page.getByRole("link", { name: "Audit", exact: true }).click();
+  await page.getByLabel("Entity").fill(draft);
+  await page.getByRole("button", { name: "Filter" }).click();
+  const entries = page.getByRole("list", { name: "Audit entries" }).getByRole("listitem");
+  await expect(entries.filter({ hasText: "draft.approve" })).toContainText("to status: approved");
+  await expect(entries.filter({ hasText: "send.success" })).toContainText("to status: sent");
+  await expect(page.getByRole("main")).not.toContainText("accounts@example.org");
+  await expect(page.getByRole("main")).not.toContainText("Overdue invoice reminder");
+
+  await page.getByLabel("Action").fill("send.success");
+  await page.getByRole("button", { name: "Filter" }).click();
+  await expect(entries).toHaveCount(1);
 });
 
 test("a contact without consent is blocked", async ({ page }) => {
