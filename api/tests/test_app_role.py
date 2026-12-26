@@ -47,6 +47,9 @@ EXPECTED = {
     "audit_log": ALL - {"UPDATE"},
     "orgs": {"SELECT"},
     "members": {"SELECT"},
+    "usage": {"SELECT", "INSERT"},
+    "stripe_events": {"SELECT", "INSERT"},
+    "subscriptions": {"SELECT", "INSERT", "UPDATE"},
     "alembic_version": set(),
 }
 

@@ -165,7 +165,9 @@ def test_demo_state_changes_are_audited_without_a_visitor_link(session):
 
 def test_every_org_table_is_covered_by_expiry():
     with_org = {name for name, table in Base.metadata.tables.items() if "org_id" in table.columns}
-    assert with_org - {"demo_sessions", "audit_log", "orgs", "members"} == {
+    # Billing rows belong to a row in `orgs`, which a demo visitor never has (ADR 0027).
+    never_a_visitors = {"usage", "subscriptions", "stripe_events"}
+    assert with_org - {"demo_sessions", "audit_log", "orgs", "members"} - never_a_visitors == {
         model.__tablename__ for model, _ in demo._ORG_TABLES
     }
 

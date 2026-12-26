@@ -24,7 +24,15 @@ from sqlalchemy.exc import ProgrammingError  # noqa: E402
 
 from app.config import Settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
-from app.db.models import ContactMemory, Message, Task  # noqa: E402
+from app.db.models import (  # noqa: E402
+    ContactMemory,
+    Message,
+    Org,
+    StripeEvent,
+    Subscription,
+    Task,
+    Usage,
+)
 from app.db.org import bind_org  # noqa: E402
 from app.db.role_check import UnsafeRole, require_safe_role  # noqa: E402
 from app.db.session import make_sessionmaker  # noqa: E402
@@ -42,6 +50,9 @@ ORG_TABLES = sorted(
     if "org_id" in table.columns and name not in UNPROTECTED | {"orgs", "members"}
 )
 A, B = "acme", "globex"
+# What inbox_app may not do at all, so the grant refuses before any policy is asked.
+NEVER_UPDATED = {"audit_log", "usage", "stripe_events"}
+NEVER_DELETED = {"usage", "stripe_events", "subscriptions"}
 
 
 def _url(username: str, password: str) -> str:
@@ -57,6 +68,16 @@ def _seed(owner) -> None:
                 [
                     ContactMemory(org_id=org, contact_key="k", text="t", source="manual", created_by="r"),
                     Task(org_id=org, kind="todo", title="t", created_by="r"),
+                    Org(org_id=org, name=org),
+                ]
+            )
+            session.flush()
+            message = session.scalars(select(Message.id).where(Message.org_id == org)).first()
+            session.add_all(
+                [
+                    Usage(org_id=org, message_id=message, period="2026-12"),
+                    Subscription(org_id=org, stripe_customer_id=f"cus_{org}"),
+                    StripeEvent(event_id=f"evt_{org}", org_id=org, type="t"),
                 ]
             )
         session.execute(text("UPDATE audit_log SET org_id = substr(entity, 5) WHERE entity LIKE 'org:%'"))
@@ -119,7 +140,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 11 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 14 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres
@@ -128,12 +149,15 @@ def test_an_org_reads_and_changes_only_its_own_rows(database, app, table):
     owner, _ = database
     _bind(app, A)
     assert set(app.scalars(text(f"SELECT org_id FROM {table}"))) == {A}  # no filter in the query
-    if table == "audit_log":
-        _refused(app, "UPDATE audit_log SET actor = 'x'", "permission denied")
+    if table in NEVER_UPDATED:
+        _refused(app, f"UPDATE {table} SET org_id = org_id", "permission denied")
     else:
         assert _rowcount(app, f"UPDATE {table} SET org_id = org_id WHERE org_id = :b", b=B) == 0
         _refused(app, f"UPDATE {table} SET org_id = :b", "row-level security", b=B)
-    assert _rowcount(app, f"DELETE FROM {table} WHERE org_id = :b", b=B) == 0
+    if table in NEVER_DELETED:
+        _refused(app, f"DELETE FROM {table}", "permission denied")
+    else:
+        assert _rowcount(app, f"DELETE FROM {table} WHERE org_id = :b", b=B) == 0
     _refused(app, INSERT.format(t=table), "row-level security", row=_row_of(owner, table, B))
 
 
@@ -145,9 +169,10 @@ def test_with_no_org_there_are_no_rows(database, app, table, bound):
     if bound is not None:
         _bind(app, bound)
     assert app.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0
-    if table != "audit_log":
+    if table not in NEVER_UPDATED:
         assert _rowcount(app, f"UPDATE {table} SET org_id = org_id") == 0
-    assert _rowcount(app, f"DELETE FROM {table}") == 0
+    if table not in NEVER_DELETED:
+        assert _rowcount(app, f"DELETE FROM {table}") == 0
     _refused(app, INSERT.format(t=table), "row-level security", row=_row_of(owner, table, A))
 
 
