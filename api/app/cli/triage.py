@@ -25,7 +25,7 @@ def summary(results: list[TriageResult]) -> str:
     counts = Counter(r.outcome for r in results)
     return (
         f"triaged={len(results)} drafted={counts['drafted']} needs_human={counts['needs_human']} "
-        f"skipped={counts['skipped']} failed={counts['failed']}"
+        f"skipped={counts['skipped']} failed={counts['failed']} capped={counts['capped']}"
     )
 
 

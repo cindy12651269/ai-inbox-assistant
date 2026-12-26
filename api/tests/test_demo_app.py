@@ -12,8 +12,9 @@ from sqlalchemy import select
 from app.api import demo as api
 from app.api.deps import get_clock, get_session, get_settings
 from app.config import Settings
-from app.db.models import AuditLog, DemoSession, DemoUsage, Document, Extraction, Message
+from app.db.models import AuditLog, DemoSession, DemoUsage, Document, Extraction, Message, Usage
 from app.db.session import make_sessionmaker
+from app.domain import billing as billing_rules
 from app.domain.demo import sign_visitor
 from app.flow.state import FlowDeps
 from app.llm.base import LLMRateLimited
@@ -367,3 +368,11 @@ def test_a_new_visitor_over_the_session_cap_is_refused_where_the_session_is_made
     with world.factory() as s, pytest.raises(demo_app.NoSessionsLeft):
         demo_app.new_visitor(s, now=NOW, ttl=timedelta(hours=1))
     assert world.rows(DemoSession) == []
+
+
+def test_a_visitor_is_never_capped_and_is_not_counted(world, monkeypatch):
+    monkeypatch.setattr(billing_rules, "FREE_CAP", 0)
+    response = submit(world.client())
+    assert response.status_code == 200
+    assert response.json()["emails"][0]["draft"]
+    assert world.rows(Usage) == []

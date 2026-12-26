@@ -189,3 +189,7 @@ Migration `0014`: `usage`, `subscriptions` and `stripe_events` with forced RLS, 
 ### 2026-12-26 — CI timing tests
 
 Two wall-clock tests failed `main` once each on single samples, which held back a deploy. Every such test now takes the fastest of up to 3 runs (`api/tests/timing.py`), with the same limits. Test-only change.
+
+### 2026-12-26 — 2.3 part 2: the monthly cap
+
+Triage counts each message once against its org's cap (Free 50, Pro 1,000) and stops calling the model at the cap; the message stays `new` ([ADR 0027](../decisions/0027-billing.md)). `app.cli.triage` shows `capped=N`. No migration. The public demo is not metered. Tests: `test_billing.py`, `test_triage_cap.py` (SQLite and Postgres as `inbox_app`), `test_demo_app.py`.

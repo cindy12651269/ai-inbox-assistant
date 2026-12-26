@@ -16,12 +16,15 @@ from app.domain.ids import is_valid_org_id
 from app.domain.triage import UrgencyLevel
 from app.flow.graph import build_graph
 from app.flow.state import AuditBuffer, FlowDeps, MessageView, TriageState
+from app.services.billing import count_message, counted_messages
 from app.services.notify import notify_task
 from app.services.tasks import create_urgent_task
 
 NEW, PROCESSING = "new", "processing"
 CITATION_TEXT_MAX = 2000
 DRAFTED, NEEDS_HUMAN, SKIPPED, FAILED = "drafted", "needs_human", "skipped", "failed"
+CAPPED = "capped"  # the org's monthly cap is reached; the message is left as it was
+CLAIMED, LOST = "claimed", "lost"
 
 # A run claims its message before the first LLM call. A claim older than `deps.claim_lease` is
 # treated as left behind by a crashed run and may be taken over. The lease is derived from
@@ -36,7 +39,8 @@ class ClaimLostError(RuntimeError):
 @dataclass(frozen=True)
 class TriageResult:
     message_id: uuid.UUID
-    outcome: str  # DRAFTED, NEEDS_HUMAN, SKIPPED (claimed or triaged already) or FAILED (triage_new)
+    outcome: str  # DRAFTED, NEEDS_HUMAN, SKIPPED (claimed or triaged already), CAPPED, or
+    # FAILED (triage_new)
     draft_id: uuid.UUID | None = None
 
 
@@ -53,9 +57,10 @@ def _claimable(now: datetime, lease: timedelta):
     return or_(Message.triage_status == NEW, _stale(now, lease))
 
 
-def _claim(session: Session, message: Message, claimed_at: datetime, deps: FlowDeps) -> bool:
-    """Atomically move the message to `processing`, audit it and commit. False if another run
-    holds it or it is already triaged (nothing is written then).
+def _claim(session: Session, message: Message, claimed_at: datetime, deps: FlowDeps) -> str:
+    """Atomically move the message to `processing`, count it against the org's cap, audit and
+    commit: CLAIMED. LOST if another run holds it or it is already triaged (nothing is written).
+    CAPPED if the cap has no room for it: the claim is undone and only `triage.capped` is written.
 
     Each UPDATE has the expected status in its WHERE clause: of two concurrent runs, the database
     lets exactly one change the row; the other sees zero rows updated.
@@ -67,7 +72,7 @@ def _claim(session: Session, message: Message, claimed_at: datetime, deps: FlowD
         raise
 
 
-def _try_claim(session: Session, message: Message, claimed_at: datetime, deps: FlowDeps) -> bool:
+def _try_claim(session: Session, message: Message, claimed_at: datetime, deps: FlowDeps) -> str:
     stale = _stale(claimed_at, deps.claim_lease)
     for from_status, condition in ((NEW, Message.triage_status == NEW), (PROCESSING, stale)):
         result = session.execute(
@@ -77,6 +82,24 @@ def _try_claim(session: Session, message: Message, claimed_at: datetime, deps: F
             .execution_options(synchronize_session="fetch")
         )
         if result.rowcount == 1:
+            # After the claim: a run that lost it, or found the message triaged, counts nothing.
+            over = count_message(session, message.org_id, message.id, claimed_at)
+            if over is not None:
+                session.rollback()
+                record(
+                    session,
+                    actor=deps.actor,
+                    action="triage.capped",
+                    entity=f"message:{message.id}",
+                    refs={
+                        "org_id": message.org_id,
+                        "message_id": message.id,
+                        "used": over.used,
+                        "cap": over.cap,
+                    },
+                )
+                session.commit()
+                return CAPPED
             record(
                 session,
                 actor=deps.actor,
@@ -92,9 +115,9 @@ def _try_claim(session: Session, message: Message, claimed_at: datetime, deps: F
                 },
             )
             session.commit()
-            return True
+            return CLAIMED
     session.rollback()
-    return False
+    return LOST
 
 
 def _record_skip(session: Session, message: Message, actor: str) -> None:
@@ -243,7 +266,8 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
     The run first claims the message (`new` -> `processing`, committed) so that two concurrent
     runs never both call the LLM. If the claim fails (another run holds it, or it is already
     triaged), a `triage.skipped` audit row is committed and SKIPPED is returned without any LLM
-    call. A `processing` claim older than `deps.claim_lease` (a crashed run) is taken over.
+    call. A `processing` claim older than `deps.claim_lease` (a crashed run) is taken over. If the
+    org's monthly cap has no room for the message, CAPPED is returned, also without any LLM call.
 
     On success the draft (or the needs_human status), the message status and every audit row
     commit together.
@@ -260,7 +284,10 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
         raise LookupError("message not found")
     _check_knowledge_base(session, deps, message.org_id)
     claimed_at = _now()
-    if not _claim(session, message, claimed_at, deps):
+    claim = _claim(session, message, claimed_at, deps)
+    if claim == CAPPED:
+        return TriageResult(message.id, CAPPED)
+    if claim == LOST:
         _record_skip(session, message, deps.actor)
         return TriageResult(message.id, SKIPPED)
 
@@ -376,6 +403,9 @@ def triage_new(
     A message whose run raises is reported as FAILED (its `triage.failed` audit row is already
     committed) and the loop moves on, so one message that always fails cannot block the rest.
     It stays `new` and is tried again on the next run; retries and fallback to a human are 1.11.
+
+    Once a message is CAPPED, later ones are tried only if they are counted already; the rest are
+    reported CAPPED without another attempt.
     """
     if not is_valid_org_id(org_id):
         raise ValueError("org_id must be a lowercase slug or a UUID")
@@ -387,9 +417,16 @@ def triage_new(
         .limit(limit)
     )
     results: list[TriageResult] = []
+    counted: set[uuid.UUID] | None = None  # set once the cap is reached
     for mid in list(session.scalars(query)):
+        if counted is not None and mid not in counted:
+            results.append(TriageResult(mid, CAPPED))
+            continue
         try:
-            results.append(triage_message(session, mid, deps))
+            result = triage_message(session, mid, deps)
+            if result.outcome == CAPPED:
+                counted = counted_messages(session, org_id)
+            results.append(result)
         except Exception:
             results.append(TriageResult(mid, FAILED))
     return results

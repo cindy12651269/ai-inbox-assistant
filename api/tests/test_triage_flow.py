@@ -545,7 +545,7 @@ def test_claim_is_atomic_even_when_both_runs_saw_the_message_as_new(file_engine)
         loaded.append(m)
 
     barrier = threading.Barrier(2)
-    won: list[bool] = []
+    won: list[str] = []
 
     def race(s, m):
         barrier.wait()
@@ -559,7 +559,7 @@ def test_claim_is_atomic_even_when_both_runs_saw_the_message_as_new(file_engine)
     for s in sessions:
         s.close()
 
-    assert sorted(won) == [False, True]
+    assert sorted(won) == ["claimed", "lost"]
     with new_session(file_engine) as check:
         assert [r.action for r in _audit(check)] == ["triage.claim"]
 
