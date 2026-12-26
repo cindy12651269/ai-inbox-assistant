@@ -36,7 +36,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
         "failures candidates similar fetched stored duplicates rejected documents_reused updated "
-        "skipped size_bytes text_length title_length old_length new_length"
+        "skipped size_bytes text_length title_length old_length new_length used cap"
     ),
     _flag: "valid auto_send_allowed outcome_stored",
 }
@@ -52,6 +52,7 @@ _ALLOWED: dict[str, str] = {
     "embedding.call": "valid inputs",
     "triage.claim": "from_status to_status",
     "triage.skipped": "status",
+    "triage.capped": "used cap",
     "triage.needs_human": "to_status",
     "triage.failed": "from_status to_status",
     "triage.fallback": "attempts",

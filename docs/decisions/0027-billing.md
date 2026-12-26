@@ -18,3 +18,11 @@ A new user must be able to sign up, upgrade with a Stripe test card and see the 
 
 - One person can open several accounts and so get several Free caps. Accepted for test mode.
 - The app can set any `app.user_id` and `app.org_id` (ADR 0025): the function stops mistakes, not a compromised server.
+
+## Decisions (part 2: the cap)
+
+- **Caps** (`domain/billing.py`): Free 50 and Pro 1,000 messages a UTC calendar month. `active`, `trialing` and `past_due` are Pro.
+- **Who is metered:** an org with a row in `orgs`. Demo visitors have none. A command-line run for an org without one is not metered (operator only).
+- **In the claim's transaction:** claim first, then count under a per-org advisory lock of its own class, and roll the claim back if there is no room. A lost claim or an already triaged message adds nothing and is "skipped".
+- **Once per message:** a message with a `usage` row runs again at the cap; a failed run stays counted.
+- **At the cap** no model is called, the message stays as it was and `triage.capped` records `used` and `cap`. `triage_new` records it once, then runs only counted messages.
