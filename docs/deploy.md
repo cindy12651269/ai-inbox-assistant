@@ -182,3 +182,23 @@ cd api && LLM_PROVIDER=openai OPENAI_MODEL=openai/gpt-oss-20b OPENAI_BASE_URL=ht
 ```
 
 with `OPENAI_API_KEY` exported in that shell.
+
+## Billing in Stripe test mode (local only)
+
+In the Stripe dashboard, in test mode: add a Pro product with a monthly price and switch on the customer portal. Install the Stripe CLI.
+
+Terminal 1. Forward events; it prints the webhook secret (`whsec_…`). Read the key, never type it inline:
+
+```sh
+read -rs STRIPE_API_KEY && export STRIPE_API_KEY
+stripe listen --forward-to localhost:8000/billing/webhook
+```
+
+Terminal 2, from `api/`:
+
+```sh
+read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY         # sk_test_…
+read -rs STRIPE_WEBHOOK_SECRET && export STRIPE_WEBHOOK_SECRET # from terminal 1
+read -r STRIPE_PRICE_PRO && export STRIPE_PRICE_PRO            # price_…
+.venv/bin/python -m app.cli.local_web
+```

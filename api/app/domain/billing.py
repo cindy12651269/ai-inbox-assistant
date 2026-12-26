@@ -12,10 +12,17 @@ FREE_CAP = 50
 PRO_CAP = 1000
 # Stripe subscription statuses that are Pro. `past_due`: Stripe is still retrying the payment.
 PRO_STATUSES = frozenset({"active", "trialing", "past_due"})
+# A subscription in one of these still exists at Stripe: a second Checkout would make another.
+NEEDS_PORTAL = frozenset({"incomplete", "unpaid", "paused"})
+ENDED_STATUSES = frozenset({"canceled", "incomplete_expired"})
 
 
 def is_pro(status: str | None) -> bool:
     return status in PRO_STATUSES
+
+
+def has_ended(status: str | None) -> bool:
+    return status in ENDED_STATUSES
 
 
 def cap_for(status: str | None) -> int:

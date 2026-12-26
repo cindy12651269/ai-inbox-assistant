@@ -128,6 +128,8 @@ def main() -> None:
         ["app.cli.create_org", "--org", local_web.ORG, "--user-id", str(REVIEWER), "--role", "reviewer"],
         {**local_web.base_env(), "MIGRATION_DATABASE_URL": owner_url},
     )
+    for name in local_web.STRIPE_ENV:
+        env.pop(name, None)  # the browser tests never call Stripe
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)
 

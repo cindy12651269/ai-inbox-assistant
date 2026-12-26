@@ -26,3 +26,11 @@ A new user must be able to sign up, upgrade with a Stripe test card and see the 
 - **In the claim's transaction:** claim first, then count under a per-org advisory lock of its own class, and roll the claim back if there is no room. A lost claim or an already triaged message adds nothing and is "skipped".
 - **Once per message:** a message with a `usage` row runs again at the cap; a failed run stays counted.
 - **At the cap** no model is called, the message stays as it was and `triage.capped` records `used` and `cap`. `triage_new` records it once, then runs only counted messages.
+
+## Decisions (part 3: Stripe)
+
+- The webhook's signature is its only way in; live-mode events and live keys are refused.
+- State is fetched, not taken from the event; `retrieved_at` is taken before the fetch, and only a newer one is stored.
+- The event id is stored in the same transaction as its effect.
+- A subscription that is not Pro never replaces another that is.
+- One subscription per org: idempotency keys for the customer and the session, an open session is used again, and `incomplete`, `unpaid` and `paused` go to the portal.
