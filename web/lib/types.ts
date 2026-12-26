@@ -3,6 +3,19 @@
 
 export type DraftRef = { id: string; status: string; urgency: string; guardrail_flags: string[] };
 
+export type Me = { org: { id: string; name: string }; role: string; mail_provider: string };
+
+export type KbDocument = { id: string; name: string; created_at: string; chunks: number };
+
+export type KbDocumentPage = { items: KbDocument[]; next_cursor: string | null };
+
+export type KbUpload = {
+  id: string;
+  name: string;
+  outcome: "created" | "replaced" | "unchanged";
+  chunks: number;
+};
+
 export type MessageSummary = {
   id: string;
   sender: string;

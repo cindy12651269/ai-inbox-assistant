@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { signOut } from "@/app/sign-in/actions";
 import { Button } from "@/components/ui/button";
 import { read } from "@/lib/api";
-
-type Me = { org: { id: string; name: string }; role: string; mail_provider: string };
+import type { Me } from "@/lib/types";
 
 /** Everything behind sign-in. Each page still passes the token on every read of its own. */
 export default async function SignedInLayout({ children }: { children: ReactNode }) {
@@ -16,6 +15,7 @@ export default async function SignedInLayout({ children }: { children: ReactNode
         <nav aria-label="Main" className="flex gap-3 text-sm underline">
           <Link href="/">Inbox</Link>
           <Link href="/extractions">Extractions</Link>
+          <Link href="/knowledge-base">Knowledge base</Link>
         </nav>
         {me.ok && (
           <>

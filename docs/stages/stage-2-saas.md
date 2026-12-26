@@ -171,3 +171,7 @@ An approved, edited or failed draft gets a send button with a confirmation; ever
 ### 2026-12-25 — 2.1 part 11: knowledge base API
 
 `GET /kb/documents` (name, date, chunk count; any reviewer) and `POST /kb/documents` (owner only; `.md`/`.txt`, UTF-8, at most 200,000 bytes and 50 documents per org, the same name replaces). Nothing is stored for a bad file or a failed embedding, and no answer or audit row quotes the file ([ADR 0014](../decisions/0014-knowledge-base-storage.md)). `kb.ingest` names the reviewer. Not mounted in the public demo. No migration, no grant or RLS change. Tests: `test_kb_api.py` (SQLite and Postgres as `inbox_app`) and `test_demo_app.py`.
+
+### 2026-12-26 — 2.1 part 12: knowledge base page
+
+`/knowledge-base` lists the documents (name, first added, chunks) for any reviewer and offers an owner the upload; the API still decides. The page says before the upload that the same name replaces the old file. A name that cannot go into a header and a file over 200,000 bytes are stopped in the browser (Next refuses a Server Action body over 1 MB, which stays as it is) and again in the action. A refused file stays chosen. The browser-test stand-in gained a reviewer-role user (test only). No API, migration or permission change. Tests: `web/tests/kb-actions.test.ts` and `web/e2e/knowledge-base.spec.ts`.

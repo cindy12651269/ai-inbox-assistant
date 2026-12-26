@@ -42,8 +42,10 @@ DATABASE = "inbox_e2e"
 PASSWORD = "e2e-only-password"  # made up, and known only to this stand-in
 # With letters, as real UIDs have: the audit log takes an all-digit UUID for a phone number.
 OWNER = uuid.UUID("e2e0a11c-0000-4000-8000-00000000000a")
+REVIEWER = uuid.UUID("e2e0c0de-0000-4000-8000-00000000000c")  # same org, not an owner
 USERS = {
     "owner@example.com": OWNER,
+    "reviewer@example.com": REVIEWER,
     "stranger@example.com": uuid.UUID("e2e0b0b0-0000-4000-8000-00000000000b"),  # in no org
 }
 
@@ -119,7 +121,13 @@ def server() -> local_web.Server:
 
 
 def main() -> None:
-    env = local_web.prepare(server(), SUPABASE, OWNER, reset=True, database=DATABASE)
+    pg_server = server()
+    env = local_web.prepare(pg_server, SUPABASE, OWNER, reset=True, database=DATABASE)
+    owner_url = pg_server.url(pg_server.owner, pg_server.password, DATABASE)
+    local_web._step(
+        ["app.cli.create_org", "--org", local_web.ORG, "--user-id", str(REVIEWER), "--role", "reviewer"],
+        {**local_web.base_env(), "MIGRATION_DATABASE_URL": owner_url},
+    )
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)
 
