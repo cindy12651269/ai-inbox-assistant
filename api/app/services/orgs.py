@@ -1,19 +1,20 @@
 """Organizations and their members (task 2.2, ADR 0025).
 
 `add_member` is for the operator's command line, connected as the owner: the app's own role can
-only read these tables.
+only read these tables. A signed-in user makes their own org with `create_own_org` (ADR 0027).
 """
 
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Member, Org
-from app.db.org import bind_org
+from app.db.org import bind_org, bind_user
 from app.domain.ids import is_uuid, is_valid_org_id
 
 ROLES = ("owner", "reviewer")
@@ -53,6 +54,47 @@ def add_member(session: Session, *, org_id: str, name: str, user_id: uuid.UUID, 
     )
     session.commit()
     return True
+
+
+class AlreadyMember(Exception):
+    """The user belongs to an organization already, and may not have a second."""
+
+
+def create_own_org(session: Session, user_id: uuid.UUID, name: str) -> str:
+    """A new org with `user_id` as its owner, and the audit row, in one transaction. Returns its
+    id. `name` has passed `domain.orgs.clean_org_name`. Commits."""
+    bind_user(session, user_id)
+    if membership(session, user_id) is not None:
+        raise AlreadyMember
+    try:
+        org_id = _insert_org(session, user_id, name)
+        bind_org(session, org_id)
+        record(
+            session,
+            actor=f"reviewer:{user_id}",
+            action="org.create",
+            entity=f"org:{org_id}",
+            refs={"org_id": org_id, "user_id": user_id},
+        )
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        if membership(session, user_id) is None:
+            raise
+        raise AlreadyMember from None  # another request of this user got there first
+    return org_id
+
+
+def _insert_org(session: Session, user_id: uuid.UUID, name: str) -> str:
+    if session.get_bind().dialect.name == "postgresql":
+        # The app's role cannot write these tables: the function does, for `app.user_id` only.
+        return session.scalar(text("SELECT public.create_own_org(:name)"), {"name": name})
+    org_id = f"org-{uuid.uuid4().hex}"  # SQLite, in tests: no function and no roles
+    session.add(Org(org_id=org_id, name=name))
+    session.flush()
+    session.add(Member(user_id=user_id, org_id=org_id, role="owner"))
+    session.flush()
+    return org_id
 
 
 def membership(session: Session, user_id: uuid.UUID) -> Member | None:

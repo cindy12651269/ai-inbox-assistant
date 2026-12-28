@@ -24,10 +24,10 @@ test("sign in, keep a session scripts cannot read, sign out", async ({ page, con
   await expect(page).toHaveURL("/sign-in");
 });
 
-test("a user of no organization is told so and sees nothing", async ({ page }) => {
+test("a user of no organization is asked to make one and sees nothing", async ({ page }) => {
   await page.goto("/sign-in");
   await signIn(page, STRANGER);
-  await expect(page.getByText("does not belong to an organization")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your organization" })).toBeVisible();
   await expect(page.getByText("Local test org")).toHaveCount(0);
 });
 

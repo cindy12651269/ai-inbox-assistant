@@ -220,3 +220,16 @@ read -r STRIPE_PRICE_PRO && export STRIPE_PRICE_PRO
 ```sh
 .venv/bin/python -m app.cli.local_web
 ```
+
+### Sign-up by hand (local only)
+
+This uses your real Supabase project. Sign-ups are on only for the test: while they are, anyone with the publishable key can make an account there.
+
+1. Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** on and, under the Email provider, **Confirm email** off. Save.
+2. Start the API and the web app as in [web/README.md](../web/README.md#run-it).
+3. In a private window open <http://localhost:3000/sign-up>. Sign up with a made-up address and a new throwaway password. If Supabase refuses a made-up domain, use an address of your own.
+4. You see **Create your organization**. Enter a made-up name. You land in an empty inbox, and the header shows the name and `owner`.
+5. Sign out and sign in again: the inbox, not the form.
+6. Sign out, then sign up with the same address again: the answer must not say that the account exists.
+7. **Turn Allow new users to sign up off again** and save. Signing up now says that sign-up is turned off.
+8. Optional: delete the test user under Authentication → Users. Its local organization goes with `local_web --reset`.

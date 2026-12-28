@@ -35,3 +35,11 @@ A new user must be able to sign up, upgrade with a Stripe test card and see the 
 - A subscription that is not Pro never replaces another that is.
 - One subscription per org: idempotency keys for the customer and the session, an open session is used again, and `incomplete`, `unpaid` and `paused` go to the portal.
 - Stripe replays a key's first answer for 24 hours, so the keys hold what may change: the org's `created_at`, and for a session the previous session id, the price id and the base URL. The stored session id stays after payment, so an upgrade after a cancellation has a new key.
+
+## Decisions (part 4: sign-up)
+
+- `POST /orgs` is the one endpoint for a signed-in user with no membership. The user is the token's `sub`; only the name is read from the body. The org and its `org.create` audit row are one transaction, and the row holds no name or email.
+- A second org is refused by the `members` primary key, so two requests at once make one (409 for the other).
+- The web app shows **Create your organization** when `/me` answers 403, which there means no membership.
+- **One message for every refused sign-up.** With "Confirm email" off, a new address is signed in and a used one is not, so someone trying addresses can still infer which have accounts. No wording can hide that; confirmation mail (#30) would.
+- The web app asks for 8 characters or more; Supabase's own password rules also apply.

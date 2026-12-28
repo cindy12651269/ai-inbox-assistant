@@ -253,7 +253,13 @@ def test_a_malformed_body_is_answered_only_after_the_token(engine, body):
         for method, operation in item.items()
         if "requestBody" in operation
     ]
-    assert {url.split("/")[1] for _, url in operations} == {"drafts", "extractions", "memories", "tasks"}
+    assert {url.split("/")[1] for _, url in operations} == {
+        "drafts",
+        "extractions",
+        "memories",
+        "orgs",
+        "tasks",
+    }
 
     def send(method, url, headers):
         headers = {**headers, "Content-Type": "application/json"}

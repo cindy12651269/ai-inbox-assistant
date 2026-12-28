@@ -81,6 +81,7 @@ _ALLOWED: dict[str, str] = {
     "extraction.reopen": _TRANSITION,
     "extraction.repeated_failure": "from_status to_status failures",
     "document.download": "size_bytes",
+    "org.create": "",
     "billing.customer_created": "",
     "billing.checkout_started": "",
     "billing.subscription": "status applied",

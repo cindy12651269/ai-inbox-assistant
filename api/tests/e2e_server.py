@@ -7,7 +7,7 @@ Usage, from `api/`:  python -m tests.e2e_server
 It drops and remakes the database `inbox_e2e` (nothing else) on the Postgres of TEST_DATABASE_URL,
 or the Compose one, seeds it as `local_web` does, and serves the real API with fake mail and the
 baseline models. Tokens are signed with the test key and checked against it, so no Supabase project
-is involved. The stand-in signs in the made-up users below and nobody else.
+is involved. The stand-in signs in the made-up users below and those who sign up while it runs.
 
 The API's clock starts at 12:00 UTC today, so that quiet hours do not depend on when the tests run.
 Two calls on the stand-in's port steer what a browser cannot:
@@ -50,6 +50,9 @@ USERS = {
 }
 
 
+PASSWORDS = dict.fromkeys(USERS, PASSWORD)
+
+
 class Clock:
     offset = datetime.now(UTC).replace(hour=12, minute=0) - datetime.now(UTC)
 
@@ -73,8 +76,8 @@ def session(email: str) -> dict:
 
 
 class Auth(BaseHTTPRequestHandler):
-    """The three calls the web app makes: password sign-in, refresh and sign-out. And the two that
-    steer a test."""
+    """The four calls the web app makes: sign-up (with "Confirm email" off), password sign-in,
+    refresh and sign-out. And the two that steer a test."""
 
     def do_POST(self) -> None:
         url = urlsplit(self.path)
@@ -90,12 +93,20 @@ class Auth(BaseHTTPRequestHandler):
             return self.answer(204)
         if url.path == "/auth/v1/logout":
             return self.answer(204)
+        if url.path == "/auth/v1/signup":
+            email = str(body.get("email", ""))
+            if email in USERS:
+                return self.answer(422, {"code": "user_already_exists", "msg": "refused"})
+            USERS[email], PASSWORDS[email] = uuid.uuid4(), str(body.get("password", ""))
+            return self.answer(200, session(email))
         if url.path != "/auth/v1/token":
             return self.answer(404)
         if parse_qs(url.query).get("grant_type") == ["refresh_token"]:
             email = str(body.get("refresh_token", "")).removeprefix("e2e:")
         else:
-            email = body.get("email") if body.get("password") == PASSWORD else None
+            email = body.get("email")
+            if PASSWORDS.get(email) != body.get("password"):
+                email = None
         if email not in USERS:
             return self.answer(400, {"error_code": "invalid_credentials", "msg": "refused"})
         self.answer(200, session(email))

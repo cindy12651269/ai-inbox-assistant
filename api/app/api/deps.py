@@ -118,6 +118,14 @@ def _verified_user(verifier: TokenVerifier | None, authorization: str | None) ->
         raise HTTPException(503, "sign-in cannot be checked right now") from None
 
 
+def get_user_id(
+    verifier: Annotated[TokenVerifier | None, Depends(get_verifier)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> uuid.UUID:
+    """The verified user alone, for the one endpoint that needs no membership."""
+    return _verified_user(verifier, authorization)
+
+
 class TokenFirstRoute(APIRoute):
     """For routers of signed-in endpoints: the token is checked before the body is read.
 
@@ -155,6 +163,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[Session, Depends(get_session)]
 ProviderDep = Annotated[MailProvider, Depends(get_provider)]
 ReviewerDep = Annotated[Reviewer, Depends(get_reviewer)]
+UserDep = Annotated[uuid.UUID, Depends(get_user_id)]
 NotifierDep = Annotated[Notifier | None, Depends(get_notifier)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 ClockDep = Annotated[object, Depends(get_clock)]

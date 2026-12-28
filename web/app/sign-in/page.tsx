@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SignInForm } from "@/app/sign-in/form";
 import { safeNextPath } from "@/lib/next-path";
 
@@ -14,6 +15,11 @@ export default async function SignInPage({
         AI Inbox &amp; Document Assistant. Synthetic data only.
       </p>
       <SignInForm next={safeNextPath(next)} />
+      <p className="mt-4 text-sm">
+        <Link href="/sign-up" className="underline">
+          Create an account
+        </Link>
+      </p>
     </main>
   );
 }
