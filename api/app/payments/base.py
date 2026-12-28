@@ -38,7 +38,6 @@ class WebhookEvent:
     org_id: str | None  # from the metadata our server set
     customer_id: str | None
     subscription_id: str | None
-    object_id: str | None
 
 
 class PaymentGateway(Protocol):

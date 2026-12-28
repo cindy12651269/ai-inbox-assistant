@@ -34,3 +34,4 @@ A new user must be able to sign up, upgrade with a Stripe test card and see the 
 - The event id is stored in the same transaction as its effect.
 - A subscription that is not Pro never replaces another that is.
 - One subscription per org: idempotency keys for the customer and the session, an open session is used again, and `incomplete`, `unpaid` and `paused` go to the portal.
+- Stripe replays a key's first answer for 24 hours, so the keys hold what may change: the org's `created_at`, and for a session the previous session id, the price id and the base URL. The stored session id stays after payment, so an upgrade after a cancellation has a new key.

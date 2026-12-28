@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import ClockDep, Reviewer, ReviewerDep, SessionDep, SettingsDep
 from app.config import Settings
-from app.domain.billing import is_pro
+from app.domain.billing import can_checkout, is_pro
 from app.payments.base import BadWebhook, GatewayError, PaymentGateway
 from app.payments.stripe_gateway import StripeGateway, verify_event
 from app.services import billing
@@ -52,7 +52,7 @@ class BillingOut(BaseModel):
     used: int
     cap: int
     period: str  # the UTC month the count is for
-    can_upgrade: bool  # billing is set up and the plan is not Pro
+    can_upgrade: bool  # billing is set up and a Checkout may be started
     can_manage: bool  # there is a Stripe customer for the Portal
 
 
@@ -74,7 +74,7 @@ def read_plan(
         used=plan.used,
         cap=plan.cap,
         period=plan.period,
-        can_upgrade=_configured(settings) and not is_pro(plan.status),
+        can_upgrade=_configured(settings) and can_checkout(plan.status),
         can_manage=_configured(settings) and plan.has_customer,
     )
 
@@ -99,6 +99,7 @@ def checkout(
             gateway,
             org_id=reviewer.org_id,
             actor=reviewer.actor,
+            price_id=settings.stripe_price_pro,
             base_url=settings.app_base_url.rstrip("/"),
         )
     except billing.Refused as exc:

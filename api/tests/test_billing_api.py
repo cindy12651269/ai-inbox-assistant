@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import time
 from datetime import timedelta
 
 import pytest
 import stripe
+from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
+from app.api import deps
 from app.api.billing import get_payments
 from app.config import Settings
-from app.db.models import Org, StripeEvent, Subscription
+from app.db.models import Member, Org, StripeEvent, Subscription
 from app.db.org import bind_org
 from app.main import create_app
 from app.payments.base import CheckoutSession, GatewayError, SubscriptionState
-from tests.factories import NOW, ORG
-from tests.signin import ANA, Keys, add_test_members, bearer, client_for
+from app.services import billing
+from tests.factories import NOW, ORG, OTHER_ORG
+from tests.signin import ANA, BEN, Keys, add_test_members, bearer, client_for
 
 SECRET = "whsec_test_only"
 ENV = {
@@ -29,18 +34,43 @@ ENV = {
 
 
 class Gateway:
+    """As Stripe does it: a repeated idempotency key gets the first answer again, however the object
+    has changed since, and is refused with other parameters."""
+
     def __init__(self):
-        self.customers, self.sessions, self.subscriptions, self.down = {}, {}, {}, False
+        self.answers, self.sessions, self.subscriptions, self.down = {}, {}, {}, False
+        self.customers = []
+        self.price = ENV["STRIPE_PRICE_PRO"]
+
+    def _once(self, key, params, make):
+        if key not in self.answers:
+            self.answers[key] = (params, make())
+        first, answer = self.answers[key]
+        if first != params:
+            raise GatewayError("IdempotencyError")
+        return answer
 
     def create_customer(self, org_id, *, idempotency_key):
-        return self.customers.setdefault(idempotency_key, "cus_1")
+        def make():
+            self.customers.append(f"cus_{len(self.customers) + 1}")
+            return self.customers[-1]
+
+        return self._once(idempotency_key, (org_id,), make)
 
     def create_checkout_session(self, customer_id, org_id, *, idempotency_key, **urls):
-        new = CheckoutSession(f"cs_{len(self.sessions) + 1}", "open", "https://pay.test/1")
-        return self.sessions.setdefault(idempotency_key, new)
+        def make():
+            new = f"cs_{len(self.sessions) + 1}"
+            self.sessions[new] = CheckoutSession(new, "open", f"https://pay.test/{new}")
+            return self.sessions[new]
+
+        return self._once(idempotency_key, (customer_id, org_id, self.price, urls), make)
 
     def get_checkout_session(self, session_id):
-        return next(s for s in self.sessions.values() if s.id == session_id)
+        return self.sessions[session_id]
+
+    def pay(self, session_id, subscription_id):
+        self.sessions[session_id] = CheckoutSession(session_id, "complete", None, subscription_id)
+        self.subscriptions[subscription_id] = "active"
 
     def get_subscription(self, subscription_id):
         if self.down:
@@ -50,17 +80,12 @@ class Gateway:
 
 
 @pytest.fixture
-def world(engine):
-    from app.db.session import make_sessionmaker
-
-    factory = make_sessionmaker(engine)
-    add_test_members(engine)
-    with factory() as s:
+def world(app_db):
+    """Ana owns ORG; Ben is a reviewer in OTHER_ORG. On Postgres the app connects as inbox_app."""
+    factory, owner = app_db
+    add_test_members(owner.kw["bind"])
+    with owner() as s:
         bind_org(s, ORG)
-        s.get(Org, ORG)
-        s.execute(Org.__table__.select())
-        from app.db.models import Member
-
         s.get(Member, ANA).role = "owner"
         s.commit()
     client = client_for(factory, Keys(), **ENV)
@@ -73,19 +98,35 @@ def _upgrade(client):
     return client.post("/billing/checkout", headers=bearer())
 
 
-def _send(client, event_id="evt_1", sub="sub_1", *, livemode=False, secret=SECRET, at=None, sign=True):
-    obj = {"id": sub, "customer": "cus_1", "metadata": {"org_id": ORG}}
-    event = {"id": event_id, "object": "event", "type": "customer.subscription.updated"}
+def _send(
+    client,
+    event_id="evt_1",
+    sub="sub_1",
+    *,
+    kind="customer.subscription.updated",
+    session_id=None,
+    org=ORG,
+    customer="cus_1",
+    livemode=False,
+    secret=SECRET,
+    at=None,
+    sign=True,
+):
+    obj = {"id": sub, "customer": customer, "metadata": {"org_id": org}}
+    if session_id:  # a Checkout Session event: the subscription is one of its fields
+        obj.update(id=session_id, subscription=sub)
+        kind = "checkout.session.completed"
+    event = {"id": event_id, "object": "event", "type": kind}
     payload = json.dumps({**event, "livemode": livemode, "data": {"object": obj}})
     header = stripe.WebhookSignature.generate_signature_header(payload, secret, at)
     headers = {"Stripe-Signature": header} if sign else {}
     return client.post("/billing/webhook", content=payload, headers=headers)
 
 
-def _rows(factory, model):
+def _rows(factory, model, org=ORG):
     with factory() as s:
-        bind_org(s, ORG)
-        return list(s.scalars(select(model)))
+        bind_org(s, org)
+        return list(s.scalars(select(model).where(model.org_id == org)))
 
 
 @pytest.mark.parametrize(
@@ -112,6 +153,7 @@ def test_a_double_click_makes_one_customer_and_one_session(world):
     first, second = _upgrade(client), _upgrade(client)
     assert first.status_code == second.status_code == 200 and first.json() == second.json()
     assert len(gateway.customers) == len(gateway.sessions) == len(_rows(factory, Subscription)) == 1
+    assert len(gateway.answers) == 2
 
 
 def test_a_duplicate_event_does_nothing(world):
@@ -155,6 +197,106 @@ def test_a_failed_fetch_is_a_5xx_and_the_event_is_not_stored(world):
     gateway.down = True
     assert _send(client).status_code == 502
     assert _rows(factory, StripeEvent) == []
+
+
+def test_upgrade_cancel_and_upgrade_again_gives_a_new_session(world):
+    client, gateway, factory = world
+    ticks = itertools.count()  # each fetch starts later than the one before
+    client.app.dependency_overrides[deps.get_clock] = lambda: lambda: NOW + timedelta(seconds=next(ticks))
+    first = _upgrade(client).json()["url"]
+    gateway.pay("cs_1", "sub_1")
+    assert _send(client, "evt_paid", session_id="cs_1").json() == {"result": "applied"}
+    assert client.get("/billing", headers=bearer()).json()["plan"] == "pro"
+    assert _upgrade(client).status_code == 409
+
+    gateway.subscriptions["sub_1"] = "canceled"
+    _send(client, "evt_gone", kind="customer.subscription.deleted")
+    assert client.get("/billing", headers=bearer()).json()["can_upgrade"] is True
+
+    again = _upgrade(client)
+    assert again.status_code == 200 and again.json()["url"] != first
+    assert _rows(factory, Subscription)[0].checkout_session_id == "cs_2"
+
+
+@pytest.mark.parametrize("status", ["incomplete", "unpaid", "paused"])
+def test_a_status_that_checkout_refuses_cannot_upgrade(world, status):
+    client, gateway, _ = world
+    _upgrade(client)
+    gateway.subscriptions["sub_1"] = status
+    _send(client)
+    plan = client.get("/billing", headers=bearer()).json()
+    assert (plan["can_upgrade"], plan["can_manage"]) == (False, True)
+    assert _upgrade(client).status_code == 409
+
+
+def test_an_org_made_again_under_the_same_id_uses_new_keys(world, app_db):
+    client, gateway, factory = world
+    first = _upgrade(client).json()["url"]
+    with app_db[1]() as s:  # as a reset of the local database does; Stripe keeps its keys
+        bind_org(s, ORG)
+        s.delete(s.get(Subscription, ORG))
+        s.get(Org, ORG).created_at = NOW + timedelta(days=1)
+        s.commit()
+    again = _upgrade(client)
+    assert again.status_code == 200 and again.json()["url"] != first
+    assert _rows(factory, Subscription)[0].stripe_customer_id == "cus_2"
+
+
+@pytest.mark.parametrize("name", ["STRIPE_PRICE_PRO", "APP_BASE_URL"])
+def test_a_changed_price_or_base_url_does_not_hit_the_old_key(world, name):
+    client, gateway, factory = world
+    _upgrade(client)
+    # The first session was made, but its id never reached the database.
+    with factory() as s:
+        bind_org(s, ORG)
+        s.get(Subscription, ORG).checkout_session_id = None
+        s.commit()
+    changed = {"STRIPE_PRICE_PRO": "price_new", "APP_BASE_URL": "https://new.test"}[name]
+    settings = Settings.from_env({**ENV, name: changed})
+    client.app.dependency_overrides[deps.get_settings] = lambda: settings
+    gateway.price = settings.stripe_price_pro
+    assert _upgrade(client).status_code == 200
+    assert len(gateway.sessions) == 2
+
+
+def test_a_reviewer_may_not_open_checkout_or_the_portal(world):
+    client, gateway, _ = world
+    for path in ("/billing/checkout", "/billing/portal"):
+        assert client.post(path, headers=bearer(BEN)).status_code == 403
+    assert gateway.answers == {}
+
+
+@pytest.mark.parametrize(("org", "customer"), [(ORG, "cus_other"), (OTHER_ORG, "cus_1")])
+def test_an_event_for_another_orgs_customer_changes_nothing(world, app_db, org, customer):
+    client, gateway, factory = world
+    _upgrade(client)
+    with app_db[1]() as s:
+        bind_org(s, OTHER_ORG)
+        s.add(Subscription(org_id=OTHER_ORG, stripe_customer_id="cus_other"))
+        s.commit()
+    gateway.subscriptions["sub_1"] = "active"
+    response = _send(client, org=org, customer=customer)
+    assert (response.status_code, response.json()) == (200, {"result": "ignored"})
+    for name in (ORG, OTHER_ORG):
+        [row] = _rows(factory, Subscription, name)
+        assert (row.status, row.stripe_subscription_id) == ("none", None)
+        assert _rows(factory, StripeEvent, name) == []
+
+
+def test_a_database_failure_is_a_5xx_and_the_event_is_not_stored(world, monkeypatch):
+    client, gateway, factory = world
+    _upgrade(client)
+    gateway.subscriptions["sub_1"] = "active"
+
+    def fail(*args, **kwargs):  # after the event id and the new state are in the transaction
+        raise OperationalError("INSERT", {}, Exception("connection lost"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(billing, "record", fail)
+        assert _send(TestClient(client.app, raise_server_exceptions=False)).status_code == 500
+    assert _rows(factory, StripeEvent) == []
+    assert _rows(factory, Subscription)[0].status == "none"
+    assert _send(client).json() == {"result": "applied"}  # Stripe's retry
 
 
 def test_billing_is_not_mounted_in_the_demo():

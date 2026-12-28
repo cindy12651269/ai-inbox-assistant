@@ -31,7 +31,6 @@ def verify_event(payload: bytes, signature: str | None, secret: str) -> WebhookE
             org_id=_id((obj.get("metadata") or {}).get("org_id")),
             customer_id=_id(obj.get("customer")),
             subscription_id=_id(subscription),
-            object_id=_id(obj.get("id")),
         )
     except (stripe.SignatureVerificationError, ValueError, KeyError, TypeError, AttributeError):
         raise BadWebhook("not a valid signed event") from None

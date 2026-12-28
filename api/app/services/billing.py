@@ -18,7 +18,16 @@ from sqlalchemy.orm import Session
 from app.db.audit import record
 from app.db.models import Org, StripeEvent, Subscription, Usage
 from app.db.org import bind_org
-from app.domain.billing import NEEDS_PORTAL, cap_for, has_ended, has_room, is_pro, period_of
+from app.domain.billing import (
+    can_checkout,
+    cap_for,
+    checkout_key,
+    customer_key,
+    has_ended,
+    has_room,
+    is_pro,
+    period_of,
+)
 from app.domain.ids import is_valid_org_id
 from app.payments.base import PaymentGateway, WebhookEvent
 from app.services.review import utc
@@ -115,23 +124,30 @@ class Refused(Exception):
 
 
 def start_checkout(
-    session: Session, gateway: PaymentGateway, *, org_id: str, actor: str, base_url: str
+    session: Session,
+    gateway: PaymentGateway,
+    *,
+    org_id: str,
+    actor: str,
+    price_id: str,
+    base_url: str,
 ) -> str:
     """The URL of the org's Checkout page. One org cannot end up with two subscriptions: the
     customer and the session are made with idempotency keys, and an open session is used again."""
     row = session.get(Subscription, org_id)
     status = row.status if row else None
-    if is_pro(status):
-        raise Refused("this organization is already on Pro")
-    if status in NEEDS_PORTAL:
+    if not can_checkout(status):
+        if is_pro(status):
+            raise Refused("this organization is already on Pro")
         raise Refused("there is a subscription already; use the billing portal")
     customer = row.stripe_customer_id if row else None
     previous = row.checkout_session_id if row else None
     subscription = row.stripe_subscription_id if row else None
+    created_at = utc(session.scalar(select(Org.created_at).where(Org.org_id == org_id)))
     session.rollback()
 
     if customer is None:
-        customer = gateway.create_customer(org_id, idempotency_key=f"customer:{org_id}")
+        customer = gateway.create_customer(org_id, idempotency_key=customer_key(org_id, created_at))
         customer = _store_customer(session, org_id, customer, actor)
     if previous:
         old = gateway.get_checkout_session(previous)
@@ -144,7 +160,7 @@ def start_checkout(
         customer,
         org_id,
         # The same for two clicks that saw the same state, so that Stripe makes one session.
-        idempotency_key=f"checkout:{org_id}:{previous or 'first'}",
+        idempotency_key=checkout_key(org_id, created_at, previous, price_id, base_url),
         success_url=f"{base_url}/billing?checkout=success",
         cancel_url=f"{base_url}/billing",
     )
@@ -247,8 +263,6 @@ def handle_event(
         row.stripe_subscription_id = state.id
         row.status = state.status[:32]
         row.retrieved_at = retrieved_at
-    if event.type == "checkout.session.completed" and row.checkout_session_id == event.object_id:
-        row.checkout_session_id = None
     _billing_record(
         session,
         org_id,
