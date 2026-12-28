@@ -199,7 +199,7 @@ Paste each block on its own: a `read` takes whatever is pasted after it as its v
 
 Menu names in Stripe's dashboard may differ a little from these.
 
-1. Make a free account at <https://dashboard.stripe.com>. You do not need to activate payments. Check that the dashboard shows **Test mode** (or a sandbox).
+1. Make a free account at <https://dashboard.stripe.com>. You do not need to activate payments: do not press **Verify your business**, test mode does not need it. Check that the dashboard shows **Test mode** (or a sandbox).
 2. **Product catalog → Add product**: name `Pro`, a **recurring**, **monthly** price of any amount. Save, open the price and copy its ID (`price_…`).
 3. **Settings → Billing → Customer portal**: let customers cancel subscriptions, choose **Cancel immediately** (not at the end of the billing period), and save.
 4. **Developers → API keys**: the **Secret key** starts with `sk_test_`. You will paste it twice below. Never put it in a file or a command line.
@@ -259,7 +259,7 @@ Supabase → Authentication → Sign In / Providers: turn **Allow new users to s
 
 ### 4. Sign up and see 50
 
-1. In a private window open <http://localhost:3000/sign-up>. Sign up with a made-up address and a new throwaway password. If Supabase refuses a made-up domain, use an address of your own.
+1. In a private window open <http://localhost:3000/sign-up>. Supabase may refuse `example.com` addresses, so use your own address with a tag, such as `name+test1@gmail.com`, and a new throwaway password.
 2. You see **Create your organization**. Name it `First test`. You land in an empty inbox, and the header shows the name and `owner`.
 3. Open **Billing**: plan Free, **0 of 50** used, this month (UTC).
 4. Sign out and sign in again: the inbox, not the form.
@@ -272,7 +272,7 @@ Supabase → Authentication → Sign In / Providers: turn **Allow new users to s
 
 ### 6. See processing stop at the cap
 
-Your first org is Pro now, so make a second, Free one. Sign out, sign up with another made-up address and create an organization named exactly `Cap test`.
+Your first org is Pro now, so make a second, Free one. Sign out, sign up with a second tagged address, such as `name+test2@gmail.com` (Supabase may refuse `example.com`), and create an organization named exactly `Cap test`.
 
 Terminal 4, from `api/`. This adds 55 synthetic messages to it and keeps its id:
 
