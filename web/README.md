@@ -5,6 +5,7 @@ Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: t
 
 | Page | What a reviewer does there |
 |---|---|
+| `/sign-up` | A new user makes an account, then an organization of their own |
 | `/` | Inbox, then a message and its attachments |
 | `/drafts/{id}` | Approve, edit or reject a draft; send it after a confirmation |
 | `/extractions` | Check, correct, approve or reject extracted fields; download the file |

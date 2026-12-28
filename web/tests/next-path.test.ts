@@ -18,6 +18,7 @@ describe("safeNextPath", () => {
     "/\t/evil.test",
     "/.//evil.test",
     "/sign-in?next=/a",
+    "/sign-up",
   ])("turns %j into /", (value) => {
     expect(safeNextPath(value)).toBe("/");
     expect(signInPath(value)).toBe("/sign-in");

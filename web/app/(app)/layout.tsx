@@ -1,13 +1,20 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { OrganizationForm } from "@/app/(app)/organization/form";
 import { signOut } from "@/app/sign-in/actions";
 import { Button } from "@/components/ui/button";
-import { read } from "@/lib/api";
+import { callApi, problemMessage } from "@/lib/api";
+import { signInPath } from "@/lib/next-path";
 import type { Me } from "@/lib/types";
 
 /** Everything behind sign-in. Each page still passes the token on every read of its own. */
 export default async function SignedInLayout({ children }: { children: ReactNode }) {
-  const me = await read<Me>("/me");
+  const me = await callApi<Me>("/me");
+  if (!me.ok && me.status === 401) redirect(signInPath((await headers()).get("x-path")));
+  // /me is open to every member, so its 403 means that there is no membership.
+  const noOrganization = !me.ok && me.status === 403;
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
@@ -35,7 +42,13 @@ export default async function SignedInLayout({ children }: { children: ReactNode
         </form>
       </header>
       <main className="mx-auto max-w-3xl p-4">
-        {me.ok ? children : <p role="alert">{me.message}</p>}
+        {me.ok ? (
+          children
+        ) : noOrganization ? (
+          <OrganizationForm />
+        ) : (
+          <p role="alert">{problemMessage(me.status)}</p>
+        )}
       </main>
     </>
   );

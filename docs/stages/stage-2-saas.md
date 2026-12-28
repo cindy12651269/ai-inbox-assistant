@@ -201,3 +201,7 @@ Triage counts each message once against its org's cap (Free 50, Pro 1,000) and s
 ### 2026-12-28 — 2.3 part 3: review fixes
 
 An org that cancelled could not upgrade again for 24 hours: completing Checkout cleared the stored session id, so Stripe replayed the paid session. The id is now kept, and idempotency keys change with their inputs ([ADR 0027](../decisions/0027-billing.md)). `can_upgrade` is false for `incomplete`, `unpaid` and `paused`. New tests: the real gateway over a stub HTTP client, and the API and webhook on Postgres as `inbox_app`.
+
+### 2026-12-28 — 2.3 part 4: sign-up and org creation
+
+A new user signs up at `/sign-up`, creates their organization and lands in an empty inbox as its owner: `POST /orgs` over `create_own_org` ([ADR 0027](../decisions/0027-billing.md)). No migration; not mounted in the demo. Tests: `test_orgs_api.py` (SQLite and Postgres as `inbox_app`), `test_orgs_domain.py`, vitest, `e2e/sign-up.spec.ts`. Hand test: [deploy.md](../deploy.md#sign-up-by-hand-local-only).

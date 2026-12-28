@@ -19,6 +19,7 @@ from app.api.kb import router as kb_router
 from app.api.me import router as me_router
 from app.api.memories import router as memories_router
 from app.api.messages import router as messages_router
+from app.api.orgs import router as orgs_router
 from app.api.tasks import router as tasks_router
 from app.config import Settings
 from app.db.role_check import require_safe_role
@@ -69,6 +70,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(extractions_router)
         app.include_router(kb_router)
         app.include_router(memories_router)
+        app.include_router(orgs_router)
         app.include_router(tasks_router)
     app.exception_handler(RequestValidationError)(invalid_request)
     app.get("/health")(health)

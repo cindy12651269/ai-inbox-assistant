@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { signIn, signOut } from "@/app/sign-in/actions";
+import { signUp } from "@/app/sign-up/actions";
 import { callApi, read } from "@/lib/api";
 import { supabaseConfig } from "@/lib/config";
 import { proxy } from "@/proxy";
@@ -142,6 +143,55 @@ describe("sign-in", () => {
     await expect(signOut()).rejects.toThrow("redirect:/sign-in");
     expect([...jar.keys()]).toEqual(["other"]);
     expect(calls[0].url).toContain("/auth/v1/logout?scope=local");
+  });
+});
+
+describe("sign-up", () => {
+  const attempt = (password = "long-enough-pw") =>
+    signUp({ email: "", message: "" }, form({ email: "ana@example.com", password }));
+
+  it("keeps the session in the same cookies as sign-in and goes to the inbox", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    answer = () => Response.json(session("ana"));
+    await expect(attempt()).rejects.toThrow("redirect:/");
+    expect(calls[0].url).toContain("/auth/v1/signup");
+    expect(written.get(COOKIE)).toMatchObject({ httpOnly: true, sameSite: "lax", secure: true });
+  });
+
+  it("says that they are not signed in when Supabase wants the address confirmed", async () => {
+    answer = () => Response.json({ id: "ana", email: "ana@example.com" });
+    const state = await attempt();
+    expect(state.message).toContain("not signed in yet");
+    expect(jar.has(COOKIE)).toBe(false);
+  });
+
+  it.each([
+    [422, "signup_disabled", "turned off"],
+    [422, "user_already_exists", "could not be created"],
+    [422, "weak_password", "could not be created"],
+    [429, "over_request_rate_limit", "not available"],
+    [500, "unexpected_failure", "not available"],
+  ])("answers %i %s with its own words and logs nothing", async (status, code, expected) => {
+    const logged = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level),
+    );
+    answer = () =>
+      Response.json(
+        { code, error_code: code, msg: "supabase says" },
+        { status, headers: { "x-sb-error-code": code } },
+      );
+    const state = await attempt();
+    expect(state.message).toContain(expected);
+    expect(state.email).toBe("ana@example.com");
+    expect(JSON.stringify(state)).not.toMatch(/long-enough-pw|supabase says|already registered/);
+    const lines = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+    expect(lines).not.toMatch(/ana@example\.com|long-enough-pw/);
+    logged.forEach((spy) => spy.mockRestore());
+  });
+
+  it("does not ask Supabase about a short password", async () => {
+    expect((await attempt("short")).message).toContain("at least 8");
+    expect(calls).toEqual([]);
   });
 });
 
