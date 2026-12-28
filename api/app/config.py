@@ -76,6 +76,11 @@ class Settings:
     slack_webhook_url: str | None = None
     # Where a notice links to, e.g. https://inbox.example.com. Unset means no link.
     app_base_url: str | None = None
+    # Stripe, test mode only (task 2.3). The first two are SECRETS. Billing needs all three and
+    # APP_BASE_URL; with any unset it answers 503, and the Free cap still applies.
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_price_pro: str | None = None
     # How many reverse proxies in front of the app add to X-Forwarded-For. 0: use the socket address.
     demo_proxy_hops: int = 0
 
@@ -125,6 +130,9 @@ class Settings:
             demo_reserve_tokens=_positive_int(env, "DEMO_RESERVE_TOKENS", 3_500),
             slack_webhook_url=_slack_webhook(env),
             app_base_url=_base_url(env),
+            stripe_secret_key=_stripe_key(env),
+            stripe_webhook_secret=_env(env, "STRIPE_WEBHOOK_SECRET"),
+            stripe_price_pro=_env(env, "STRIPE_PRICE_PRO"),
             demo_proxy_hops=0
             if _env(env, "DEMO_PROXY_HOPS") == "0"
             else _positive_int(env, "DEMO_PROXY_HOPS", 0),
@@ -225,6 +233,14 @@ def _base_url(env: dict[str, str]) -> str | None:
     value = _env(env, "APP_BASE_URL")
     if value and not valid_base_url(value):
         raise ValueError("APP_BASE_URL must be an http(s) URL with no query or fragment")
+    return value
+
+
+def _stripe_key(env: dict[str, str]) -> str | None:
+    value = _env(env, "STRIPE_SECRET_KEY")
+    if value and not value.startswith(("sk_test_", "rk_test_")):
+        # The value is never echoed: it is a secret.
+        raise ValueError("STRIPE_SECRET_KEY must be a test-mode key (sk_test_ or rk_test_)")
     return value
 
 

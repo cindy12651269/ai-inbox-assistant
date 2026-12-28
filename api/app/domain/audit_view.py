@@ -38,7 +38,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "failures candidates similar fetched stored duplicates rejected documents_reused updated "
         "skipped size_bytes text_length title_length old_length new_length used cap"
     ),
-    _flag: "valid auto_send_allowed outcome_stored",
+    _flag: "valid auto_send_allowed outcome_stored applied",
 }
 _CHECKS = {key: check for check, keys in _KINDS.items() for key in keys.split()}
 
@@ -81,6 +81,9 @@ _ALLOWED: dict[str, str] = {
     "extraction.reopen": _TRANSITION,
     "extraction.repeated_failure": "from_status to_status failures",
     "document.download": "size_bytes",
+    "billing.customer_created": "",
+    "billing.checkout_started": "",
+    "billing.subscription": "status applied",
     "kb.ingest": "outcome chunks replaced_chunks",
     "kb.delete": "chunks",
     "kb.upload_refused": "size_bytes",

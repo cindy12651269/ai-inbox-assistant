@@ -193,3 +193,11 @@ Two wall-clock tests failed `main` once each on single samples, which held back 
 ### 2026-12-26 — 2.3 part 2: the monthly cap
 
 Triage counts each message once against its org's cap (Free 50, Pro 1,000) and stops calling the model at the cap; the message stays `new` ([ADR 0027](../decisions/0027-billing.md)). `app.cli.triage` shows `capped=N`. No migration. The public demo is not metered. Tests: `test_billing.py`, `test_triage_cap.py` (SQLite and Postgres as `inbox_app`), `test_demo_app.py`.
+
+### 2026-12-26 — 2.3 part 3: billing API and webhook
+
+`GET /billing`, `POST /billing/checkout` and `/billing/portal` (owner), and `POST /billing/webhook` (signature only). Test-mode keys and events only; not mounted in the demo. No migration ([ADR 0027](../decisions/0027-billing.md)). Tests: `test_billing_api.py` with a fake gateway and real signature checks; no call to Stripe.
+
+### 2026-12-28 — 2.3 part 3: review fixes
+
+An org that cancelled could not upgrade again for 24 hours: completing Checkout cleared the stored session id, so Stripe replayed the paid session. The id is now kept, and idempotency keys change with their inputs ([ADR 0027](../decisions/0027-billing.md)). `can_upgrade` is false for `incomplete`, `unpaid` and `paused`. New tests: the real gateway over a stub HTTP client, and the API and webhook on Postgres as `inbox_app`.
