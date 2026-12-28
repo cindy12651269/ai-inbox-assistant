@@ -1,6 +1,6 @@
 # ADR 0027: Billing in Stripe test mode, and the monthly cap
 
-Date: 2026-12-26 · Status: accepted (task 2.3, #18); schema built, the rest follows the [plan](../plans/2.3-billing-plan.md)
+Date: 2026-12-26 · Status: accepted and built (task 2.3, #18), following the [plan](../plans/2.3-billing-plan.md)
 
 ## Context
 
@@ -43,3 +43,10 @@ A new user must be able to sign up, upgrade with a Stripe test card and see the 
 - The web app shows **Create your organization** when `/me` answers 403, which there means no membership.
 - **One message for every refused sign-up.** With "Confirm email" off, a new address is signed in and a used one is not, so someone trying addresses can still infer which have accounts. No wording can hide that; confirmation mail (#30) would.
 - The web app asks for 8 characters or more; Supabase's own password rules also apply.
+
+## Decisions (part 5: the billing page)
+
+- **The page grants nothing.** Back from Checkout it says the payment is being confirmed until the stored plan is Pro.
+- **Buttons follow the role and `can_upgrade` / `can_manage`;** the API refuses anyone else. The actions read nothing from the browser and redirect only to the URL the API answered.
+- **`form-action` allows `checkout.stripe.com` and `billing.stripe.com`:** a form sent before the page's script loads is answered with a redirect there, which `'self'` alone would block.
+- **`waiting`** counts the org's `new` messages that have no `usage` row, at the cap only.

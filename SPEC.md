@@ -58,7 +58,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 
 - [x] 2.1 Next.js (App Router) + shadcn/ui: inbox, detail, review, extraction results, KB upload, audit log (#16) · **v2**
 - [x] 2.2 Supabase Auth; `org_id` + RLS on every table (#17) · **v2**
-- [ ] 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap (#18) · **v2**
+- [x] 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap (#18) · **v2**
 - [ ] 2.4 Usage dashboard: messages, LLM cost, eval accuracy (#19) · **v2**
 - [ ] 2.5 Background queue: intake keeps working when the LLM is down; backlog processed after recovery (#20) · **v2**
 - [ ] 2.6 LangGraph checkpoints in Postgres: resume after human review; cache step results, rerun only changed steps (#21) · **v2**

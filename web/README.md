@@ -11,6 +11,7 @@ Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: t
 | `/extractions` | Check, correct, approve or reject extracted fields; download the file |
 | `/knowledge-base` | List the documents; an owner uploads `.md` or `.txt` (the same name replaces) |
 | `/audit` | Read the audit log, filtered by action or entity; no message or model text |
+| `/billing` | Plan and this month's use; an owner upgrades or manages it on Stripe (test mode) |
 
 Needs Node 24, Docker, Tesseract and Poppler (`brew install tesseract poppler`), the API's virtual
 environment (`api/.venv`) and a Supabase project with a test
@@ -48,6 +49,9 @@ npm run dev        # http://localhost:3000
 ```
 
 Sign in with the test user's email and password.
+
+Billing needs the three `STRIPE_*` variables in terminal 1; without them the page shows the plan and no
+buttons. The whole hand test, sign-up included, is in [deploy.md](../docs/deploy.md#billing-and-sign-up-by-hand-local-only).
 
 ## Checks
 
@@ -100,5 +104,8 @@ steer fail-next '{"mode":"timeout_not_sent"}'    # unknown; Reconcile does not f
 steer advance '{"seconds":700}'                  # then "It was not sent" is accepted
 steer advance '{"seconds":36000}'                # 22:00: quiet hours defer (-36000 to go back)
 ```
+
+Stripe is a stand-in there too: the Upgrade button leads to Stripe's real address with a made-up id,
+which shows an error page. Play the payment with `steer stripe/pay '{"session":"cs_1"}'`.
 
 The digest from `newsletter@example.net` has no consent, so its send is blocked.

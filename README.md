@@ -143,6 +143,15 @@ environment in `api/.venv` and a Supabase project with a test user. [web/README.
 The browser never calls the API: the Next.js server does, with the reviewer's token
 ([ADR 0026](docs/decisions/0026-server-side-access.md)).
 
+### Billing (task 2.3)
+
+A new user signs up, creates an organization and starts on **Free: 50 messages a month**. An owner upgrades to
+**Pro: 1,000** through Stripe Checkout and manages it in Stripe's portal; only Stripe's signed webhook changes the
+plan. At the cap no model is called, new messages wait, and existing drafts can still be approved and sent.
+Stripe is used in **test mode only**, locally; the public demo has no billing. Steps:
+[deploy.md](docs/deploy.md#billing-and-sign-up-by-hand-local-only), design:
+[ADR 0027](docs/decisions/0027-billing.md).
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
@@ -266,7 +275,7 @@ Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service
 
 ## Roadmap (v2, deferred)
 
-Not built yet: deploying the web app (it runs locally), billing, a usage dashboard, a background queue, SMS, WhatsApp and voice, a mobile app, a Chrome extension, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+Not built yet: deploying the web app (it runs locally), live payments, a usage dashboard, a background queue, SMS, WhatsApp and voice, a mobile app, a Chrome extension, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
 
 ## Project tracking
 

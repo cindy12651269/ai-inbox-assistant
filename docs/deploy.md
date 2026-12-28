@@ -183,13 +183,35 @@ cd api && LLM_PROVIDER=openai OPENAI_MODEL=openai/gpt-oss-20b OPENAI_BASE_URL=ht
 
 with `OPENAI_API_KEY` exported in that shell.
 
-## Billing in Stripe test mode (local only)
+## Billing and sign-up by hand (local only)
 
-In the Stripe dashboard, in test mode: add a Pro product with a monthly price and switch on the customer portal. Install the Stripe CLI.
+One run, in order, about half an hour. Stripe is in **test mode** throughout: no real money and no real card. It uses your real Supabase project, with sign-ups on only for the test (while they are on, anyone with the publishable key can make an account there). Use made-up names, addresses and data.
 
-Terminal 1. Forward events; it prints the webhook secret (`whsec_…`). Read the key, never type it inline:
+You need what [web/README.md](../web/README.md) lists: Docker running, Node 24, Tesseract, Poppler, `web/.env.local`, your Supabase test user's UID, and the API's packages up to date:
 
-Paste each block on its own: a `read` takes whatever is pasted after it as its value.
+```sh
+cd api && .venv/bin/pip install -e ".[dev]" && cd ..
+```
+
+Paste each block on its own: a `read` takes whatever is pasted after it as its value. With `read -rs` nothing appears while you paste: paste the value and press Enter.
+
+### 1. Set up Stripe (test mode)
+
+Menu names in Stripe's dashboard may differ a little from these.
+
+1. Make a free account at <https://dashboard.stripe.com>. You do not need to activate payments. Check that the dashboard shows **Test mode** (or a sandbox).
+2. **Product catalog → Add product**: name `Pro`, a **recurring**, **monthly** price of any amount. Save, open the price and copy its ID (`price_…`).
+3. **Settings → Billing → Customer portal**: let customers cancel subscriptions, choose **Cancel immediately** (not at the end of the billing period), and save.
+4. **Developers → API keys**: the **Secret key** starts with `sk_test_`. You will paste it twice below. Never put it in a file or a command line.
+5. Install the Stripe CLI:
+
+```sh
+brew install stripe/stripe-cli/stripe
+```
+
+### 2. Start everything
+
+Terminal 1 forwards Stripe's events to your machine. Paste the secret key (`sk_test_…`):
 
 ```sh
 read -rs STRIPE_API_KEY && export STRIPE_API_KEY
@@ -199,37 +221,82 @@ read -rs STRIPE_API_KEY && export STRIPE_API_KEY
 stripe listen --forward-to localhost:8000/billing/webhook
 ```
 
-Terminal 2, from `api/`. The secret key (`sk_test_…`):
+It prints a webhook signing secret (`whsec_…`). Leave it running.
+
+Terminal 2 is the API. From `api/`, the secret key again:
 
 ```sh
 read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY
 ```
 
-The webhook secret from terminal 1:
+The `whsec_…` value from terminal 1:
 
 ```sh
 read -rs STRIPE_WEBHOOK_SECRET && export STRIPE_WEBHOOK_SECRET
 ```
 
-The Pro price id (`price_…`):
+The price ID (`price_…`), which is not a secret:
 
 ```sh
 read -r STRIPE_PRICE_PRO && export STRIPE_PRICE_PRO
 ```
 
+This drops and remakes the local database `inbox_web` only. It asks for the Supabase project URL and your test user's UID:
+
 ```sh
-.venv/bin/python -m app.cli.local_web
+.venv/bin/python -m app.cli.local_web --reset
 ```
 
-### Sign-up by hand (local only)
+Terminal 3 is the web app. From `web/`:
 
-This uses your real Supabase project. Sign-ups are on only for the test: while they are, anyone with the publishable key can make an account there.
+```sh
+npm ci && npm run dev
+```
 
-1. Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** on and, under the Email provider, **Confirm email** off. Save.
-2. Start the API and the web app as in [web/README.md](../web/README.md#run-it).
-3. In a private window open <http://localhost:3000/sign-up>. Sign up with a made-up address and a new throwaway password. If Supabase refuses a made-up domain, use an address of your own.
-4. You see **Create your organization**. Enter a made-up name. You land in an empty inbox, and the header shows the name and `owner`.
-5. Sign out and sign in again: the inbox, not the form.
-6. Sign out, then sign up with the same address again: the answer must not say that the account exists.
-7. **Turn Allow new users to sign up off again** and save. Signing up now says that sign-up is turned off.
-8. Optional: delete the test user under Authentication → Users. Its local organization goes with `local_web --reset`.
+### 3. Turn Supabase sign-ups on
+
+Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** on and, under the Email provider, **Confirm email** off. Save.
+
+### 4. Sign up and see 50
+
+1. In a private window open <http://localhost:3000/sign-up>. Sign up with a made-up address and a new throwaway password. If Supabase refuses a made-up domain, use an address of your own.
+2. You see **Create your organization**. Name it `First test`. You land in an empty inbox, and the header shows the name and `owner`.
+3. Open **Billing**: plan Free, **0 of 50** used, this month (UTC).
+4. Sign out and sign in again: the inbox, not the form.
+5. Sign out, then sign up with the same address again: the answer must not say that the account exists. Sign in again.
+
+### 5. Pay and see 1,000
+
+1. **Billing → Upgrade to Pro**. On Stripe's page enter any made-up email, card `4242 4242 4242 4242`, any future expiry date, any three digits and any name. Subscribe.
+2. Back on **Billing** it may say the payment is being confirmed. Reload until it shows Pro, **0 of 1,000**. Terminal 1 lists the events, each answered `200`.
+
+### 6. See processing stop at the cap
+
+Your first org is Pro now, so make a second, Free one. Sign out, sign up with another made-up address and create an organization named exactly `Cap test`.
+
+Terminal 4, from `api/`. This adds 55 synthetic messages to it and keeps its id:
+
+```sh
+ORG_ID=$(env DATABASE_URL=postgresql+psycopg://inbox:inbox@127.0.0.1:5432/inbox_web .venv/bin/python -m app.cli.seed_cap --name "Cap test") && echo "$ORG_ID"
+```
+
+Then process them with the offline baseline, which calls no model:
+
+```sh
+env -u SLACK_WEBHOOK_URL DATABASE_URL=postgresql+psycopg://inbox:inbox@127.0.0.1:5432/inbox_web LLM_PROVIDER=baseline EMBEDDING_PROVIDER=baseline .venv/bin/python -m app.cli.triage --org "$ORG_ID"
+```
+
+The last line says `triaged=55 … failed=0 capped=5`. In the web app, reload the inbox: it says the limit of 50 is reached and **5 messages are waiting**, with a link to Billing, which shows 50 of 50. Open a message that has a draft: you can still approve it and send it (fake mail; between 21:00 and 08:00 UTC the send is deferred).
+
+### 7. Cancel and see Free again
+
+1. Sign out and sign in with the **first** address. **Billing → Manage subscription** opens Stripe's portal.
+2. Cancel the plan, then return to the app and reload **Billing**: Free, 50.
+
+A subscription cancelled **at the end of the billing period** stays Pro until Stripe ends it. If the portal offered only that (step 1.3), cancel now instead in Stripe's dashboard: **Customers →** the customer **→** the subscription **→ Cancel subscription → Immediately**.
+
+### 8. Turn Supabase sign-ups off again
+
+1. Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** off and save.
+2. <http://localhost:3000/sign-up> now says that sign-up is turned off.
+3. Optional: delete the two test users under Authentication → Users. Stop terminals 1 to 3 with Ctrl+C and close them, which forgets the keys.

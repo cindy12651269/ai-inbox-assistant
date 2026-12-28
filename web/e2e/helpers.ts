@@ -38,6 +38,15 @@ export async function advanceClock(seconds: number) {
   await steer("/test/advance", { seconds });
 }
 
+/** What a person would do on Stripe's pages; the stand-in then sends the signed webhooks. */
+export async function payCheckout(session: string) {
+  await steer("/test/stripe/pay", { session });
+}
+
+export async function cancelSubscription(customer: string) {
+  await steer("/test/stripe/cancel", { customer });
+}
+
 async function steer(path: string, body: object) {
   const response = await fetch(STAND_IN + path, { method: "POST", body: JSON.stringify(body) });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);

@@ -16,12 +16,13 @@ from sqlalchemy.exc import OperationalError
 from app.api import deps
 from app.api.billing import get_payments
 from app.config import Settings
-from app.db.models import Member, Org, StripeEvent, Subscription
+from app.db.models import Member, Message, Org, StripeEvent, Subscription, Usage
 from app.db.org import bind_org
+from app.domain import billing as rules
 from app.main import create_app
 from app.payments.base import CheckoutSession, GatewayError, SubscriptionState
 from app.services import billing
-from tests.factories import NOW, ORG, OTHER_ORG
+from tests.factories import NOW, ORG, OTHER_ORG, add_draft
 from tests.signin import ANA, BEN, Keys, add_test_members, bearer, client_for
 
 SECRET = "whsec_test_only"
@@ -297,6 +298,65 @@ def test_a_database_failure_is_a_5xx_and_the_event_is_not_stored(world, monkeypa
     assert _rows(factory, StripeEvent) == []
     assert _rows(factory, Subscription)[0].status == "none"
     assert _send(client).json() == {"result": "applied"}  # Stripe's retry
+
+
+def _message(org, key, status="new"):
+    return Message(
+        org_id=org,
+        provider="fake",
+        provider_id=key,
+        thread_id=key,
+        sender="customer@example.com",
+        subject="Question",
+        body="Where is my order?",
+        received_at=NOW,
+        triage_status=status,
+    )
+
+
+def test_at_the_cap_only_the_orgs_own_uncounted_new_messages_are_waiting(world, app_db, monkeypatch):
+    client, _, _ = world
+    with app_db[1]() as s:
+        bind_org(s, ORG)
+        rows = [_message(ORG, "a"), _message(ORG, "b"), _message(ORG, "retry")]
+        rows.append(_message(ORG, "done", "drafted"))
+        s.add_all(rows)
+        s.commit()
+        counted = rows[2].id  # counted already: it runs again at the cap
+        s.add(Usage(org_id=ORG, message_id=counted, period="2026-12"))
+        s.commit()
+        bind_org(s, OTHER_ORG)
+        s.add(_message(OTHER_ORG, "theirs"))
+        s.commit()
+    plan = client.get("/billing", headers=bearer()).json()
+    assert (plan["used"], plan["waiting"]) == (1, 0)  # below the cap nothing waits
+    monkeypatch.setattr(rules, "FREE_CAP", 1)
+    assert client.get("/billing", headers=bearer()).json()["waiting"] == 2
+    monkeypatch.setattr(rules, "FREE_CAP", 0)
+    assert client.get("/billing", headers=bearer(BEN)).json()["waiting"] == 1
+
+
+def test_an_existing_draft_is_still_approved_and_sent_at_the_cap(world, app_db, monkeypatch, fake_provider):
+    client, _, _ = world
+    client.app.dependency_overrides[deps.get_provider] = lambda: fake_provider
+    with app_db[1]() as s:
+        bind_org(s, ORG)
+        draft = add_draft(s, org_id=ORG)
+    monkeypatch.setattr(rules, "FREE_CAP", 0)
+    assert client.get("/billing", headers=bearer()).json()["cap"] == 0
+    path = f"/drafts/{draft.id}"
+    approved = client.post(f"{path}/approve", json={"expected_version": 1}, headers=bearer())
+    assert approved.status_code == 200, approved.text
+    sent = client.post(f"{path}/send", json={"expected_version": 2}, headers=bearer())
+    assert sent.status_code == 200, sent.text
+
+
+def test_the_plan_says_whether_billing_is_set_up(world):
+    client, _, _ = world
+    assert client.get("/billing", headers=bearer()).json()["configured"] is True
+    client.app.dependency_overrides[deps.get_settings] = lambda: Settings.from_env({})
+    plan = client.get("/billing", headers=bearer()).json()
+    assert (plan["configured"], plan["can_upgrade"], plan["cap"]) == (False, False, 50)
 
 
 def test_billing_is_not_mounted_in_the_demo():

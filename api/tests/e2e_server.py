@@ -14,6 +14,12 @@ Two calls on the stand-in's port steer what a browser cannot:
 
     POST /test/fail-next  {"mode": "rejected" | "timeout_not_sent" | "timeout_after_send"}
     POST /test/advance    {"seconds": 700}     (negative goes back)
+
+Stripe is a stand-in too (tests/e2e_stripe.py), with made-up keys. These stand for what a person
+does on Stripe's pages, and send the API the signed webhooks Stripe would:
+
+    POST /test/stripe/pay     {"session": "cs_1"}
+    POST /test/stripe/cancel  {"customer": "cus_1"}
 """
 
 from __future__ import annotations
@@ -31,10 +37,13 @@ import uvicorn
 from sqlalchemy.engine import make_url
 
 from app.api import deps
+from app.api.billing import get_payments
 from app.auth.tokens import TokenVerifier
 from app.cli import local_web
 from app.mail.fake import FAILURE_MODES
 from app.send import providers
+from tests.e2e_stripe import ENV as STRIPE_STAND_IN
+from tests.e2e_stripe import FakeStripe
 from tests.signin import JWKS, SUPABASE, token
 
 API_PORT, AUTH_PORT = 8100, 54321
@@ -61,6 +70,7 @@ class Clock:
 
 
 clock = Clock()
+stripe_stand_in = FakeStripe(f"http://127.0.0.1:{API_PORT}/billing/webhook")
 
 
 def session(email: str) -> dict:
@@ -90,6 +100,12 @@ class Auth(BaseHTTPRequestHandler):
             if body.get("mode") not in FAILURE_MODES[:3]:  # not the one that kills the process
                 return self.answer(422)
             providers._fake().fail_next = body["mode"]
+            return self.answer(204)
+        if url.path == "/test/stripe/pay":
+            stripe_stand_in.pay(body["session"])
+            return self.answer(204)
+        if url.path == "/test/stripe/cancel":
+            stripe_stand_in.cancel(body["customer"])
             return self.answer(204)
         if url.path == "/auth/v1/logout":
             return self.answer(204)
@@ -141,6 +157,7 @@ def main() -> None:
     )
     for name in local_web.STRIPE_ENV:
         env.pop(name, None)  # the browser tests never call Stripe
+    env.update(STRIPE_STAND_IN)
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)
 
@@ -149,6 +166,7 @@ def main() -> None:
     verifier = TokenVerifier(SUPABASE, fetch=lambda url: JWKS)
     app.dependency_overrides[deps.get_verifier] = lambda: verifier
     app.dependency_overrides[deps.get_clock] = lambda: clock.now
+    app.dependency_overrides[get_payments] = lambda: stripe_stand_in
     auth = ThreadingHTTPServer(("127.0.0.1", AUTH_PORT), Auth)
     threading.Thread(target=auth.serve_forever, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=API_PORT, log_level="warning")

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { read } from "@/lib/api";
-import { formatTime, words } from "@/lib/format";
-import type { MessagePage } from "@/lib/types";
+import { formatCount, formatTime, words } from "@/lib/format";
+import type { Billing, MessagePage } from "@/lib/types";
 
 /** The inbox, newest first. No message text here. */
 export default async function InboxPage({
@@ -11,12 +11,14 @@ export default async function InboxPage({
 }) {
   const { cursor } = await searchParams;
   const older = typeof cursor === "string" ? cursor : null;
-  const page = await read<MessagePage>(
-    older ? `/messages?${new URLSearchParams({ cursor: older })}` : "/messages",
-  );
+  const [page, billing] = await Promise.all([
+    read<MessagePage>(older ? `/messages?${new URLSearchParams({ cursor: older })}` : "/messages"),
+    read<Billing>("/billing"),
+  ]);
   return (
     <>
       <h1 className="text-xl font-semibold">Inbox</h1>
+      {billing.ok && billing.data.used >= billing.data.cap && <CapNotice {...billing.data} />}
       {!page.ok ? (
         <p role="alert" className="mt-4">
           {page.message}
@@ -46,6 +48,19 @@ export default async function InboxPage({
         )}
       </nav>
     </>
+  );
+}
+
+function CapNotice({ cap, waiting }: Billing) {
+  return (
+    <p role="status" className="mt-4 rounded-md border p-3 text-sm">
+      This month&apos;s limit of {formatCount(cap)} messages is reached.{" "}
+      {formatCount(waiting)} {waiting === 1 ? "message is" : "messages are"} waiting to be processed.
+      Drafts you already have can still be approved and sent.{" "}
+      <Link href="/billing" className="underline">
+        See billing
+      </Link>
+    </p>
   );
 }
 
