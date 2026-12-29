@@ -16,7 +16,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#144, this PR | Done |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | #161, #163, #164, #165, this PR | Done |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | #167, this PR | Done |
-| 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
+| 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
 | 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | | Todo |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | | Todo |
 | 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
@@ -215,3 +215,7 @@ The hand test passed on 2026-12-28 in Stripe test mode.
 ### 2026-12-29 — 2.4: usage dashboard
 
 `GET /usage?month=YYYY-MM` adds up the org's `llm.call` and `embedding.call` audit rows in SQL, per UTC day and model; `/usage` shows them with a month picker, an SVG chart, tables and the eval results ([ADR 0028](../decisions/0028-usage-dashboard.md)). An unknown cost or token count is counted apart, never as 0. The API image has no `evals/`, so a tested copy of the main numbers ships in `app/fixtures/`. No migration or permission change; not mounted in the demo. Tests: `test_usage.py` (SQLite and Postgres as `inbox_app`), `test_demo_app.py`, `web/tests/usage.test.ts`, `web/e2e/usage.spec.ts` and `accessibility.spec.ts`.
+
+### 2026-12-29 — 2.5: background worker
+
+`python -m app.cli.worker [--org ID] [--fetch]` keeps triaging an org's `new` messages. During a model outage they stay `new`, model calls back off (5 s to 5 min) and the backlog runs when a probe succeeds; a message that fails while others succeed goes to `needs_human` after 3 strikes ([ADR 0029](../decisions/0029-background-worker.md)). Part 1 (#169): the rules and the loop. Part 2: the command and docs. No migration; the one-shot commands and the demo are unchanged. Tests: `test_queue_rules.py`, `test_worker.py` (SQLite and Postgres as `inbox_app`, two workers on Postgres), `test_worker_cli.py`.
