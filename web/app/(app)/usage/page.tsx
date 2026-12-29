@@ -86,7 +86,7 @@ export default async function UsagePage({
           <CallTable
             caption="Model calls by day"
             first="Day"
-            rows={data.by_day.map((d) => ({ key: d.day, label: d.day, totals: d }))}
+            rows={data.by_day.map((d) => ({ key: d.day, label: <span className="whitespace-nowrap">{d.day}</span>, totals: d }))}
           />
           <p className="mt-1 text-xs text-muted-foreground">Days without calls are left out.</p>
           <h2 className="mt-6 font-semibold">By model</h2>
