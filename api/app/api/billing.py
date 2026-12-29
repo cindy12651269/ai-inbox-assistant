@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import ClockDep, Reviewer, ReviewerDep, SessionDep, SettingsDep
 from app.config import Settings
-from app.domain.billing import can_checkout, is_pro
+from app.domain.billing import can_checkout, has_room, is_pro
 from app.payments.base import BadWebhook, GatewayError, PaymentGateway
 from app.payments.stripe_gateway import StripeGateway, verify_event
 from app.services import billing
@@ -52,6 +52,8 @@ class BillingOut(BaseModel):
     used: int
     cap: int
     period: str  # the UTC month the count is for
+    waiting: int  # at the cap, the messages that wait for room; 0 below it
+    configured: bool  # billing is set up on this server
     can_upgrade: bool  # billing is set up and a Checkout may be started
     can_manage: bool  # there is a Stripe customer for the Portal
 
@@ -68,12 +70,15 @@ def read_plan(
     clock: ClockDep,
 ) -> BillingOut:
     plan = billing.current_plan(session, reviewer.org_id, clock())
+    at_cap = not has_room(plan.used, plan.cap)
     return BillingOut(
         plan="pro" if is_pro(plan.status) else "free",
         status=plan.status if plan.status != "none" else None,
         used=plan.used,
         cap=plan.cap,
         period=plan.period,
+        waiting=billing.waiting_messages(session, reviewer.org_id) if at_cap else 0,
+        configured=_configured(settings),
         can_upgrade=_configured(settings) and can_checkout(plan.status),
         can_manage=_configured(settings) and plan.has_customer,
     )

@@ -41,5 +41,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await follow(page, "Audit");
     await expect(page.getByRole("list", { name: "Audit entries" })).toBeVisible();
     await expectAccessible(page);
+    await follow(page, "Billing");
+    await expect(page.getByRole("button", { name: "Upgrade to Pro" })).toBeVisible();
+    await expectAccessible(page);
   });
 }

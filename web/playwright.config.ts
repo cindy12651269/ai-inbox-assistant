@@ -13,7 +13,12 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  use: { baseURL: WEB, trace: "retain-on-failure" },
+  use: {
+    baseURL: WEB,
+    trace: "retain-on-failure",
+    // Stripe's pages are answered by the tests; a request that slips past them goes nowhere.
+    launchOptions: { args: ["--host-resolver-rules=MAP *.stripe.com ~NOTFOUND"] },
+  },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // Never reuse what already listens: it could be a real setup.
   webServer: [

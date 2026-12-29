@@ -12,6 +12,15 @@ describe("Content-Security-Policy", () => {
     expect(policy).toContain("frame-ancestors 'none'");
   });
 
+  it("lets a form reach this site and Stripe's two pages, and no other", () => {
+    const directive = contentSecurityPolicy("abc")
+      .split("; ")
+      .find((part) => part.startsWith("form-action"));
+    expect(directive).toBe(
+      "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
+    );
+  });
+
   it("is on every response, with a new nonce each time", async () => {
     const nonce = async () =>
       (await proxy(new NextRequest("http://localhost/")))

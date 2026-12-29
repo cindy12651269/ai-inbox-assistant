@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import Org, StripeEvent, Subscription, Usage
+from app.db.models import Message, Org, StripeEvent, Subscription, Usage
 from app.db.org import bind_org
 from app.domain.billing import (
     can_checkout,
@@ -117,6 +117,15 @@ def customer_of(session: Session, org_id: str) -> str | None:
 def counted_messages(session: Session, org_id: str) -> set[uuid.UUID]:
     """The messages of the org that are counted already, and so may run again at the cap."""
     return set(session.scalars(select(Usage.message_id).where(Usage.org_id == org_id)))
+
+
+def waiting_messages(session: Session, org_id: str) -> int:
+    """The org's messages that no run will take while it is at the cap: `new` and not counted."""
+    counted = select(Usage.id).where(Usage.org_id == org_id, Usage.message_id == Message.id)
+    query = select(func.count()).select_from(Message)
+    return session.scalar(
+        query.where(Message.org_id == org_id, Message.triage_status == "new", ~counted.exists())
+    )
 
 
 class Refused(Exception):

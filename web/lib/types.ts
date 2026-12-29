@@ -98,3 +98,17 @@ export type DraftDetail = {
   sent_at: string | null;
   message: { id: string; sender: string; subject: string; body: string; received_at: string };
 };
+
+export type Billing = {
+  plan: "free" | "pro";
+  status: string | null;
+  used: number;
+  cap: number;
+  /** The UTC month, as "2026-12". */
+  period: string;
+  /** At the cap, the messages that wait for room. */
+  waiting: number;
+  configured: boolean;
+  can_upgrade: boolean;
+  can_manage: boolean;
+};

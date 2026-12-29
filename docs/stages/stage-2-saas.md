@@ -14,7 +14,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 |---|---|---|---|
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | #147–#153, #155–#159, this PR | Done |
 | 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#144, this PR | Done |
-| 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | this PR | In progress |
+| 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | #161, #163, #164, #165, this PR | Done |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
 | 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | | Todo |
@@ -204,4 +204,10 @@ An org that cancelled could not upgrade again for 24 hours: completing Checkout 
 
 ### 2026-12-28 — 2.3 part 4: sign-up and org creation
 
-A new user signs up at `/sign-up`, creates their organization and lands in an empty inbox as its owner: `POST /orgs` over `create_own_org` ([ADR 0027](../decisions/0027-billing.md)). No migration; not mounted in the demo. Tests: `test_orgs_api.py` (SQLite and Postgres as `inbox_app`), `test_orgs_domain.py`, vitest, `e2e/sign-up.spec.ts`. Hand test: [deploy.md](../deploy.md#sign-up-by-hand-local-only).
+A new user signs up at `/sign-up`, creates their organization and lands in an empty inbox as its owner: `POST /orgs` over `create_own_org` ([ADR 0027](../decisions/0027-billing.md)). No migration; not mounted in the demo. Tests: `test_orgs_api.py` (SQLite and Postgres as `inbox_app`), `test_orgs_domain.py`, vitest, `e2e/sign-up.spec.ts`. Hand test: [deploy.md](../deploy.md#billing-and-sign-up-by-hand-local-only).
+
+### 2026-12-28 — 2.3 part 5: billing page and inbox notice
+
+`/billing` shows the plan, the use and the UTC month to every member; an owner gets Upgrade and Manage. At the cap the inbox says how many messages wait. `GET /billing` gained `waiting` and `configured`; the CSP's `form-action` allows Stripe's two hosts ([ADR 0027](../decisions/0027-billing.md)). `app.cli.seed_cap` fills an org for the hand test. No migration. Tests: `test_billing_api.py`, `test_seed_cap.py`, vitest, `e2e/billing.spec.ts` with a stand-in that sends signed webhooks. Hand test: [deploy.md](../deploy.md#billing-and-sign-up-by-hand-local-only).
+
+The hand test passed on 2026-12-28 in Stripe test mode.

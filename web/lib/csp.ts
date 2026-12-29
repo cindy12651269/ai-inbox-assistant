@@ -11,7 +11,8 @@ export function contentSecurityPolicy(nonce: string, dev = false): string {
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    // A form sent without script follows the redirect to Stripe's two pages (billing).
+    "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
     "frame-ancestors 'none'",
   ].join("; ");
 }

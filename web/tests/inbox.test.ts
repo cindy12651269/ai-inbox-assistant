@@ -43,6 +43,37 @@ describe("inbox", () => {
   });
 });
 
+describe("the cap notice", () => {
+  const answers = (used: number, waiting: number) =>
+    read.mockImplementation(async (path: string) => ({
+      ok: true,
+      data:
+        path === "/billing" ? { used, cap: 50, waiting } : { items: [], next_cursor: null },
+    }));
+
+  it.each([
+    [0, "0 messages are waiting"],
+    [1, "1 message is waiting"],
+    [5, "5 messages are waiting"],
+  ])("says at the cap that %i wait, and links to billing", async (waiting, words) => {
+    answers(50, waiting);
+    const html = await inbox();
+    expect(html).toContain(words);
+    expect(html).toContain('href="/billing"');
+  });
+
+  it("is not there below the cap, or when the plan cannot be read", async () => {
+    answers(49, 0);
+    expect(await inbox()).not.toContain("is reached");
+    read.mockImplementation(async (path: string) =>
+      path === "/billing"
+        ? { ok: false, message: "Try again." }
+        : { ok: true, data: { items: [], next_cursor: null } },
+    );
+    expect(await inbox()).not.toContain("is reached");
+  });
+});
+
 describe("message", () => {
   it("shows outside text as text, with no link or element made from it", async () => {
     read.mockResolvedValue({ ok: true, data: message });
