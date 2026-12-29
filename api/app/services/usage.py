@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import case, func, literal_column, select
+from sqlalchemy import String, case, func, literal_column, select
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog
@@ -19,7 +19,8 @@ def _day(session: Session):
     if session.get_bind().dialect.name == "postgresql":
         utc = func.timezone(literal_column("'UTC'"), AuditLog.created_at)
         return func.to_char(utc, literal_column("'YYYY-MM-DD'"))
-    return func.strftime(literal_column("'%Y-%m-%d'"), AuditLog.created_at)  # stored as UTC
+    # SQLite stores UTC text. Not strftime: some versions round the last microsecond into the next day.
+    return func.substr(AuditLog.created_at, 1, 10, type_=String)
 
 
 def call_groups(session: Session, org_id: str, start: datetime, end: datetime) -> list[Group]:
