@@ -1,0 +1,82 @@
+[
+ {
+  "suite": "classification",
+  "measure": "Email category right",
+  "model": "keyword-baseline-v1",
+  "run_date": "2026-12-14",
+  "correct": 12,
+  "total": 25
+ },
+ {
+  "suite": "classification",
+  "measure": "Urgency right",
+  "model": "keyword-baseline-v1",
+  "run_date": "2026-12-14",
+  "correct": 15,
+  "total": 25
+ },
+ {
+  "suite": "classification",
+  "measure": "Email category right",
+  "model": "openai/gpt-oss-20b",
+  "run_date": "2026-12-14",
+  "correct": 22,
+  "total": 25
+ },
+ {
+  "suite": "classification",
+  "measure": "Urgency right",
+  "model": "openai/gpt-oss-20b",
+  "run_date": "2026-12-14",
+  "correct": 13,
+  "total": 25
+ },
+ {
+  "suite": "retrieval",
+  "measure": "Right passage in the top 3 (hybrid search)",
+  "model": "hashing-baseline-v1",
+  "run_date": "2026-12-14",
+  "correct": 12,
+  "total": 17
+ },
+ {
+  "suite": "retrieval",
+  "measure": "Right passage in the top 3 (hybrid search)",
+  "model": "nomic-embed-text",
+  "run_date": "2026-12-14",
+  "correct": 13,
+  "total": 17
+ },
+ {
+  "suite": "citation",
+  "measure": "Draft cites a right passage",
+  "model": "keyword-baseline-v1",
+  "run_date": "2026-12-14",
+  "correct": 11,
+  "total": 17
+ },
+ {
+  "suite": "citation",
+  "measure": "Draft cites a right passage",
+  "model": "openai/gpt-oss-20b",
+  "run_date": "2026-12-17",
+  "correct": 13,
+  "total": 17
+ },
+ {
+  "suite": "documents",
+  "measure": "Document fields and type right",
+  "model": "tesseract",
+  "run_date": "2026-12-14",
+  "correct": 98,
+  "total": 105
+ },
+ {
+  "suite": "documents",
+  "measure": "Document fields and type right",
+  "model": "vision qwen3-vl:8b",
+  "run_date": "2026-12-14",
+  "correct": 103,
+  "total": 105
+ }
+]
