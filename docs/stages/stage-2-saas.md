@@ -209,3 +209,5 @@ A new user signs up at `/sign-up`, creates their organization and lands in an em
 ### 2026-12-28 — 2.3 part 5: billing page and inbox notice
 
 `/billing` shows the plan, the use and the UTC month to every member; an owner gets Upgrade and Manage. At the cap the inbox says how many messages wait. `GET /billing` gained `waiting` and `configured`; the CSP's `form-action` allows Stripe's two hosts ([ADR 0027](../decisions/0027-billing.md)). `app.cli.seed_cap` fills an org for the hand test. No migration. Tests: `test_billing_api.py`, `test_seed_cap.py`, vitest, `e2e/billing.spec.ts` with a stand-in that sends signed webhooks. Hand test: [deploy.md](../deploy.md#billing-and-sign-up-by-hand-local-only).
+
+The hand test passed on 2026-12-28 in Stripe test mode.

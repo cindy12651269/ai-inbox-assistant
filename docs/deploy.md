@@ -218,7 +218,7 @@ read -rs STRIPE_API_KEY && export STRIPE_API_KEY
 ```
 
 ```sh
-stripe listen --forward-to localhost:8000/billing/webhook
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:8000/billing/webhook
 ```
 
 It prints a webhook signing secret (`whsec_…`). Leave it running.
@@ -267,7 +267,7 @@ Supabase → Authentication → Sign In / Providers: turn **Allow new users to s
 
 ### 5. Pay and see 1,000
 
-1. **Billing → Upgrade to Pro**. On Stripe's page enter any made-up email, card `4242 4242 4242 4242`, any future expiry date, any three digits and any name. Subscribe.
+1. **Billing → Upgrade to Pro**. On Stripe's page enter any made-up email, card `4242 4242 4242 4242`, any future expiry date, any three digits and any name. Checkout may show your local currency first: choose USD to see the price as you set it. Subscribe.
 2. Back on **Billing** it may say the payment is being confirmed. Reload until it shows Pro, **0 of 1,000**. Terminal 1 lists the events, each answered `200`.
 
 ### 6. See processing stop at the cap
@@ -286,12 +286,12 @@ Then process them with the offline baseline, which calls no model:
 env -u SLACK_WEBHOOK_URL DATABASE_URL=postgresql+psycopg://inbox:inbox@127.0.0.1:5432/inbox_web LLM_PROVIDER=baseline EMBEDDING_PROVIDER=baseline .venv/bin/python -m app.cli.triage --org "$ORG_ID"
 ```
 
-The last line says `triaged=55 … failed=0 capped=5`. In the web app, reload the inbox: it says the limit of 50 is reached and **5 messages are waiting**, with a link to Billing, which shows 50 of 50. Open a message that has a draft: you can still approve it and send it (fake mail; between 21:00 and 08:00 UTC the send is deferred).
+The last line says `triaged=55 … failed=0 capped=5`. In the web app, reload the inbox: it says the limit of 50 is reached and **5 messages are waiting**, with a link to Billing, which shows 50 of 50. Open a message that has a draft: you can still approve it and send it. A draft without sources needs **I have checked: no sources** ticked before you approve it, and sending asks once more: press **Send now** (fake mail; between 21:00 and 08:00 UTC the send is deferred).
 
 ### 7. Cancel and see Free again
 
 1. Sign out and sign in with the **first** address. **Billing → Manage subscription** opens Stripe's portal.
-2. Cancel the plan, then return to the app and reload **Billing**: Free, 50.
+2. The portal offers both pause and cancel: choose cancel. Then return to the app and reload **Billing**: Free, 50.
 
 A subscription cancelled **at the end of the billing period** stays Pro until Stripe ends it. If the portal offered only that (step 1.3), cancel now instead in Stripe's dashboard: **Customers →** the customer **→** the subscription **→ Cancel subscription → Immediately**.
 
