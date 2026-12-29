@@ -54,6 +54,9 @@ class FlowDeps:
     max_output_tokens: int | None = None  # per LLM call; None leaves the provider's own limit
     # Calls per step before the run falls back to a human. 1 = no retry (the eval uses it).
     llm_max_attempts: int = MAX_LLM_ATTEMPTS
+    # True in the background worker: a timeout or connection failure ends the run at once, so the
+    # message goes back to `new` and waits, instead of going to a human (ADR 0029).
+    defer_outages: bool = False
     sleep: Callable[[float], None] = time.sleep  # tests replace it, so a retry never waits
     kb_k: int = 3
     memory_k: int = 5

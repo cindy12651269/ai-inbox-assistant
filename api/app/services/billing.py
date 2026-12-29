@@ -87,6 +87,14 @@ def _used(session: Session, org_id: str, period: str) -> int:
     return session.scalar(query.where(Usage.org_id == org_id, Usage.period == period))
 
 
+def has_room_for_new(session: Session, org_id: str, at: datetime) -> bool:
+    """Whether a message not counted yet could be counted now. Writes nothing."""
+    if session.scalar(select(Org.org_id).where(Org.org_id == org_id)) is None:
+        return True
+    plan = current_plan(session, org_id, at)
+    return has_room(plan.used, plan.cap)
+
+
 @dataclass(frozen=True)
 class Plan:
     status: str | None

@@ -91,10 +91,10 @@ def llm_step[S: BaseModel](
                     **attempt_refs,
                     "valid": False,
                     "error": type(exc).__name__,
-                    "will_retry": transient and not last,
+                    "will_retry": transient and not last and not deps.defer_outages,
                 },
             )
-            if not transient:
+            if not transient or deps.defer_outages:
                 raise
             error = f"{type(exc).__name__} on all {attempts} attempt(s)"
             continue
