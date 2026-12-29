@@ -39,6 +39,7 @@ TABLES = {
     "tasks",
     "orgs",
     "members",
+    "triage_steps",
 }
 
 

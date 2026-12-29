@@ -196,10 +196,13 @@ def test_the_downgrade_counts_rows_that_the_policies_hide_from_the_owner(databas
             conn.execute(
                 text("INSERT INTO subscriptions (org_id, created_at) VALUES (:o, now())"), {"o": org_id}
             )
+    version = text("SELECT version_num FROM alembic_version")
+    with superuser.connect() as conn:
+        head = conn.execute(version).scalar_one()
     with pytest.raises(RuntimeError, match=f"cannot downgrade 0014: .*1 {table} rows"):
         command.downgrade(cfg, "0013")
     with superuser.connect() as conn:  # nothing changed, row level security included
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0014"
+        assert conn.execute(version).scalar_one() == head
         query = text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = :t")
         assert tuple(conn.execute(query, {"t": table}).one()) == (True, True)
 

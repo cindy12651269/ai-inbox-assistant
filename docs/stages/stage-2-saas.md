@@ -17,7 +17,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | #161, #163, #164, #165, this PR | Done |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | #167, this PR | Done |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
-| 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | | Todo |
+| 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | this PR | In progress (part 1 of 3) |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | | Todo |
 | 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
 | 2.9 Consent & send rules enforced at the send layer | #24 | | Todo |
@@ -219,3 +219,7 @@ The hand test passed on 2026-12-28 in Stripe test mode.
 ### 2026-12-29 — 2.5: background worker
 
 `python -m app.cli.worker [--org ID] [--fetch]` keeps triaging an org's `new` messages. During a model outage they stay `new`, model calls back off (5 s to 5 min) and the backlog runs when a probe succeeds; a message that fails while others succeed goes to `needs_human` after 3 strikes ([ADR 0029](../decisions/0029-background-worker.md)). Part 1 (#169): the rules and the loop. Part 2: the command and docs. No migration; the one-shot commands and the demo are unchanged. Tests: `test_queue_rules.py`, `test_worker.py` (SQLite and Postgres as `inbox_app`, two workers on Postgres), `test_worker_cli.py`.
+
+### 2026-12-29 — 2.6 part 1: the step table
+
+Migration `0015` adds `triage_steps`, one row per message and step, for the model outputs of a run that has not stored its outcome yet: org-bound to its message, forced RLS, and `SELECT, INSERT, UPDATE, DELETE` for `inbox_app` on this table only. The demo's expiry deletes these rows before the messages. Nothing reads or writes the table yet: no behaviour change. The approved plan caches step results without a LangGraph checkpointer; the task's wording and the ADR follow in part 3. Tests: `test_triage_steps_schema.py` (as `inbox_app`), `test_rls.py`, `test_app_role.py`, `test_migrations.py`, `test_demo.py`. To go back: `alembic downgrade 0014`, which drops the rows; only model calls are repeated. Code from before `0015` keeps running on the new schema, but `start.sh` cannot restart it until the downgrade.

@@ -396,6 +396,30 @@ class StripeEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class TriageStep(Base):
+    """The validated output of one model step of a triage run that has not stored its outcome yet
+    (task 2.6). Ids, a hash and model output only: never the message's text or an address."""
+
+    __tablename__ = "triage_steps"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["message_id", "org_id"],
+            ["messages.id", "messages.org_id"],
+            name="fk_triage_steps_message_org",
+        ),
+        CheckConstraint("step IN ('classify', 'urgency', 'draft')", name="step_valid"),
+        CheckConstraint("length(key_hash) = 64", name="key_hash_length"),
+    )
+
+    org_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    step: Mapped[str] = mapped_column(String(16), primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64))  # SHA-256 of everything the call depends on
+    output: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    model: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class DemoSession(Base):
     """A visitor of the public demo. Its org is the only kind that expiry may delete (ADR 0015)."""
 
