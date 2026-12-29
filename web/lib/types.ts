@@ -112,3 +112,38 @@ export type Billing = {
   can_upgrade: boolean;
   can_manage: boolean;
 };
+
+export type UsageTotals = {
+  calls: number;
+  /** An error, or output that could not be used. */
+  failed: number;
+  /** null: unknown for every one of the calls. */
+  tokens: number | null;
+  unknown_token_calls: number;
+  /** null: unknown for every one of the calls. */
+  cost_usd: number | null;
+  unknown_cost_calls: number;
+  /** A local or baseline model: no call of it has a cost above 0. */
+  free: boolean;
+};
+
+export type EvalNumber = {
+  suite: "classification" | "retrieval" | "citation" | "documents";
+  measure: string;
+  model: string;
+  run_date: string;
+  correct: number;
+  total: number;
+};
+
+export type Usage = {
+  /** The UTC month, as "2026-12". */
+  month: string;
+  current_month: string;
+  messages: number;
+  cap: number;
+  totals: UsageTotals;
+  by_model: (UsageTotals & { model: string; kind: "llm" | "embedding" })[];
+  by_day: (UsageTotals & { day: string })[];
+  evals: EvalNumber[];
+};

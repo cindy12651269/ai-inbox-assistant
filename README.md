@@ -152,6 +152,14 @@ Stripe is used in **test mode only**, locally; the public demo has no billing. S
 [deploy.md](docs/deploy.md#billing-and-sign-up-by-hand-local-only), design:
 [ADR 0027](docs/decisions/0027-billing.md).
 
+### Usage (task 2.4)
+
+`/usage` shows one UTC month of the signed-in organization: messages processed and the cap, model calls, failed
+calls, tokens and cost by day and by model. An unknown cost is shown as unknown, not as $0; local and baseline
+models are labelled free. It also shows the main eval numbers with their model and date, measured on the
+synthetic test set, not on the organization's mail. After a new eval recording run
+`python -m app.cli.eval_summary` ([ADR 0028](docs/decisions/0028-usage-dashboard.md)). Not in the public demo.
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,

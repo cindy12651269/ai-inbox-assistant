@@ -38,6 +38,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await follow(page, "Knowledge base");
     await expect(page.getByLabel("Upload a document")).toBeVisible();
     await expectAccessible(page);
+    await follow(page, "Usage");
+    await expect(page.getByRole("table", { name: "Model calls by day" })).toBeVisible();
+    await expectAccessible(page);
     await follow(page, "Audit");
     await expect(page.getByRole("list", { name: "Audit entries" })).toBeVisible();
     await expectAccessible(page);
