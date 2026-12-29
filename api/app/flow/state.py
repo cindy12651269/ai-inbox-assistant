@@ -89,7 +89,7 @@ class AuditBuffer:
 
     entries: list[dict[str, Any]] = field(default_factory=list)
     replies: int = 0  # model calls that were answered; a reused step makes none
-    # `row_id`s of entries whose early write failed: the database may hold them all the same.
+    # `row_id`s of entries already tried: the database may hold them although the write failed.
     unsure: set[uuid.UUID] = field(default_factory=set)
 
     def add(self, **kwargs: Any) -> None:

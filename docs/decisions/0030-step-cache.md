@@ -21,7 +21,7 @@ The graph has no work after `human_review`: sending belongs to the send layer. T
 
 - **Table** `triage_steps` (migration 0015): one row per message and step, with the validated JSON output, the model and a SHA-256 key. No message text and no address. The output can echo personal data and is not masked, as with `drafts.body`.
 - **Key:** format version, step, provider, endpoint, configured model, fixed and configured settings, output limit, output schema, system prompt and user prompt. The user prompt holds the input and every earlier result, so a later step reruns only if it would be sent something else. Retrieval is not cached: new passages or memories rerun the draft only.
-- **Write:** right after each valid step, the claim check, the row and that step's `llm.call` rows are one transaction. A run that lost its claim writes nothing and stops. A failed write does not fail the run: its audit rows stay buffered and are written later, once.
+- **Write:** right after each valid step, the claim check, the row and that step's `llm.call` rows are one transaction. A run that lost its claim writes no step and stops: the claim is also read before each model and embedding call. A failed write does not fail the run: its audit rows stay buffered and are written later, once.
 - **Read:** a database error or a row that no longer validates is a miss. A reused step writes `triage.step_reused` with no tokens or cost, so `/usage` does not count it. The guardrail always runs again.
 - **Deleted** in the transaction that stores the outcome (`drafted`, `needs_human`, the worker's give-up). Rows exist only for messages in progress or waiting after a failure.
 - **Worker:** a run in which no model call was answered is neutral. It does not end an outage, reset the failure count, or give or clear a strike.
@@ -31,6 +31,6 @@ The graph has no work after `human_review`: sending belongs to the send layer. T
 
 - A provider that changes the model behind the same name (a repointed alias, a re-pulled Ollama tag) does not change the key.
 - A crash between a model's reply and the commit repeats that one call, and its audit row is lost, as before.
-- A lost claim is noticed at the next step write, not before a call that follows only reused steps.
+- The claim is read before each model and embedding call. A takeover in the moment between that read and the call still costs that one call.
 - If a commit is applied but not acknowledged and the database then stays unreachable, nothing further can be written either way.
 - There is no command to triage a `needs_human` or drafted message again, so changed prompts rerun steps only for failed and waiting messages.

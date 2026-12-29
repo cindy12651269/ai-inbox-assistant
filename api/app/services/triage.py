@@ -249,7 +249,7 @@ def _write_buffered_skipping_failures(session: Session, audit: AuditBuffer) -> i
     for entry in _unwritten(session, audit):
         try:
             with session.begin_nested():
-                record(session, **entry)
+                _write(session, audit, entry)
         except Exception:
             dropped += 1
     return dropped
@@ -257,12 +257,20 @@ def _write_buffered_skipping_failures(session: Session, audit: AuditBuffer) -> i
 
 def _write_buffered(session: Session, audit: AuditBuffer) -> None:
     for entry in _unwritten(session, audit):
-        record(session, **entry)
+        _write(session, audit, entry)
+
+
+def _write(session: Session, audit: AuditBuffer, entry: dict) -> None:
+    """Record one entry under a fixed id. A commit that fails may still have been applied, so from
+    now on the entry is looked for before it is written again."""
+    row_id = entry.setdefault("row_id", uuid.uuid4())
+    record(session, **entry)
+    audit.unsure.add(row_id)
 
 
 def _unwritten(session: Session, audit: AuditBuffer):
-    """The buffered entries, without any that a step's write stored although it reported a failure:
-    one model call is one `llm.call` row."""
+    """The buffered entries, without any that an earlier write stored although it reported a
+    failure: one model call is one `llm.call` row."""
     for entry in audit.entries:
         row_id = entry.get("row_id")
         if row_id in audit.unsure and session.get(AuditLog, row_id) is not None:

@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -46,6 +46,18 @@ class StoredStep[S: BaseModel]:
 class StepStore:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
+
+    def holds_claim(self, org_id: str, message_id: uuid.UUID, claimed_at: datetime) -> bool:
+        """Whether the run that claimed at `claimed_at` still holds the message. Asked before a
+        model call, so that a run that was taken over makes no more of them. True if the database
+        cannot say: the writes check again."""
+        try:
+            with self._sessions() as session:
+                bind_org(session, org_id)
+                return session.scalar(_held(org_id, message_id, claimed_at)) is not None
+        except Exception as exc:
+            log.warning("claim not checked: error=%s", type(exc).__name__)
+            return True
 
     def load[S: BaseModel](
         self, org_id: str, message_id: uuid.UUID, step: str, key_hash: str, schema: type[S]
@@ -83,16 +95,7 @@ class StepStore:
         message, store the step in place of its older row, and write `audit` (keyword arguments for
         `db.audit.record`)."""
         # FOR UPDATE: a takeover waits for this commit, or has already changed the claim.
-        held = (
-            select(Message.id)
-            .where(
-                Message.id == message_id,
-                Message.org_id == org_id,
-                Message.triage_status == "processing",
-                Message.triage_claimed_at == claimed_at,
-            )
-            .with_for_update()
-        )
+        held = _held(org_id, message_id, claimed_at).with_for_update()
         try:
             with self._sessions() as session:
                 bind_org(session, org_id)
@@ -115,6 +118,15 @@ class StepStore:
         except Exception as exc:
             log.warning("step not stored: step=%s error=%s", step, type(exc).__name__)
             return Saved.FAILED
+
+
+def _held(org_id: str, message_id: uuid.UUID, claimed_at: datetime) -> Select:
+    return select(Message.id).where(
+        Message.id == message_id,
+        Message.org_id == org_id,
+        Message.triage_status == "processing",
+        Message.triage_claimed_at == claimed_at,
+    )
 
 
 def _upsert(session: Session, **values: Any) -> None:

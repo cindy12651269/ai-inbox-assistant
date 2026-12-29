@@ -260,6 +260,76 @@ def test_a_taken_over_run_stores_no_step_and_calls_no_more_but_keeps_its_rows(ap
     assert _all(owner, Message.triage_status, Message.id == mid) == ["processing"]  # the new owner's
 
 
+@pytest.mark.parametrize("when", ["invalid_reply", "during_retrieval", "before_reused_steps"])
+def test_no_model_call_follows_a_takeover(app_db, when):
+    factory, owner = app_db
+    mid = _seed(owner)
+
+    def take_over():
+        with owner() as s:
+            bind_org(s, ORG)
+            taken = datetime(2030, 1, 1, tzinfo=UTC)
+            s.execute(update(Message).where(Message.id == mid).values(triage_claimed_at=taken))
+            s.commit()
+
+    class Invalid(ScriptedLLM):
+        def complete(self, request):
+            super().complete(request)
+            take_over()
+            return LLMResponse("not json", self.model, 1, 1, None)
+
+    class Retrieval(StaticKnowledgeBase):
+        def search(self, *args, **kwargs):
+            take_over()
+            return super().search(*args, **kwargs)
+
+    llm = Invalid() if when == "invalid_reply" else ScriptedLLM()
+    kb, store = None, StepStore(factory)
+    expected = {"invalid_reply": ["classify"], "during_retrieval": ["classify", "urgency"]}.get(when, [])
+    if when == "during_retrieval":
+        kb = Retrieval(PASSAGES)
+    if when == "before_reused_steps":
+        _fail_before_the_outcome(factory, mid, _cached(factory))
+        load = store.load
+
+        def load_then_lose_the_claim(*args):
+            found = load(*args)
+            if args[2] == "urgency":
+                take_over()
+            return found
+
+        store.load = load_then_lose_the_claim
+    with pytest.raises(ClaimLostError):
+        _run(factory, mid, _deps(llm, steps=store, kb=kb))
+    assert _tasks(llm) == expected
+
+
+@pytest.mark.parametrize("cached", [True, False], ids=["with_store", "without_store"])
+@pytest.mark.parametrize("reply", ["ok", "not json"], ids=["drafted", "needs_human"])
+def test_a_lost_acknowledgement_of_the_outcome_writes_no_row_twice(app_db, monkeypatch, cached, reply):
+    factory, owner = app_db
+    mid = _seed(owner)
+    llm = ScriptedLLM(**({"classify": reply} if reply != "ok" else {}))
+    persist = triage._persist
+
+    def persist_then_lose_the_commit(session, *args):
+        result = persist(session, *args)
+        commit = session.commit
+
+        def applied_then_lost():
+            session.commit = commit
+            commit()
+            raise ConnectionError("no answer to COMMIT")
+
+        session.commit = applied_then_lost
+        return result
+
+    monkeypatch.setattr(triage, "_persist", persist_then_lose_the_commit)
+    with pytest.raises(ConnectionError):
+        _run(factory, mid, _cached(factory, llm) if cached else _deps(llm))
+    assert len(_audit(owner, "llm.call")) == len(llm.calls) == 3
+
+
 def test_no_transaction_is_open_during_a_model_or_embedding_call(app_db):
     factory, owner = app_db
     mid = _seed(owner)

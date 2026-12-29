@@ -28,7 +28,14 @@ from app.domain.ids import is_valid_ref_id
 from app.domain.step_key import step_key
 from app.domain.triage import Classification, DraftReply, Urgency
 from app.flow import prompts
-from app.flow.state import RETRY_BACKOFF_S, AuditBuffer, ClaimLostError, FlowDeps, TriageState
+from app.flow.state import (
+    RETRY_BACKOFF_S,
+    AuditBuffer,
+    ClaimLostError,
+    FlowDeps,
+    MessageView,
+    TriageState,
+)
 from app.llm.base import LLMRequest
 from app.llm.schema import provider_schema
 from app.llm.transient import is_transient
@@ -45,6 +52,14 @@ def _validation_summary(exc: ValidationError) -> str:
     errors = exc.errors(include_input=False, include_url=False, include_context=False)
     parts = [f"{'.'.join(str(p) for p in e['loc']) or '<root>'}: {e['type']}" for e in errors[:5]]
     return f"{len(errors)} validation error(s): " + "; ".join(parts)
+
+
+def _check_claim(deps: FlowDeps, message: MessageView, claimed_at: datetime | None) -> None:
+    """Before a model call of a run that stores its steps: ClaimLostError if it was taken over."""
+    if deps.steps is None or claimed_at is None:
+        return
+    if not deps.steps.holds_claim(message.org_id, message.id, claimed_at):
+        raise ClaimLostError("the claim on the message was taken over by another run")
 
 
 def llm_step[S: BaseModel](
@@ -100,6 +115,7 @@ def llm_step[S: BaseModel](
         if attempt > 1:
             deps.sleep(RETRY_BACKOFF_S * 2 ** (attempt - 2))
         last = attempt == attempts
+        _check_claim(deps, message, claimed_at)
         started = time.monotonic()
         attempt_refs = {**refs, "attempt": attempt, "of": attempts}
         try:
@@ -231,6 +247,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer, claimed_at: datetime | None 
                 refs={**refs, "valid": call.error is None, **({"error": call.error} if call.error else {})},
             )
 
+        _check_claim(deps, msg, claimed_at)  # the search embeds the query
         found_passages = deps.kb.search(
             msg.org_id, f"{msg.subject}\n{msg.body}", deps.kb_k, on_call=audit_embedding
         )
