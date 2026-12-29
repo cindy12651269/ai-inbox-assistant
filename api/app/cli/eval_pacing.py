@@ -6,7 +6,7 @@ Only the eval waits and retries. The product and the demo make each call once (`
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from app.llm.base import LLMProvider, LLMRateLimited, LLMRequest, LLMResponse
 
@@ -62,8 +62,11 @@ class PacedLLM:
 
     def __init__(self, llm: LLMProvider, pacer: Pacer, on_refused: Callable[[LLMRequest], None]) -> None:
         self.model, self.is_baseline = llm.model, llm.is_baseline
-        self.identity = llm.identity
         self._llm, self._pacer, self._on_refused = llm, pacer, on_refused
+
+    @property
+    def identity(self) -> Mapping[str, str | None]:
+        return self._llm.identity
 
     def complete(self, request: LLMRequest) -> LLMResponse:
         self._pacer.wait()
