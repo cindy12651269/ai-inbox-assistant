@@ -4,6 +4,8 @@
 - **Date:** 2026-12-17, task 1.11 (#15), part 1 (the triage flow)
 - **Builds on:** [ADR 0006](0006-triage-claims.md) (claims), amends the failure rows of the flow described in task 1.4
 
+> **2026-12-29:** the background worker does not retry a timeout or connection failure within a run and does not send the message to a human: it stays `new` until the model answers again ([ADR 0029](0029-background-worker.md)). The one-shot commands behave as below.
+
 ## Context
 
 Until now an invalid model reply sent the message straight to `needs_human`, and a timeout raised: the run wrote `triage.failed`, released the claim and left the message `new`, to be tried again by the next run, without limit.

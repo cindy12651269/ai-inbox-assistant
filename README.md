@@ -160,6 +160,38 @@ models are labelled free. It also shows the main eval numbers with their model a
 synthetic test set, not on the organization's mail. After a new eval recording run
 `python -m app.cli.eval_summary` ([ADR 0028](docs/decisions/0028-usage-dashboard.md)). Not in the public demo.
 
+### Background worker (task 2.5)
+
+```bash
+cd api
+python -m app.cli.worker              # triage `new` messages of DEFAULT_ORG_ID until stopped
+python -m app.cli.worker --fetch      # and fetch Gmail every minute (--org ID, --poll S, --fetch-every S)
+```
+
+When the model cannot be reached, times out or rate-limits, messages stay `new`, the worker pauses its model
+calls (5 s, doubling to 5 min) and processes the backlog once a call succeeds. Ctrl-C or SIGTERM stops it
+after the current message. It never approves or sends. Run it for one org per process; it does not read
+documents (`app.cli.extract`) and the public demo runs none
+([ADR 0029](docs/decisions/0029-background-worker.md)).
+
+To try an outage with a local model, after the database steps above and with a `new` message waiting
+(`python -m app.cli.seed_demo --no-triage --org outage-demo`):
+
+```bash
+brew install ollama && ollama pull qwen3-vl:8b   # or any model that returns JSON
+brew services stop ollama
+export LLM_PROVIDER=ollama OLLAMA_MODEL=qwen3-vl:8b LLM_TIMEOUT_SECONDS=300
+python -m app.cli.worker --org outage-demo       # "outage started": the messages wait
+brew services start ollama                       # in another terminal: "outage ended", then drafts
+```
+
+Without Ollama, point the worker at a port where nothing listens to see the outage, then stop it and run it
+with `LLM_PROVIDER=baseline` to see the waiting messages processed:
+
+```bash
+LLM_PROVIDER=ollama OLLAMA_MODEL=none OLLAMA_BASE_URL=http://127.0.0.1:9 python -m app.cli.worker --org outage-demo
+```
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
@@ -262,8 +294,9 @@ missing settings is an error; it never falls back to the baseline silently. So i
 `OLLAMA_MODEL` set without `LLM_PROVIDER`. Empty or whitespace-only values count as unset, so the
 blank keys in `.env.example` give the baseline. When the provider does not report token usage, it
 is stored as unknown (null), never 0. Every call writes an
-`llm.call` audit row with the model the provider reports, its token counts, cost and latency. Calls
-are never retried automatically (that is task 1.11), so each billed call has exactly one audit row.
+`llm.call` audit row with the model the provider reports, its token counts, cost and latency. A call that times out,
+cannot connect or returns invalid JSON is tried up to 3 times ([ADR 0019](docs/decisions/0019-retries-and-human-fallback.md);
+the background worker waits instead on a timeout or connection failure), and every attempt has its own audit row.
 Tests mock all HTTP and block real network access.
 
 ### Gmail (OAuth test mode)
@@ -283,7 +316,7 @@ Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service
 
 ## Roadmap (v2, deferred)
 
-Not built yet: deploying the web app (it runs locally), live payments, a usage dashboard, a background queue, SMS, WhatsApp and voice, a mobile app, a Chrome extension, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+Not built yet: deploying the web app (it runs locally), live payments, SMS, WhatsApp and voice, a mobile app, a Chrome extension, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
 
 ## Project tracking
 

@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from threading import Event
+from typing import Protocol
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -41,6 +41,14 @@ POLL_S = 5.0  # how often an idle worker looks for new messages
 FETCH_EVERY_S = 60.0
 
 Fetch = Callable[[Session], IngestResult]
+
+
+class StopSignal(Protocol):
+    """`threading.Event` is one."""
+
+    def is_set(self) -> bool: ...
+
+    def wait(self, timeout: float, /) -> object: ...
 
 
 class Worker:
@@ -74,14 +82,14 @@ class Worker:
         self._fetch_failures = 0
         self._broken = 0  # ticks in a row that failed outside a triage run
 
-    def run(self, stop: Event) -> None:
+    def run(self, stop: StopSignal) -> None:
         """Work until `stop` is set. The message or fetch in progress is finished first."""
         while not stop.is_set():
             wait = self.tick(stop)
             if wait > 0:
                 stop.wait(wait)
 
-    def tick(self, stop: Event | None = None) -> float:
+    def tick(self, stop: StopSignal | None = None) -> float:
         """One step. Returns the seconds until there is something to do: 0 to go on at once."""
         self._fetch_if_due()
         if stop is not None and stop.is_set():
