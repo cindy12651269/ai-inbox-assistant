@@ -36,7 +36,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
         "failures candidates similar fetched stored duplicates rejected documents_reused updated "
-        "skipped size_bytes text_length title_length old_length new_length used cap"
+        "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied",
 }
@@ -53,9 +53,11 @@ _ALLOWED: dict[str, str] = {
     "triage.claim": "from_status to_status",
     "triage.skipped": "status",
     "triage.capped": "used cap",
-    "triage.needs_human": "to_status",
+    "triage.needs_human": "to_status failures",
     "triage.failed": "from_status to_status",
     "triage.fallback": "attempts",
+    "worker.outage_started": "backlog",
+    "worker.outage_ended": "backlog seconds",
     "draft.create": "to_status draft_status category urgency auto_send_allowed guardrail_flags",
     "draft.guardrail": "flags auto_send_allowed",
     "draft.flags_acknowledged": "flags",

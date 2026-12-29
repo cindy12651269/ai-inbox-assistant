@@ -107,9 +107,11 @@ def fetch_and_store(
     org_id: str,
     since: datetime,
     actor: str = "system",
+    quiet_if_unchanged: bool = False,
 ) -> IngestResult:
     """Fetch messages newer than `since`, insert the ones not stored yet with their attachments, and
-    write one audit row.
+    write one audit row. With `quiet_if_unchanged` (the worker, which fetches again and again), a
+    fetch that stores and refuses nothing writes none.
 
     No network call happens inside a database transaction (ADR 0008): the new messages are found
     first and that read is committed, then every attachment is downloaded and checked, then one
@@ -215,6 +217,9 @@ def fetch_and_store(
         documents_reused=len(documents) - len(new_document_ids),
         attachment_rejections=tuple(r.value for _, d in new for r in d.rejections),
     )
+    if quiet_if_unchanged and not (stored or rejected or result.attachment_rejections):
+        session.commit()
+        return result
     record(
         session,
         actor=actor,

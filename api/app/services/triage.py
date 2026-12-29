@@ -394,6 +394,46 @@ def _check_knowledge_base(session: Session, deps: FlowDeps, org_id: str) -> None
         check(org_id)
 
 
+def waiting_ids(session: Session, deps: FlowDeps, *, org_id: str) -> list[uuid.UUID]:
+    """The org's queue: every `new` message, oldest first, plus any whose claim is older than
+    `deps.claim_lease` (left behind by a crashed run)."""
+    query = (
+        select(Message.id)
+        .where(Message.org_id == org_id, _claimable(_now(), deps.claim_lease))
+        .order_by(Message.received_at, Message.id)
+    )
+    return list(session.scalars(query))
+
+
+def give_up(session: Session, message_id: uuid.UUID, *, org_id: str, actor: str, failures: int) -> bool:
+    """Send a waiting message that keeps failing to a human. False if it is not `new` any more."""
+    result = session.execute(
+        update(Message)
+        .where(Message.id == message_id, Message.org_id == org_id, Message.triage_status == NEW)
+        .values(triage_status=NEEDS_HUMAN)
+        .execution_options(synchronize_session="fetch")
+    )
+    if result.rowcount != 1:
+        session.rollback()
+        return False
+    record(
+        session,
+        actor=actor,
+        action="triage.needs_human",
+        entity=f"message:{message_id}",
+        payload={"reason": "failed repeatedly while other messages succeeded"},
+        refs={
+            "org_id": org_id,
+            "message_id": message_id,
+            "from_status": NEW,
+            "to_status": NEEDS_HUMAN,
+            "failures": failures,
+        },
+    )
+    session.commit()
+    return True
+
+
 def triage_new(
     session: Session, deps: FlowDeps, *, org_id: str, limit: int | None = None
 ) -> list[TriageResult]:
@@ -410,15 +450,9 @@ def triage_new(
     if not is_valid_org_id(org_id):
         raise ValueError("org_id must be a lowercase slug or a UUID")
     _check_knowledge_base(session, deps, org_id)  # one clear error, not `failed=N`
-    query = (
-        select(Message.id)
-        .where(Message.org_id == org_id, _claimable(_now(), deps.claim_lease))
-        .order_by(Message.received_at, Message.id)
-        .limit(limit)
-    )
     results: list[TriageResult] = []
     counted: set[uuid.UUID] | None = None  # set once the cap is reached
-    for mid in list(session.scalars(query)):
+    for mid in waiting_ids(session, deps, org_id=org_id)[:limit]:
         if counted is not None and mid not in counted:
             results.append(TriageResult(mid, CAPPED))
             continue
