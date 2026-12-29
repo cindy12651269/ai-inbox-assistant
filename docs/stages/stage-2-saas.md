@@ -17,7 +17,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | #161, #163, #164, #165, this PR | Done |
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | #167, this PR | Done |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
-| 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | #171, this PR | In progress (part 2 of 3) |
+| 2.6 Cache step results in Postgres; the review pause stays the pending draft | #21 | #171, #172, this PR | Done |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | | Todo |
 | 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
 | 2.9 Consent & send rules enforced at the send layer | #24 | | Todo |
@@ -227,3 +227,7 @@ Migration `0015` adds `triage_steps`, one row per message and step, for the mode
 ### 2026-12-30 — 2.6 part 2: the key rule and the step store
 
 `domain/step_key.py` hashes everything a model call depends on; each provider says which endpoint and settings it uses. `services/triage_steps.py` reads and writes `triage_steps` in its own sessions: a failed or invalid read is a miss, and a write checks the run's claim and stores the step and its audit rows in one transaction. Not wired in: no behaviour change, no migration. Tests: `test_step_key.py` and `test_triage_step_store.py` (SQLite and Postgres as `inbox_app`).
+
+### 2026-12-30 — 2.6 part 3: step results are reused
+
+The triage flow stores each valid model output with its `llm.call` rows and reuses it on the next run of the same call, so a run after a failure calls the model only for what is missing. Rows are deleted with the outcome. A reused step is audited as `triage.step_reused`, and a worker run that asked the model nothing is neutral. No LangGraph checkpointer; the task is reworded ([ADR 0030](../decisions/0030-step-cache.md)). On in the worker and the one-shot commands, off in the public demo and the eval. No migration. Tests: `test_triage_step_cache.py` (SQLite and Postgres as `inbox_app`) and `test_demo_app.py`.

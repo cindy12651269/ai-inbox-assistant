@@ -3,22 +3,23 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import DraftRecord, Message
+from app.db.models import AuditLog, DraftRecord, Message
 from app.domain.drafts import DraftStatus
 from app.domain.ids import is_valid_org_id
 from app.domain.triage import UrgencyLevel
 from app.flow.graph import build_graph
-from app.flow.state import AuditBuffer, FlowDeps, MessageView, TriageState
+from app.flow.state import AuditBuffer, ClaimLostError, FlowDeps, MessageView, TriageState
 from app.services.billing import count_message, counted_messages
 from app.services.notify import notify_task
 from app.services.tasks import create_urgent_task
+from app.services.triage_steps import delete_steps
 
 NEW, PROCESSING = "new", "processing"
 CITATION_TEXT_MAX = 2000
@@ -32,16 +33,13 @@ CLAIMED, LOST = "claimed", "lost"
 # if one were, its write is refused (ClaimLostError) and the unique drafts.message_id still holds.
 
 
-class ClaimLostError(RuntimeError):
-    """The run's claim on the message was taken over before it could store its outcome."""
-
-
 @dataclass(frozen=True)
 class TriageResult:
     message_id: uuid.UUID
     outcome: str  # DRAFTED, NEEDS_HUMAN, SKIPPED (claimed or triaged already), CAPPED, or
     # FAILED (triage_new)
     draft_id: uuid.UUID | None = None
+    model_calls: int = 0  # model calls of this run that were answered; 0 if every step was reused
 
 
 def _now() -> datetime:
@@ -179,6 +177,8 @@ def _persist(
     def move_to(status: str) -> None:
         if not _set_status(session, message.id, claimed_at, status):
             raise ClaimLostError("the claim on the message was taken over by another run")
+        # The outcome is stored: the steps of this and any earlier run have served their purpose.
+        delete_steps(session, message.org_id, message.id)
 
     if state["outcome"] == "needs_human":
         move_to(NEEDS_HUMAN)
@@ -246,7 +246,7 @@ def _write_buffered_skipping_failures(session: Session, audit: AuditBuffer) -> i
     """Write each buffered entry in its own savepoint; return how many could not be written. Used
     only after a full write failed, so every billed `llm.call` that can be recorded still is."""
     dropped = 0
-    for entry in audit.entries:
+    for entry in _unwritten(session, audit):
         try:
             with session.begin_nested():
                 record(session, **entry)
@@ -256,8 +256,18 @@ def _write_buffered_skipping_failures(session: Session, audit: AuditBuffer) -> i
 
 
 def _write_buffered(session: Session, audit: AuditBuffer) -> None:
-    for entry in audit.entries:
+    for entry in _unwritten(session, audit):
         record(session, **entry)
+
+
+def _unwritten(session: Session, audit: AuditBuffer):
+    """The buffered entries, without any that a step's write stored although it reported a failure:
+    one model call is one `llm.call` row."""
+    for entry in audit.entries:
+        row_id = entry.get("row_id")
+        if row_id in audit.unsure and session.get(AuditLog, row_id) is not None:
+            continue
+        yield entry
 
 
 def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> TriageResult:
@@ -294,7 +304,7 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
     view = MessageView(message.id, message.org_id, message.sender, message.subject, message.body)
     audit = AuditBuffer()
     try:
-        state: TriageState = build_graph(deps, audit).invoke({"message": view})
+        state: TriageState = build_graph(deps, audit, claimed_at).invoke({"message": view})
         result = _persist(session, message, state, deps, claimed_at)
         _write_buffered(session, audit)
         session.commit()
@@ -302,7 +312,7 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
         _clean_up_failed_run(session, view, audit, deps, claimed_at, exc)
         raise
     _notify_urgent(session, view, state, deps)
-    return result
+    return replace(result, model_calls=audit.replies)
 
 
 def _notify_urgent(session: Session, view: MessageView, state: TriageState, deps: FlowDeps) -> None:
@@ -416,6 +426,7 @@ def give_up(session: Session, message_id: uuid.UUID, *, org_id: str, actor: str,
     if result.rowcount != 1:
         session.rollback()
         return False
+    delete_steps(session, org_id, message_id)
     record(
         session,
         actor=actor,

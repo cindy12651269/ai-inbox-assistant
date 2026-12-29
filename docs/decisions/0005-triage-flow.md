@@ -3,6 +3,8 @@
 - **Status:** Accepted; amended by [ADR 0006](0006-triage-hardening.md) (claim before triage, explicit provider, null usage when unknown, wider guardrail)
 - **Date:** 2026-12-07, task 1.4 (#8), PR #53
 
+> **2026-12-30:** there is no LangGraph checkpointer; the pause stays the pending draft, and a node's valid model output is now stored as it is made ([ADR 0030](0030-step-cache.md)).
+
 ## Context
 
 Task 1.4 turns a stored message into a pending draft: classify → urgency → retrieve memory + KB → draft → guardrail → human review. Four requirements shape the design:

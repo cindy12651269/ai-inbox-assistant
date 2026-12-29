@@ -61,7 +61,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [x] 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap (#18) · **v2**
 - [x] 2.4 Usage dashboard: messages, LLM cost, eval accuracy (#19) · **v2**
 - [x] 2.5 Background queue: intake keeps working when the LLM is down; backlog processed after recovery (#20) · **v2**
-- [ ] 2.6 LangGraph checkpoints in Postgres: resume after human review; cache step results, rerun only changed steps (#21) · **v2**
+- [x] 2.6 Cache step results in Postgres; the review pause stays the pending draft (#21) · **v2**
 - [ ] 2.7 Outlook (Microsoft Graph) and IMAP/SMTP providers; form webhook intake; dedup (#22) · **v2**
 - [ ] 2.8 CSV contact import with column mapping and preview (#23) · **v2**
 - [ ] 2.9 Consent & send rules enforced at the send layer (per channel, opt-out, quiet hours, frequency) (#24) · **v2**

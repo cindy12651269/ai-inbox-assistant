@@ -54,7 +54,7 @@ Open tasks are in the `v1` or `v2` [GitHub milestone](https://github.com/cindy12
 - Next.js (App Router) + Tailwind + shadcn/ui: inbox, detail, review, extraction results, KB upload, audit log.
 - Supabase Auth; `org_id` and Row Level Security on every table.
 - Stripe test mode: Free/Pro, Checkout, Customer Portal, webhooks, monthly usage cap. Usage dashboard.
-- Background queue so intake survives an LLM outage; LangGraph checkpoints in Postgres with step caching.
+- Background queue so intake survives an LLM outage; step results cached in Postgres.
 - Outlook (Microsoft Graph) and IMAP/SMTP providers, form webhook intake, dedup. CSV contact import.
 - Consent and send rules at the send layer; automation controls (global pause, per-contact pause, opt-out).
 - LLM provider switch (OpenAI / Claude / Ollama), so the stack can be fully self-hosted.

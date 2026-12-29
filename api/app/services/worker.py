@@ -150,7 +150,10 @@ class Worker:
                 self._log("monthly cap reached; new messages wait")
                 return 0.0
             self._log(f"message {message_id} {result.outcome}")
-            self._succeeded(session, message_id)
+            # With every step reused the model was not asked: that says nothing about an outage or
+            # about which message is at fault (ADR 0030).
+            if result.model_calls:
+                self._succeeded(session, message_id)
             return 0.0
 
     def _runnable(self, session: Session) -> list[uuid.UUID]:
