@@ -4,17 +4,20 @@
          ↘ needs_human  ↙ (invalid output at classify, urgency or draft)
 
 Every LLM response is validated against its Pydantic schema before it enters the state; an
-invalid one ends the run at `needs_human`, so it can never reach the draft step. Nodes do no
-database I/O: they put audit entries in an `AuditBuffer` and the service persists the result.
+invalid one ends the run at `needs_human`, so it can never reach the draft step. Nodes put audit
+entries in an `AuditBuffer` and the service persists the result. The one write a node causes is
+storing a model step's output with its `llm.call` rows (`FlowDeps.steps`, ADR 0030), so that a
+run after a failure calls the model only for what is missing.
 
 `human_review` is where the flow pauses: it produces a pending draft, and the run ends there. The
-review API (1.5) picks the draft up; durable LangGraph checkpoints come with task 2.6.
+review API (1.5) picks the draft up. There is no LangGraph checkpointer (ADR 0030).
 """
 
 from __future__ import annotations
 
 import time
 import uuid
+from datetime import datetime
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
@@ -22,12 +25,22 @@ from pydantic import BaseModel, ValidationError
 
 from app.domain.guardrail import check_draft
 from app.domain.ids import is_valid_ref_id
+from app.domain.step_key import step_key
 from app.domain.triage import Classification, DraftReply, Urgency
 from app.flow import prompts
-from app.flow.state import RETRY_BACKOFF_S, AuditBuffer, FlowDeps, TriageState
+from app.flow.state import (
+    RETRY_BACKOFF_S,
+    AuditBuffer,
+    ClaimLostError,
+    FlowDeps,
+    MessageView,
+    TriageState,
+)
 from app.llm.base import LLMRequest
+from app.llm.schema import provider_schema
 from app.llm.transient import is_transient
 from app.retrieval.base import ModelCall
+from app.services.triage_steps import Saved
 
 
 def _entity(state: TriageState) -> str:
@@ -41,6 +54,14 @@ def _validation_summary(exc: ValidationError) -> str:
     return f"{len(errors)} validation error(s): " + "; ".join(parts)
 
 
+def _check_claim(deps: FlowDeps, message: MessageView, claimed_at: datetime | None) -> None:
+    """Before a model call of a run that stores its steps: ClaimLostError if it was taken over."""
+    if deps.steps is None or claimed_at is None:
+        return
+    if not deps.steps.holds_claim(message.org_id, message.id, claimed_at):
+        raise ClaimLostError("the claim on the message was taken over by another run")
+
+
 def llm_step[S: BaseModel](
     deps: FlowDeps,
     audit: AuditBuffer,
@@ -50,6 +71,7 @@ def llm_step[S: BaseModel](
     system: str,
     prompt: str,
     schema: type[S],
+    claimed_at: datetime | None = None,
 ) -> tuple[S | None, str | None, str]:
     """Call the LLM, validate its JSON against `schema`, and buffer one `llm.call` audit entry per
     attempt. A timeout or connection failure, and a reply that is not valid JSON for the schema, are
@@ -58,14 +80,42 @@ def llm_step[S: BaseModel](
 
     Returns (validated output or None, error or None, model name). None with an error means the
     attempts ran out: the caller sends the item to a human. Any other exception propagates.
+
+    With `deps.steps` and the run's `claimed_at`, an output stored for this very call is returned
+    without calling the model, and a new valid one is stored at once. ClaimLostError if another run
+    has taken the message over by then.
     """
-    refs = {"org_id": state["message"].org_id, "step": step}
+    message = state["message"]
+    refs = {"org_id": message.org_id, "step": step}
+    store = deps.steps if claimed_at is not None else None
+    if store is not None:
+        key = step_key(
+            step=step,
+            model=deps.llm.model,
+            identity=deps.llm.identity,
+            system=system,
+            prompt=prompt,
+            schema=provider_schema(schema),
+            max_output_tokens=deps.max_output_tokens,
+            think=None,  # the flow never sets it
+        )
+        if (stored := store.load(message.org_id, message.id, step, key, schema)) is not None:
+            audit.add(
+                actor=deps.actor,
+                action="triage.step_reused",
+                entity=_entity(state),
+                model=stored.model,  # no tokens or cost: nothing was called
+                refs={**refs, "message_id": message.id},
+            )
+            return stored.output, None, stored.model
+    first_entry = len(audit.entries)
     attempts = max(deps.llm_max_attempts, 1)
     parsed, error, model = None, None, deps.llm.model
     for attempt in range(1, attempts + 1):
         if attempt > 1:
             deps.sleep(RETRY_BACKOFF_S * 2 ** (attempt - 2))
         last = attempt == attempts
+        _check_claim(deps, message, claimed_at)
         started = time.monotonic()
         attempt_refs = {**refs, "attempt": attempt, "of": attempts}
         try:
@@ -100,6 +150,7 @@ def llm_step[S: BaseModel](
             continue
         latency_ms = int((time.monotonic() - started) * 1000)
         model = response.model
+        audit.replies += 1
         try:
             parsed, error = schema.model_validate_json(response.text), None
         except ValidationError as exc:
@@ -122,6 +173,18 @@ def llm_step[S: BaseModel](
             },
         )
         if parsed is not None:
+            if store is not None:
+                # The step, with this step's `llm.call` rows, in one transaction.
+                entries = audit.entries[first_entry:]
+                for entry in entries:
+                    entry.setdefault("row_id", uuid.uuid4())
+                saved = store.save(message.org_id, message.id, claimed_at, step, key, parsed, model, entries)
+                if saved is Saved.LOST:
+                    raise ClaimLostError("the claim on the message was taken over by another run")
+                if saved is Saved.STORED:
+                    del audit.entries[first_entry:]
+                else:
+                    audit.unsure.update(entry["row_id"] for entry in entries)
             return parsed, None, model
     if attempts > 1:
         # The state change: no draft is made from invalid output, and a human takes the item.
@@ -138,8 +201,9 @@ def _failed(step: str, error: str | None) -> dict[str, Any]:
     return {"failed_step": step, "failure": error or "invalid output"}
 
 
-def build_graph(deps: FlowDeps, audit: AuditBuffer):
-    """Compile the triage graph. `audit` collects the entries of one run."""
+def build_graph(deps: FlowDeps, audit: AuditBuffer, claimed_at: datetime | None = None):
+    """Compile the triage graph. `audit` collects the entries of one run. `claimed_at` is the run's
+    claim on a stored message: without it (the eval, measurements) no step is read or stored."""
 
     def classify(state: TriageState) -> dict[str, Any]:
         out, err, _ = llm_step(
@@ -150,6 +214,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
             system=prompts.CLASSIFY_SYSTEM,
             prompt=prompts.classify_prompt(state["message"]),
             schema=Classification,
+            claimed_at=claimed_at,
         )
         return {"classification": out} if out else _failed("classify", err)
 
@@ -162,6 +227,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
             system=prompts.URGENCY_SYSTEM,
             prompt=prompts.urgency_prompt(state["message"], state["classification"]),
             schema=Urgency,
+            claimed_at=claimed_at,
         )
         return {"urgency": out} if out else _failed("urgency", err)
 
@@ -181,6 +247,7 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
                 refs={**refs, "valid": call.error is None, **({"error": call.error} if call.error else {})},
             )
 
+        _check_claim(deps, msg, claimed_at)  # the search embeds the query
         found_passages = deps.kb.search(
             msg.org_id, f"{msg.subject}\n{msg.body}", deps.kb_k, on_call=audit_embedding
         )
@@ -214,7 +281,14 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer):
             state["memories"],
         )
         out, err, model = llm_step(
-            deps, audit, state, step="draft", system=prompts.DRAFT_SYSTEM, prompt=prompt, schema=DraftReply
+            deps,
+            audit,
+            state,
+            step="draft",
+            system=prompts.DRAFT_SYSTEM,
+            prompt=prompt,
+            schema=DraftReply,
+            claimed_at=claimed_at,
         )
         return {"draft": out, "draft_model": model} if out else _failed("draft", err)
 

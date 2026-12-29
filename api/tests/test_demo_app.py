@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,10 +13,20 @@ from sqlalchemy import select
 from app.api import demo as api
 from app.api.deps import get_clock, get_session, get_settings
 from app.config import Settings
-from app.db.models import AuditLog, DemoSession, DemoUsage, Document, Extraction, Message, Usage
+from app.db.models import (
+    AuditLog,
+    DemoSession,
+    DemoUsage,
+    Document,
+    Extraction,
+    Message,
+    TriageStep,
+    Usage,
+)
 from app.db.session import make_sessionmaker
 from app.domain import billing as billing_rules
 from app.domain.demo import sign_visitor
+from app.flow.defaults import default_deps
 from app.flow.state import FlowDeps
 from app.llm.base import LLMRateLimited
 from app.llm.keyword import KeywordLLM
@@ -236,6 +247,20 @@ def test_a_model_failure_shows_a_clear_message_without_details(world):
     response = submit(world.client())
     assert response.status_code == 502 and "secret" not in response.text
     assert [r.action for r in world.rows(AuditLog, AuditLog.action == "triage.failed")]
+
+
+def test_a_failed_demo_run_stores_no_step(world):
+    class FailsAtTheDraft(KeywordLLM):
+        def complete(self, request):
+            if request.task == "draft":
+                raise RuntimeError("down")
+            return super().complete(request)
+
+    kb = demo_app.SharedKnowledgeBase(StaticKnowledgeBase(DEMO_KB))
+    deps = default_deps(SETTINGS, sessions=world.factory, kb=kb)  # as the demo builds them
+    world.app.dependency_overrides[api.get_demo_deps] = lambda: replace(deps, llm=FailsAtTheDraft())
+    assert submit(world.client()).status_code == 502
+    assert world.rows(TriageStep) == []
 
 
 @pytest.mark.parametrize(

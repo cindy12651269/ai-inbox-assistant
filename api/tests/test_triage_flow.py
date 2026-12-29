@@ -39,6 +39,7 @@ class ScriptedLLM:
 
     model = "scripted-1"
     is_baseline = False
+    identity = {"provider": "scripted"}
 
     def __init__(self, **texts: str | Exception) -> None:
         self.texts = {"classify": CLASSIFY_OK, "urgency": URGENCY_OK, "draft": DRAFT_OK, **texts}

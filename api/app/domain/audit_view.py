@@ -31,7 +31,7 @@ def _flag(value: Any) -> bool:
 
 
 _KINDS: dict[Callable[[Any], bool], str] = {
-    _word: "from_status to_status status draft_status category urgency outcome result",
+    _word: "from_status to_status status draft_status category urgency outcome result step",
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
@@ -51,6 +51,7 @@ _ALLOWED: dict[str, str] = {
     "llm.call": "valid attempt of input_tokens output_tokens",
     "embedding.call": "valid inputs",
     "triage.claim": "from_status to_status",
+    "triage.step_reused": "step",
     "triage.skipped": "status",
     "triage.capped": "used cap",
     "triage.needs_human": "to_status failures",

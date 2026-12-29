@@ -18,6 +18,7 @@ from app.retrieval.base import KnowledgeBase
 from app.retrieval.memory import PgContactMemory
 from app.retrieval.postgres import PgKnowledgeBase
 from app.retrieval.stub import EmptyContactMemory
+from app.services.triage_steps import StepStore
 
 
 def default_deps(
@@ -41,4 +42,6 @@ def default_deps(
         max_output_tokens=settings.llm_max_output_tokens,
         notifier=make_notifier(settings),
         notice_link_base=settings.app_base_url,
+        # Not in the public demo, which never runs a message twice (ADR 0030).
+        steps=StepStore(sessions) if sessions is not None and not settings.demo_mode else None,
     )

@@ -59,6 +59,7 @@ def record(
     cost_usd: Decimal | float | None = None,
     latency_ms: int | None = None,
     system: bool = False,
+    row_id: uuid.UUID | None = None,
 ) -> AuditLog:
     """Add an audit row to the session. The caller owns the transaction.
 
@@ -74,12 +75,14 @@ def record(
       it is UUID-shaped. On a key clash, `refs` wins.
     - `entity` is an internal reference such as ``message:<uuid>`` and is stored as-is.
     - `actor` is masked, because it can be a person's email address.
+    - `row_id` sets the row's id, for a writer that must be able to tell whether it is stored.
     - Every free-text string (payload values and keys, actor) is cut to a bounded length before
       masking, so a huge input can neither slow `mask` down nor overflow a column (ADR 0007).
     """
     serialized_refs = {key: _serialize_ref(key, value) for key, value in (refs or {}).items()}
     org_id = _row_org(session, action, serialized_refs.get("org_id"), system)
     row = AuditLog(
+        id=row_id or uuid.uuid4(),
         actor=mask_for_log(actor, ACTOR_MAX),
         action=action,
         entity=entity,
