@@ -27,6 +27,7 @@ from app.db.models import (
     Message,
     MessageAttachment,
     Task,
+    TriageStep,
 )
 from app.db.org import org_scope
 from app.domain.demo import Limits, Refusal, Usage, refusal
@@ -42,6 +43,7 @@ _LOCK_KEY = 0x44454D4F  # one Postgres advisory lock for all reservations
 
 # Children before parents. `entity` prefix of the audit rows each table's ids appear in.
 _ORG_TABLES = (
+    (TriageStep, None),
     (Extraction, "extraction"),
     (MessageAttachment, None),
     (DraftRecord, "draft"),

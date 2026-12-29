@@ -50,6 +50,7 @@ EXPECTED = {
     "usage": {"SELECT", "INSERT"},
     "stripe_events": {"SELECT", "INSERT"},
     "subscriptions": {"SELECT", "INSERT", "UPDATE"},
+    "triage_steps": ALL,
     "alembic_version": set(),
 }
 

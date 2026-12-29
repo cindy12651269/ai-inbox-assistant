@@ -17,10 +17,21 @@ from app.db.models import (
     KbDocument,
     Message,
     MessageAttachment,
+    TriageStep,
 )
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
-ORG_MODELS = (Message, DraftRecord, Document, MessageAttachment, Extraction, Contact, KbDocument, KbChunk)
+ORG_MODELS = (
+    Message,
+    DraftRecord,
+    Document,
+    MessageAttachment,
+    Extraction,
+    Contact,
+    KbDocument,
+    KbChunk,
+    TriageStep,
+)
 
 
 def fill_org(session, org_id: str) -> None:
@@ -61,6 +72,14 @@ def fill_org(session, org_id: str) -> None:
             draft,
             extraction,
             contact,
+            TriageStep(
+                org_id=org_id,
+                message_id=message.id,
+                step="classify",
+                key_hash="0" * 64,
+                output={},
+                model="m",
+            ),
             MessageAttachment(
                 org_id=org_id, message_id=message.id, document_id=document.id, filename="a.pdf"
             ),

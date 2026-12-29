@@ -140,7 +140,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 14 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 15 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres
