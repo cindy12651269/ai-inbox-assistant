@@ -10,6 +10,7 @@ Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: t
 | `/drafts/{id}` | Approve, edit or reject a draft; send it after a confirmation |
 | `/extractions` | Check, correct, approve or reject extracted fields; download the file |
 | `/knowledge-base` | List the documents; an owner uploads `.md` or `.txt` (the same name replaces) |
+| `/usage` | A month of messages, model calls, tokens and cost, and the eval results |
 | `/audit` | Read the audit log, filtered by action or entity; no message or model text |
 | `/billing` | Plan and this month's use; an owner upgrades or manages it on Stripe (test mode) |
 

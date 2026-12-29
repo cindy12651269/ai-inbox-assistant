@@ -15,7 +15,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.1 Next.js + shadcn/ui: inbox, detail, review, extractions, KB upload, audit log | #16 | #147–#153, #155–#159, this PR | Done |
 | 2.2 Supabase Auth; org_id + RLS on every table | #17 | #140–#144, this PR | Done |
 | 2.3 Stripe test mode: Free/Pro checkout, portal, webhooks, monthly usage cap | #18 | #161, #163, #164, #165, this PR | Done |
-| 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | | Todo |
+| 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | #167, this PR | Done |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | | Todo |
 | 2.6 LangGraph checkpoints in Postgres: resume after review, cache step results | #21 | | Todo |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | | Todo |
@@ -211,3 +211,7 @@ A new user signs up at `/sign-up`, creates their organization and lands in an em
 `/billing` shows the plan, the use and the UTC month to every member; an owner gets Upgrade and Manage. At the cap the inbox says how many messages wait. `GET /billing` gained `waiting` and `configured`; the CSP's `form-action` allows Stripe's two hosts ([ADR 0027](../decisions/0027-billing.md)). `app.cli.seed_cap` fills an org for the hand test. No migration. Tests: `test_billing_api.py`, `test_seed_cap.py`, vitest, `e2e/billing.spec.ts` with a stand-in that sends signed webhooks. Hand test: [deploy.md](../deploy.md#billing-and-sign-up-by-hand-local-only).
 
 The hand test passed on 2026-12-28 in Stripe test mode.
+
+### 2026-12-29 — 2.4: usage dashboard
+
+`GET /usage?month=YYYY-MM` adds up the org's `llm.call` and `embedding.call` audit rows in SQL, per UTC day and model; `/usage` shows them with a month picker, an SVG chart, tables and the eval results ([ADR 0028](../decisions/0028-usage-dashboard.md)). An unknown cost or token count is counted apart, never as 0. The API image has no `evals/`, so a tested copy of the main numbers ships in `app/fixtures/`. No migration or permission change; not mounted in the demo. Tests: `test_usage.py` (SQLite and Postgres as `inbox_app`), `test_demo_app.py`, `web/tests/usage.test.ts`, `web/e2e/usage.spec.ts` and `accessibility.spec.ts`.
