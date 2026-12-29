@@ -100,6 +100,7 @@ class KeywordLLM:
 
     model = MODEL_NAME
     is_baseline = True
+    identity = {"provider": "baseline"}
 
     def complete(self, request: LLMRequest) -> LLMResponse:
         if request.task == "classify":

@@ -28,6 +28,7 @@ class OllamaProvider:
         transport: httpx.BaseTransport | None = None,  # tests pass a mock transport
     ) -> None:
         self.model = model
+        self.identity = {"provider": "ollama", "base_url": base_url}
         self._client = httpx.Client(base_url=base_url, timeout=timeout_s, transport=transport)
 
     def complete(self, request: LLMRequest) -> LLMResponse:

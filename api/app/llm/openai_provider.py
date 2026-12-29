@@ -30,6 +30,7 @@ class OpenAIProvider:
         http_client: Any = None,  # tests pass an httpx2 client with a mock transport
     ) -> None:
         self.model = model
+        self.identity = {"provider": "openai", "base_url": base_url, "reasoning_effort": reasoning_effort}
         self._reasoning_effort = reasoning_effort
         self._prices = (input_usd_per_mtok, output_usd_per_mtok)
         # max_retries=0: the SDK would otherwise repeat timed-out calls silently, outside the

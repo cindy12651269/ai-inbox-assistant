@@ -10,6 +10,7 @@ is one audited call. Retries and fallback to a human are task 1.11.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
@@ -48,6 +49,9 @@ class LLMResponse:
 class LLMProvider(Protocol):
     model: str  # configured model name; audited when a call raises before returning a response
     is_baseline: bool  # True for the offline keyword baseline, which is not a model
+    # What besides the model name can change an answer: provider, endpoint, settings. Only ever
+    # hashed into a cached step's key (domain.step_key): never stored or logged as it is.
+    identity: Mapping[str, str | None]
 
     def complete(self, request: LLMRequest) -> LLMResponse: ...
 
