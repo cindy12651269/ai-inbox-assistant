@@ -31,7 +31,10 @@ log = logging.getLogger(__name__)
 class Saved(StrEnum):
     STORED = "stored"  # the step and its audit rows are committed
     LOST = "lost"  # another run holds the message now: nothing was written
-    FAILED = "failed"  # nothing was written; the caller still holds the audit entries
+    # The transaction failed; the caller keeps the audit entries. If it was the commit itself that
+    # failed, the database may have applied it all the same: writing the entries again must allow
+    # for that.
+    FAILED = "failed"
 
 
 @dataclass(frozen=True)

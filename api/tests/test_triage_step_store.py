@@ -7,12 +7,14 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
 from app.db.models import AuditLog, Message, TriageStep
 from app.db.org import bind_org
 from app.domain.triage import Urgency, UrgencyLevel
+from app.services import triage_steps
 from app.services.triage_steps import Saved, StepStore, delete_steps
 
 ORG, OTHER = "acme", "globex"
@@ -126,6 +128,30 @@ def test_a_late_write_from_an_older_run_does_not_replace_the_newer_one(app_db):
     assert _save(store, mid, at=later, key=NEWER) == Saved.STORED
     assert _save(store, mid, at=CLAIMED_AT, key=KEY) == Saved.LOST
     assert _rows(owner) == ([(NEWER, OUTPUT.model_dump(mode="json"))], 1)
+
+
+def test_a_takeover_waits_until_the_checked_write_has_committed(app_db, monkeypatch):
+    factory, owner = app_db
+    with owner() as s:
+        if s.get_bind().dialect.name != "postgresql":
+            pytest.skip("row locks")
+    mid, store = _message(owner), StepStore(factory)
+    real, blocked = triage_steps._upsert, []
+
+    def take_over_first(session, **values):
+        """Between the claim check and the write, as another run would."""
+        with owner() as other:
+            other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            try:
+                other.execute(update(Message).where(Message.id == mid).values(triage_claimed_at=None))
+                other.commit()
+            except OperationalError:
+                blocked.append(True)
+        real(session, **values)
+
+    monkeypatch.setattr(triage_steps, "_upsert", take_over_first)
+    assert _save(store, mid) == Saved.STORED
+    assert blocked == [True]
 
 
 def test_a_write_that_fails_leaves_nothing_behind(app_db, caplog):

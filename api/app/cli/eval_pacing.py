@@ -62,6 +62,7 @@ class PacedLLM:
 
     def __init__(self, llm: LLMProvider, pacer: Pacer, on_refused: Callable[[LLMRequest], None]) -> None:
         self.model, self.is_baseline = llm.model, llm.is_baseline
+        self.identity = llm.identity
         self._llm, self._pacer, self._on_refused = llm, pacer, on_refused
 
     def complete(self, request: LLMRequest) -> LLMResponse:

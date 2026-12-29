@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from app.cli.eval_pacing import PacedLLM
 from app.domain import step_key as keys
 from app.llm.keyword import KeywordLLM
 from app.llm.ollama_provider import OllamaProvider
@@ -62,6 +63,12 @@ def test_a_new_format_version_changes_every_key(monkeypatch):
 def test_every_provider_says_what_it_is():
     openai = OpenAIProvider(api_key="test", model="m", timeout_s=1, reasoning_effort="low")
     ollama = OllamaProvider(base_url="http://localhost:11434", model="m", timeout_s=1)
-    assert openai.identity == {"provider": "openai", "base_url": None, "reasoning_effort": "low"}
-    assert ollama.identity == {"provider": "ollama", "base_url": "http://localhost:11434"}
+    assert openai.identity == {
+        "provider": "openai",
+        "base_url": None,
+        "reasoning_effort": "low",
+        "strict_schema": "True",
+    }
+    assert ollama.identity == {"provider": "ollama", "base_url": "http://localhost:11434", "temperature": "0"}
+    assert PacedLLM(ollama, pacer=None, on_refused=None).identity == ollama.identity
     assert KeywordLLM().identity == {"provider": "baseline"}
