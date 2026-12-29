@@ -12,6 +12,7 @@ from app.llm.base import LLMRateLimited, LLMRequest, LLMResponse
 from app.llm.schema import provider_schema
 
 _PER_MTOK = Decimal(1_000_000)
+_STRICT_SCHEMA = True
 
 
 class OpenAIProvider:
@@ -30,6 +31,13 @@ class OpenAIProvider:
         http_client: Any = None,  # tests pass an httpx2 client with a mock transport
     ) -> None:
         self.model = model
+        # Every request setting that can change an answer: a change makes a new step key.
+        self.identity = {
+            "provider": "openai",
+            "base_url": base_url,
+            "reasoning_effort": reasoning_effort,
+            "strict_schema": str(_STRICT_SCHEMA),
+        }
         self._reasoning_effort = reasoning_effort
         self._prices = (input_usd_per_mtok, output_usd_per_mtok)
         # max_retries=0: the SDK would otherwise repeat timed-out calls silently, outside the
@@ -60,7 +68,7 @@ class OpenAIProvider:
                 "json_schema": {
                     "name": request.schema.__name__,
                     "schema": provider_schema(request.schema),
-                    "strict": True,
+                    "strict": _STRICT_SCHEMA,
                 },
             },
             **limit,

@@ -14,6 +14,7 @@ from app.llm.schema import provider_schema
 # One page image is about 2,500 tokens. Ollama's default context may be smaller than image + reply,
 # and what does not fit is dropped without an error.
 _IMAGE_CONTEXT_TOKENS = 16_384
+_TEMPERATURE = 0
 
 
 class OllamaProvider:
@@ -28,10 +29,12 @@ class OllamaProvider:
         transport: httpx.BaseTransport | None = None,  # tests pass a mock transport
     ) -> None:
         self.model = model
+        # Every fixed request setting that can change an answer: a change makes a new step key.
+        self.identity = {"provider": "ollama", "base_url": base_url, "temperature": str(_TEMPERATURE)}
         self._client = httpx.Client(base_url=base_url, timeout=timeout_s, transport=transport)
 
     def complete(self, request: LLMRequest) -> LLMResponse:
-        options: dict[str, Any] = {"temperature": 0}
+        options: dict[str, Any] = {"temperature": _TEMPERATURE}
         user: dict[str, Any] = {"role": "user", "content": request.prompt}
         if request.images:
             options["num_ctx"] = _IMAGE_CONTEXT_TOKENS
