@@ -110,6 +110,7 @@ def test_the_demo_app_has_no_send_route_review_api_or_docs(world):
         "/me",
         "/messages",
         "/audit",
+        "/usage",
         "/drafts",
         "/extractions",
         "/kb/documents",

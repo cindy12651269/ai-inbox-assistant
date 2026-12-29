@@ -33,7 +33,7 @@ dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "hypothesis>=6.100", "reportlab>
 include = ["app*"]
 
 [tool.setuptools.package-data]
-"app.fixtures" = ["documents/*", "kb/*"]
+"app.fixtures" = ["documents/*", "kb/*", "eval_summary.json"]
 "app.api" = ["static/*"]
 
 [tool.pytest.ini_options]
