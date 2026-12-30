@@ -422,6 +422,7 @@ def send_draft(
         references=message.rfc_message_id,
         thread_id=message.thread_id,
         message_id=message_id,
+        in_reply_to_provider_id=message.provider_id,
     )
     try:
         provider_id = call_with_deadline(lambda: provider.send(outbound), deadline_s, message_id)

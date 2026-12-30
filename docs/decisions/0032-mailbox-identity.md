@@ -1,6 +1,6 @@
 # ADR 0032: A reply leaves only through the mailbox that received the message
 
-Date: 2026-12-30 · Status: accepted (plan approved by Cindy), parts 1 and 2 built (task 2.7, #22)
+Date: 2026-12-30 · Status: accepted (plan approved by Cindy), parts 1 to 3 built (task 2.7, #22)
 
 ## Context
 
@@ -23,6 +23,17 @@ There is one configured provider per process, and until now `send_draft` never c
 - **The Sent copy is ours to save**, after the server accepted the message, unless the server saved it itself. A failure to save it never turns a sent message into an error.
 - **So `not_sent` is refused for IMAP.** Not finding a message in Sent proves nothing: a connection lost after `DATA` leaves no copy. A reviewer checks the mailbox or replies by hand, then marks the draft `sent`. Gmail keeps its own copy, so it is unchanged.
 - **Limits:** a message over 25 MB is stored from its headers, and a body over 100,000 characters is cut; both say so in the body.
+
+## Outlook (part 3)
+
+- **Graph v1.0 over `httpx`**, personal accounts, delegated permissions `Mail.ReadWrite`, `Mail.Send`, `User.Read`, `offline_access`. Sign-in is the device code flow on `/consumers`, a public client with no secret.
+- **Why `Mail.ReadWrite`** (it also allows changing and deleting mail): `sendMail` needs only `Mail.Send`, but it returns no id, and the docs do not say it keeps a Message-ID we set. A reply is therefore built as a draft (`createReply`, then `PATCH`) and sent, which gives the id before anything leaves.
+- **The id is immutable.** With `Prefer: IdType="ImmutableId"` an item's id does not change when it moves between folders of one mailbox, so the draft's id is the sent message's id ([Microsoft Learn](https://learn.microsoft.com/en-us/graph/outlook-immutable-id)). The Sent copy may appear a little later, and moving an item to an archive mailbox changes its id.
+- **`find_sent` uses an extended property** that holds our Message-ID. The thread fallback (ADR 0023) filters Sent Items by time and matches `conversationId` itself.
+- **Recipients are set, not inherited:** the draft gets the stored sender as its only recipient, with cc and bcc cleared.
+- **Failures:** anything before `/send` is `send_failed`, after one try to delete the unsent draft. On `/send`, 4xx but 408 is `send_failed`; anything else is `send_unknown`. `/send` is never retried; reads retry a 429 up to 3 times.
+- **Nothing secret is logged:** no token, device code or Graph error body. Errors carry a status or Microsoft's short error code.
+- **Not tried against Microsoft.** #34 registers the app and must check: the sign-in, the property lookup, the immutable id after a send, and that the reply stays in its thread.
 
 ## Limits
 

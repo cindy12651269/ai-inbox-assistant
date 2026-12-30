@@ -17,8 +17,8 @@ def _fake() -> FakeMailProvider:
 
 
 def make_provider(settings: Settings, *, require_send: bool = True) -> MailProvider:
-    """MAIL_PROVIDER=fake (default), gmail or imap. To send, Gmail needs a token granted
-    gmail.send."""
+    """MAIL_PROVIDER=fake (default), gmail, imap or outlook. To send, the Gmail or Outlook
+    token needs the send permission."""
     if settings.mail_provider == "gmail":
         from app.mail.gmail import GmailProvider
 
@@ -27,4 +27,12 @@ def make_provider(settings: Settings, *, require_send: bool = True) -> MailProvi
         from app.mail.imap_smtp import ImapSmtpProvider
 
         return ImapSmtpProvider(settings.imap_smtp)
+    if settings.mail_provider == "outlook":
+        from app.mail.outlook import OutlookProvider
+        from app.mail.outlook_auth import SEND_PERMISSION, TokenSource
+
+        tokens = TokenSource(settings.outlook_client_id, settings.outlook_token_path)
+        if require_send and not tokens.granted(SEND_PERMISSION):
+            raise RuntimeError("The Outlook token may not send; run `python -m app.cli.outlook_auth` again")
+        return OutlookProvider(tokens)
     return _fake()

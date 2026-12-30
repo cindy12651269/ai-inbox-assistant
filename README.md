@@ -108,7 +108,7 @@ project, add the member and get `$TOKEN`.
 cd api
 export DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:5432/inbox
 export SUPABASE_URL=https://<project-ref>.supabase.co   # whose sign-ins are accepted
-export MAIL_PROVIDER=fake                 # default; `gmail` or `imap` send for real
+export MAIL_PROVIDER=fake                 # default; `gmail`, `imap` or `outlook` send for real
 uvicorn app.main:app --reload
 
 H=(-H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json")   # zsh or bash
@@ -122,7 +122,7 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 |---|---|---|
 | `SUPABASE_URL` | unset | The Supabase project whose access tokens are accepted. Unset means 401 on every endpoint; with `APP_ENV=production` the API does not start. |
 | `APP_ENV` | `development` | `production` also refuses an unsafe database role. |
-| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` (Gmail API) and `imap` ([settings](docs/deploy.md#mailboxes-local-only)) read and send real mail. |
+| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` (Gmail API), `imap` and `outlook` ([settings](docs/deploy.md#mailboxes-local-only)) read and send real mail. |
 | `SEND_LEASE_SECONDS` | 600 | After this long, a `sending` draft may be reconciled, and a `send_unknown` one resolved as not sent. |
 
 **What the send endpoint returns:**
@@ -165,7 +165,7 @@ synthetic test set, not on the organization's mail. After a new eval recording r
 ```bash
 cd api
 python -m app.cli.worker              # triage `new` messages of DEFAULT_ORG_ID until stopped
-python -m app.cli.worker --fetch      # and fetch mail every minute (needs MAIL_PROVIDER=gmail or imap; --org ID, --poll S)
+python -m app.cli.worker --fetch      # and fetch mail every minute (needs a real MAIL_PROVIDER; --org ID, --poll S)
 ```
 
 When the model cannot be reached, times out or rate-limits, messages stay `new`, the worker pauses its model

@@ -18,7 +18,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | #167, this PR | Done |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
 | 2.6 Cache step results in Postgres; the review pause stays the pending draft | #21 | #171, #172, this PR | Done |
-| 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | In progress (part 2 of 4) |
+| 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | In progress (part 3 of 4) |
 | 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
 | 2.9 Consent & send rules enforced at the send layer | #24 | | Todo |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
@@ -247,3 +247,7 @@ Verifiers for our own form scheme, Twilio, Vapi and QuickBooks, each off until c
 ### 2026-12-30 — 2.7 part 2: IMAP and SMTP
 
 `MAIL_PROVIDER=imap` reads and sends through any IMAP and SMTP mailbox, with TLS always verified ([ADR 0032](../decisions/0032-mailbox-identity.md), settings in [deploy.md](../deploy.md#mailboxes-local-only)). `not_sent` is refused for it, in the API and the web page. `reconcile_sends` counts the drafts of another mailbox as `refused`. No migration, no new dependency. Tests run against an in-memory server: `test_imap_smtp.py` and the contract suite. Not tried against a real server.
+
+### 2026-12-30 — 2.7 part 3: Outlook
+
+`MAIL_PROVIDER=outlook` reads and sends a personal Microsoft mailbox through Graph; `python -m app.cli.outlook_auth` signs in with a device code ([ADR 0032](../decisions/0032-mailbox-identity.md), settings in [deploy.md](../deploy.md#mailboxes-local-only)). A reply goes to the stored sender only, and a draft that could not be prepared is deleted. No migration, no new dependency. Tests run against an in-memory Graph: `test_outlook.py` and the contract suite. Not tried against Microsoft; that needs #34.

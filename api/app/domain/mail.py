@@ -42,6 +42,8 @@ class OutboundMessage:
     references: str | None = None
     thread_id: str | None = None  # the provider's thread to reply in
     message_id: str | None = None  # our own Message-ID header, used to find the message again
+    # The provider's id of the message being answered (Outlook builds the reply from it).
+    in_reply_to_provider_id: str | None = None
 
 
 @dataclass(frozen=True)

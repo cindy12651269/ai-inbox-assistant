@@ -11,13 +11,14 @@ from app.domain.mailbox import MailboxUnknown, mailbox_id
 from app.mail.fake import FakeMailProvider, SimulatedCrash
 from app.send import service as send
 from tests.factories import NOW, ORG, audit_rows, reload
+from tests.graph_server import Graph
 from tests.imap_server import MailServer
 from tests.test_send_layer import LEASE, approved, do_reconcile, do_resolve, do_send
 
 GMAIL = mailbox_id("gmail", "owner@example.com")
 OTHER_GMAIL = mailbox_id("gmail", "other@example.com")
 IMAP = MailServer().provider().mailbox  # as the real provider names it
-OUTLOOK = mailbox_id("outlook", "user-1")
+OUTLOOK = Graph(NOW).provider().mailbox
 LATER = NOW + LEASE * 2
 
 
@@ -98,6 +99,11 @@ def assert_refused(session, provider, draft, reason):
         (GMAIL, "fake"),
         (IMAP, OUTLOOK),
         (OUTLOOK, IMAP),
+        (OUTLOOK, "fake"),
+        (OUTLOOK, GMAIL),
+        (GMAIL, OUTLOOK),
+        ("fake", OUTLOOK),
+        (OUTLOOK, mailbox_id("outlook", "someone-else")),
         (IMAP, mailbox_id("imap", "imap.example.com/someone")),
         ("gmail", "fake"),
         ("gmail", IMAP),
@@ -133,7 +139,8 @@ def test_a_message_that_is_not_mail_is_never_sent(session):
 
 
 @pytest.mark.parametrize(
-    "stored,configured", [("fake", "fake"), (GMAIL, GMAIL), ("gmail", GMAIL), (IMAP, IMAP)]
+    "stored,configured",
+    [("fake", "fake"), (GMAIL, GMAIL), ("gmail", GMAIL), (IMAP, IMAP), (OUTLOOK, OUTLOOK)],
 )
 def test_the_receiving_mailbox_sends(session, stored, configured):
     draft = approved(session)

@@ -303,7 +303,7 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 
 ## Mailboxes (local only)
 
-`MAIL_PROVIDER` picks the one mailbox of a process: `fake` (default), `gmail` or `imap`. `fetch`, `worker --fetch`, the send layer and `reconcile_sends` all use it. A reply only leaves through the mailbox that received the message ([ADR 0032](decisions/0032-mailbox-identity.md)). Type secrets into your shell; never commit them.
+`MAIL_PROVIDER` picks the one mailbox of a process: `fake` (default), `gmail`, `imap` or `outlook`. `fetch`, `worker --fetch`, the send layer and `reconcile_sends` all use it. A reply only leaves through the mailbox that received the message ([ADR 0032](decisions/0032-mailbox-identity.md)). Type secrets into your shell; never commit them.
 
 ### IMAP and SMTP
 
@@ -318,3 +318,12 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 | `SMTP_FROM` | if `IMAP_USER` is not an address | The sender of replies |
 
 A group that is only half set stops the start, naming the missing settings. Certificates are always verified; there is no setting to skip that.
+
+### Outlook (needs the app registration of #34)
+
+| Setting | Needed | Meaning |
+|---|---|---|
+| `OUTLOOK_CLIENT_ID` | yes | The app registration's client id (not a secret) |
+| `OUTLOOK_TOKEN_PATH` | no (`api/.secrets/outlook_token.json`) | Where the sign-in's token is kept, mode 0600 |
+
+The registration must accept personal Microsoft accounts, allow public client flows, and have the delegated permissions `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`. Then run `python -m app.cli.outlook_auth` once and type the code it shows.
