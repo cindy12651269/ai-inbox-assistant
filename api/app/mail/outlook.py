@@ -147,7 +147,7 @@ class OutlookProvider:
     def _attachments(self, message_id: str) -> tuple[InboundAttachment, ...]:
         found = []
         listed = self._pages(
-            f"{_path(message_id)}/attachments", {"$select": "name,contentType,size,isInline"}
+            f"{_path(message_id)}/attachments", {"$select": "id,name,contentType,size,isInline"}
         )
         for item in listed:
             if item.get("@odata.type") != _FILE:
@@ -235,7 +235,8 @@ class OutlookProvider:
 
     def send(self, message: OutboundMessage) -> str:
         """Only the send layer may call this. Draft, then send: a failure before /send means that
-        nothing left, a 4xx of /send (but 408) too; anything else of /send is unclear."""
+        nothing left, a 4xx of /send (but 408) too, and the unsent draft is deleted; anything else
+        of /send is unclear, and the draft is left alone."""
         draft_id: str | None = None
         headers: dict[str, str] = {}
         try:
@@ -256,6 +257,7 @@ class OutlookProvider:
             self._call("POST", f"{_path(draft_id)}/send", headers)
         except GraphError as exc:
             if http_status_is_definite_refusal(exc.status):
+                self._discard(draft_id, headers)
                 raise SendRejected(f"outlook refused the message: HTTP {exc.status}") from exc
             raise
         return draft_id

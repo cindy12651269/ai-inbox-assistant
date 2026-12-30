@@ -103,7 +103,10 @@ class Graph:
         if failed := self._step("list"):
             return failed
         if match := re.fullmatch(r"/me/messages/([^/]+)/attachments", path):
-            return httpx.Response(200, json={"value": [m for m, _ in self.files[unquote(match.group(1))]]})
+            selected = {"@odata.type", *request.url.params["$select"].split(",")}
+            listed = [m for m, _ in self.files[unquote(match.group(1))]]
+            value = [{k: v for k, v in m.items() if k in selected} for m in listed]
+            return httpx.Response(200, json={"value": value})
         if match := re.fullmatch(r"/me/messages/([^/]+)/attachments/([^/]+)/\$value", path):
             files = self.files[unquote(match.group(1))]
             content = next(c for m, c in files if m["id"] == unquote(match.group(2)))

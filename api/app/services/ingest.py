@@ -157,8 +157,16 @@ def fetch_and_store(
 
     def collect() -> Batch:
         mailbox = require_mailbox(provider.mailbox)  # first: nothing is downloaded for an unknown one
-        by_content = mailbox.startswith("imap:")
-        return Batch(mailbox, stored_values(mailbox), provider.fetch_new(since), by_content)
+        stored_as = stored_values(mailbox)
+        if not mailbox.startswith("imap:"):
+            return Batch(mailbox, stored_as, provider.fetch_new(since))
+
+        def stored(provider_ids: list[str]) -> set[str]:
+            have = _existing_ids(session, org_id, stored_as, provider_ids)
+            session.commit()  # no transaction stays open while the bodies are downloaded
+            return have
+
+        return Batch(mailbox, stored_as, provider.fetch_new(since, stored=stored), known_by_content=True)
 
     return store_messages(
         session,

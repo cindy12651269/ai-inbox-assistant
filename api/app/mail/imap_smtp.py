@@ -14,7 +14,7 @@ import logging
 import re
 import smtplib
 import ssl
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
@@ -282,12 +282,19 @@ class ImapSmtpProvider:
             raise ImapError("IMAP did not give UIDVALIDITY")
         return values[0].decode()
 
-    def fetch_new(self, since: datetime) -> list[InboundMessage]:
+    def fetch_new(
+        self, since: datetime, *, stored: Callable[[list[str]], Collection[str]] | None = None
+    ) -> list[InboundMessage]:
+        """`stored` is asked, once the UIDs are listed, which of their ids we already have: those
+        are not downloaded again."""
         since = since.replace(tzinfo=UTC) if since.tzinfo is None else since
         with self._imap() as connection:
             validity = self._select(connection, "INBOX")
             # SINCE compares whole days in the server's zone: ask for a day more, then filter.
             uids = self._search(connection, "SINCE", _imap_date(since - timedelta(days=1)))
+            if stored is not None and uids:
+                have = stored([f"{validity}.{uid}" for uid in uids])
+                uids = [uid for uid in uids if f"{validity}.{uid}" not in have]
             found = (self._read(connection, uid, validity, since) for uid in uids)
             return [m for m in found if m is not None]
 

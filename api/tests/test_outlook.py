@@ -93,6 +93,9 @@ def test_what_send_answers(graph, failure, refused):
         graph.provider().send(OUT)
     assert isinstance(caught.value, SendRejected) is refused
     assert calls(graph).count("POST send") == 1  # never retried
+    # Deleted only when nothing can have left.
+    assert len(graph.folders["drafts"]) == (0 if refused else 1)
+    assert sum(c.startswith("DELETE") for c in calls(graph)) == int(refused)
 
 
 def test_errors_and_logs_hold_no_token_or_body(graph, caplog):

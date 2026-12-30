@@ -14,6 +14,7 @@ from app.mail import imap_smtp
 from app.mail.imap_smtp import TOO_LARGE_NOTE, parse_message
 from app.send import service as send
 from app.send.providers import make_provider
+from app.services import ingest
 from app.services.ingest import fetch_and_store
 from tests.factories import NOW, ORG, audit_rows, reload
 from tests.imap_server import DISCONNECTED, SETTINGS, MailServer
@@ -289,3 +290,61 @@ def test_a_half_set_group_stops_the_start(env, named):
     with pytest.raises(ValueError, match=named) as caught:
         Settings.from_env(env)
     assert "secret" not in str(caught.value)
+
+
+def _downloads(server):
+    """The UIDs whose text (whole or headers) was asked for."""
+    return [c.split("'")[1] for c in server.commands if "BODY.PEEK" in c]
+
+
+def test_a_second_fetch_downloads_no_bodies(session):
+    server = MailServer()
+    first = server.deliver("a@example.com", "One", "body", NOW)
+    provider = server.provider()
+    assert fetch_and_store(session, provider, org_id=ORG, since=SINCE).stored == 1
+    assert _downloads(server) == [str(first)]
+
+    server.commands.clear()
+    assert fetch_and_store(session, provider, org_id=ORG, since=SINCE).stored == 0
+    assert _downloads(server) == []
+
+    second = server.deliver("a@example.com", "Two", "other body", NOW)
+    server.commands.clear()
+    assert fetch_and_store(session, provider, org_id=ORG, since=SINCE).stored == 1
+    assert _downloads(server) == [str(second)]
+
+
+def test_a_message_that_was_not_stored_is_offered_again(session, monkeypatch):
+    server = MailServer()
+    uid = server.deliver("a@example.com", "One", "body", NOW, attachment=("a.pdf", b"%PDF-1"))
+    provider = server.provider()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(ingest, "store_documents", broken)
+        with pytest.raises(RuntimeError):
+            fetch_and_store(session, provider, org_id=ORG, since=SINCE)
+    server.commands.clear()
+    assert fetch_and_store(session, provider, org_id=ORG, since=SINCE).stored == 1
+    assert _downloads(server) == [str(uid)]
+
+
+def test_no_transaction_is_open_during_a_download(session):
+    server = MailServer()
+    server.deliver("a@example.com", "One", "body", NOW)
+    server.deliver("a@example.com", "Two", "body two", NOW)
+    provider = server.provider()
+    fetch_and_store(session, provider, org_id=ORG, since=SINCE)
+    server.deliver("a@example.com", "Three", "body three", NOW)
+    open_during = []
+    read = provider._raw
+
+    def watched(*args):
+        open_during.append(session.in_transaction())
+        return read(*args)
+
+    provider._raw = watched
+    fetch_and_store(session, provider, org_id=ORG, since=SINCE)
+    assert open_during == [False]
