@@ -309,7 +309,9 @@ def triage_message(session: Session, message_id: uuid.UUID, deps: FlowDeps) -> T
         _record_skip(session, message, deps.actor)
         return TriageResult(message.id, SKIPPED)
 
-    view = MessageView(message.id, message.org_id, message.sender, message.subject, message.body)
+    view = MessageView(
+        message.id, message.org_id, message.sender, message.subject, message.body, message.source
+    )
     audit = AuditBuffer()
     try:
         state: TriageState = build_graph(deps, audit, claimed_at).invoke({"message": view})

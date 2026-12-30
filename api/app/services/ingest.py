@@ -43,6 +43,15 @@ class Batch:
 
 
 @dataclass(frozen=True)
+class Admission:
+    """Whether the batch may be stored, and what the audit row says about the decision."""
+
+    store: bool = True
+    quiet: bool = False  # nothing to audit: a refusal that the caller reports
+    refs: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
 class IngestResult:
     fetched: int
     stored: int
@@ -173,6 +182,7 @@ def store_messages(
     actor: str = "system",
     refs: dict[str, Any] | None = None,
     quiet_if_unchanged: bool = False,
+    admit: Callable[[], Admission] | None = None,
 ) -> IngestResult:
     """The one way messages get in: insert the ones `collect` gives that are not stored yet, with
     their attachments, and write one audit row. With `quiet_if_unchanged` (the worker, which fetches
@@ -181,6 +191,9 @@ def store_messages(
     No network call happens inside a database transaction (ADR 0008): the new messages are found
     first and that read is committed, then every attachment is downloaded and checked, then one
     transaction stores documents, messages, links and the audit row together.
+
+    `admit` runs in that last transaction, before anything is written: what it locks stays locked,
+    and what it reads stays true, until the rows and the audit row are committed together.
 
     Commits the session. If fetching or storing fails, nothing from the batch is kept, a
     `mail.fetch_failed` audit row (with the failing stage) is committed, and the error is re-raised.
@@ -224,6 +237,9 @@ def store_messages(
                     content.add(key)
             new.append((m, download(m)))
         stage = "store"
+        admission = admit() if admit else Admission()
+        if not admission.store:
+            new = []
         documents = store_documents(session, org_id, {f.sha256: f for _, d in new for f in d.files})
         for m, downloaded in new:
             row = _to_row(org_id, batch.mailbox, source, m)
@@ -289,6 +305,9 @@ def store_messages(
         documents_reused=len(documents) - len(new_document_ids),
         attachment_rejections=tuple(r.value for _, d in new for r in d.rejections),
     )
+    if admission.quiet:
+        session.commit()
+        return result
     if quiet_if_unchanged and not (stored or rejected or result.attachment_rejections):
         session.commit()
         return result
@@ -309,6 +328,7 @@ def store_messages(
             "document_ids": new_document_ids,
             "documents_reused": result.documents_reused,
             "attachment_rejections": list(result.attachment_rejections),
+            **(admission.refs or {}),
         },
         latency_ms=elapsed_ms(),
     )

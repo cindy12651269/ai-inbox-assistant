@@ -36,7 +36,19 @@ export function SendPanel({
   const [stale, setStale] = useState(false);
   const [pending, start] = useTransition();
 
-  if (draft.status === "pending" || draft.status === "rejected") return null;
+  if (draft.status === "rejected") return null;
+  if (draft.message.source !== "email") {
+    return (
+      <section aria-label="Sending" className="rounded-md border p-3">
+        <h2 className="font-semibold">Sending</h2>
+        <p className="text-sm">
+          This came from a web form, so the address is unverified and no reply is sent from here. To
+          answer, write from your own mail client.
+        </p>
+      </section>
+    );
+  }
+  if (draft.status === "pending") return null;
 
   function run(action: Action, call: () => Promise<SendResult>) {
     start(async () => {

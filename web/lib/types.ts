@@ -96,7 +96,15 @@ export type DraftDetail = {
   reply_subject: string;
   send_error: string | null;
   sent_at: string | null;
-  message: { id: string; sender: string; subject: string; body: string; received_at: string };
+  message: {
+    id: string;
+    sender: string;
+    subject: string;
+    body: string;
+    received_at: string;
+    /** "email", or "form": the address was typed into a web form and cannot be answered here. */
+    source: string;
+  };
 };
 
 export type Billing = {

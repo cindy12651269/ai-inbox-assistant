@@ -1,6 +1,6 @@
 # ADR 0032: A reply leaves only through the mailbox that received the message
 
-Date: 2026-12-30 · Status: accepted (plan approved by Cindy), parts 1 to 3 built (task 2.7, #22)
+Date: 2026-12-30 · Status: accepted (plan approved by Cindy), built (task 2.7, #22)
 
 ## Context
 
@@ -35,8 +35,19 @@ There is one configured provider per process, and until now `send_draft` never c
 - **Nothing secret is logged:** no token, device code or Graph error body. Errors carry a status or Microsoft's short error code.
 - **Not tried against Microsoft.** #34 registers the app and must check: the sign-in, the property lookup, the immutable id after a send, and that the reply stays in its thread.
 
+## Web forms (part 4)
+
+- **`POST /intake/form`**, not mounted in the public demo. The API checks the gateway's HMAC itself (300 s either way), with shared test vectors in `testdata/`. The payload is `id`, `email`, `subject` (optional), `message`, and no other key.
+- **The org is `FORM_ORG_ID`**, never anything in the request, and it needs its `orgs` row (503 without), so form messages are always metered.
+- **Order, in the transaction that inserts:** a per-org advisory lock, the same id, the same content, the limits. Committing releases the lock, so nothing may commit in between: `store_messages` takes these checks as `admit`.
+- **Same id, same content:** `duplicate`, even at the limit. **Same id, other content:** 409 and nothing is stored, so a real message is never dropped as if it had been taken. **Same sender and text** (NFC, whitespace collapsed, case kept) within 10 minutes of server time: `duplicate`.
+- **Limits:** 5 stored per sender and 60 per org in an hour, then 429 with `Retry-After`. A 409, 429 or 503 after a good signature writes a log line with a code only; it writes no audit row.
+- **The address is unverified.** A form message (`source="form"`) is never sent to, creates no contact or consent, and has no contact memory either way: none is recalled for its draft, and the API refuses to remember anything from it. Otherwise a stranger who types a customer's address would get that customer's history into a draft.
+
 ## Limits
 
+- **Signed by a server.** The secret signs each submission, so the form's own back end must do the signing; a secret in browser code would let anyone submit.
+- **Rolling back past part 1** with form messages stored would make them sendable to the typed address. Do not.
 - **Old `gmail` rows name no account.** They are sendable, and count as already stored, with whichever Gmail account is configured. Only one test account was ever connected. If another account were configured, a reply to an old message could leave through it.
 - The identity follows the account's address. An account whose address changes is a new mailbox, and the drafts of the old one can no longer be sent.
 - Going back to code older than this stores new Gmail mail under `gmail` again, so mail already stored under the new value would be stored a second time.

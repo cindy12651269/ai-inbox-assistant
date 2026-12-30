@@ -1,0 +1,131 @@
+{
+ "comment": "HMAC-SHA256 hex of `<timestamp>.<body>`; read by the API's and the gateway's tests. Made-up secrets.",
+ "cases": [
+  {
+   "name": "signed now",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "74d2103cd57d37d5a653a1855d64bfbaa837a4ede97f9336eec29fc9390872e7",
+   "now": 1796810400,
+   "valid": true
+  },
+  {
+   "name": "300 seconds old",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810100",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "30de368f249f9cfe2a2f35de1a9c6181dadce280cfbe51ccadb6734a0759d7da",
+   "now": 1796810400,
+   "valid": true
+  },
+  {
+   "name": "300 seconds ahead",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810700",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "f35188025d1a12ecc1909407aed04c041cb29f974c62ffcbda2a0f357674a5a7",
+   "now": 1796810400,
+   "valid": true
+  },
+  {
+   "name": "301 seconds old",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810099",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "fa9bcf09bfcd358745345de9d596f50dfda586638871da6f266fe228c88284f5",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "301 seconds ahead",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810701",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "c15bd9e6d66d43333e5ecc3a6ef2d81145e2c42738b7c5c4c5d72100cfb4a5c5",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "empty body",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "",
+   "signature": "1a50f316f58db21a4a293b5806362150b3c0ec8043f9b0e0c3b44d59fee6e7bf",
+   "now": 1796810400,
+   "valid": true
+  },
+  {
+   "name": "body altered",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"} ",
+   "signature": "74d2103cd57d37d5a653a1855d64bfbaa837a4ede97f9336eec29fc9390872e7",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "another secret",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "b9c67dee04fc09b563e5e9cbb784ef95139c8a215d0b9cb7d3568fa81e3eb07b",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "upper-case signature",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "74D2103CD57D37D5A653A1855D64BFBAA837A4EDE97F9336EEC29FC9390872E7",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "no signature",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "no timestamp",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "85cddb26d027c476d78e4b3a1940a5cf4d311621f23a72ff55cf96fc95694d61",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "timestamp in milliseconds",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400000",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "55254cc6a24d4e141fd44eeba4837c86bdcbda66748cf74d4824a69010422cb1",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "timestamp with a space",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400 ",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "835160001bdd3dbb942b411382aff3ea2d1fe83649b1d6d834a0bc813d9db535",
+   "now": 1796810400,
+   "valid": false
+  },
+  {
+   "name": "signature cut short",
+   "secret": "made-up-test-secret-for-form-vectors-only",
+   "timestamp": "1796810400",
+   "body": "{\"id\":\"f1\",\"email\":\"maria.lopez@example.com\",\"message\":\"訂單 é\\nsecond line\"}",
+   "signature": "74d2103cd57d37d5a653a1855d64bfbaa837a4ede97f9336eec29fc9390872e",
+   "now": 1796810400,
+   "valid": false
+  }
+ ]
+}

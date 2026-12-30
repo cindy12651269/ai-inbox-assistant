@@ -51,6 +51,7 @@ class MessageView:
     sender: str
     subject: str
     body: str
+    source: str = "email"  # anything else: the sender's address is unverified
 
 
 @dataclass(frozen=True)

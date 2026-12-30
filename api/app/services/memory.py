@@ -43,9 +43,15 @@ def _prepare(
     session: Session, org_id: str, message_id: uuid.UUID, text: str, source: MemorySource
 ) -> tuple[str, str]:
     """(sender, stored text) of a memory that is allowed, or the reason it is not. No writes."""
-    sender = session.scalar(select(Message.sender).where(Message.id == message_id, Message.org_id == org_id))
-    if sender is None:
+    found = session.execute(
+        select(Message.sender, Message.source).where(Message.id == message_id, Message.org_id == org_id)
+    ).one_or_none()
+    if found is None:
         raise LookupError("message not found")
+    sender, source_of_message = found
+    if source_of_message != "email":
+        # Anyone can type a customer's address into a form: nothing is filed under it (ADR 0032).
+        raise MemoryRefused("the sender of this message is unverified: nothing is remembered from it")
     stored = clean_text(text)
     contact = session.scalar(
         select(Contact).where(Contact.org_id == org_id, Contact.email == sender.strip().lower())

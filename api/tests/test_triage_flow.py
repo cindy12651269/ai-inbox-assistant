@@ -746,3 +746,11 @@ def test_an_unreadable_knowledge_base_stops_triage_before_any_llm_call(session, 
     session.expire_all()
     assert session.get(Message, message.id).triage_status == "new"
     assert _audit(session) == []
+
+
+def test_an_unverified_form_sender_gets_no_contact_memory(session, message):
+    message.source = "form"
+    session.commit()
+    triage_message(session, message.id, _deps(ScriptedLLM(), memory=StaticMemory()))
+    [retrieve] = [r for r in _audit(session) if r.action == "triage.retrieve"]
+    assert retrieve.payload["memory_ids"] == []
