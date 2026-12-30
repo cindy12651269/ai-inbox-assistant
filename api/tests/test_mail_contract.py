@@ -10,12 +10,14 @@ import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 from app.domain.mail import InboundAttachment, InboundMessage, OutboundMessage, SendRejected
 from app.domain.mailbox import require_mailbox
 from app.mail.fake import FakeMailProvider
 from app.mail.gmail import GmailProvider
+from tests.graph_server import Graph
 from tests.imap_server import MailServer
 
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
@@ -193,7 +195,33 @@ class ImapHarness:
         self.server.data_reply = TimeoutError("timed out")
 
 
-HARNESSES = [FakeHarness, GmailHarness, ImapHarness]
+class OutlookHarness:
+    thread_id = "conversation-1"
+    ids = ("new",)
+
+    def __init__(self) -> None:
+        self.graph = Graph(NOW)
+        self.provider = self.graph.provider()
+
+    def deliver(self, provider_id: str, at: datetime) -> None:
+        self.graph.deliver(
+            provider_id,
+            at,
+            sender="customer@example.com",
+            subject="Opening hours",
+            body="Hello",
+            conversation="conversation-1",
+            attachment=("a.pdf", b"%PDF-1"),
+        )
+
+    def refuse(self) -> None:
+        self.graph.fail["send"] = 400
+
+    def time_out(self) -> None:
+        self.graph.fail["send"] = httpx.ReadTimeout("timed out")
+
+
+HARNESSES = [FakeHarness, GmailHarness, ImapHarness, OutlookHarness]
 
 
 @pytest.fixture(params=HARNESSES, ids=lambda h: h.__name__)
@@ -219,24 +247,35 @@ def test_fetch_gives_new_mail_with_stable_ids_and_lazy_attachments(box):
 
 def test_a_sent_message_is_found_again(box):
     assert box.provider.find_sent(OURS.message_id) is None
-    ours = replace(OURS, thread_id=box.thread_id)
+    box.deliver("new", NOW - timedelta(hours=1))
+    [original] = box.provider.fetch_new(SINCE)
+    ours = replace(OURS, thread_id=box.thread_id, in_reply_to_provider_id=original.provider_id)
     sent_id = box.provider.send(ours)
     assert box.provider.find_sent(OURS.message_id) == sent_id
     [listed] = box.provider.list_sent_in_thread(box.thread_id, SINCE)
     assert listed.provider_id == sent_id and listed.recipients == {OURS.to}
     assert listed.body.strip() == OURS.body and listed.subject == OURS.subject
-    assert box.provider.fetch_new(SINCE) == []  # our own mail is not new mail
+    assert [m.provider_id for m in box.provider.fetch_new(SINCE)] == [original.provider_id]  # not ours
+
+
+def _answerable(box) -> OutboundMessage:
+    """OURS as an answer to a message that is in the mailbox."""
+    box.deliver("new", NOW - timedelta(hours=1))
+    [original] = box.provider.fetch_new(SINCE)
+    return replace(OURS, thread_id=box.thread_id, in_reply_to_provider_id=original.provider_id)
 
 
 def test_a_definite_refusal_is_send_rejected_and_nothing_left(box):
+    ours = _answerable(box)
     box.refuse()
     with pytest.raises(SendRejected):
-        box.provider.send(OURS)
+        box.provider.send(ours)
     assert box.provider.find_sent(OURS.message_id) is None
 
 
 def test_an_unclear_failure_is_not_send_rejected(box):
+    ours = _answerable(box)
     box.time_out()
     with pytest.raises(Exception) as caught:
-        box.provider.send(OURS)
+        box.provider.send(ours)
     assert not isinstance(caught.value, SendRejected)

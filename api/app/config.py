@@ -22,6 +22,7 @@ _MAX_TIMEOUT_S = 3600.0
 MIN_SECRET_CHARS = 32
 DEMO_MAX_OUTPUT_TOKENS = 1024
 DEFAULT_TOKEN_PATH = Path(__file__).resolve().parent.parent / ".secrets" / "gmail_token.json"
+DEFAULT_OUTLOOK_TOKEN_PATH = DEFAULT_TOKEN_PATH.parent / "outlook_token.json"
 
 
 @dataclass(frozen=True)
@@ -68,9 +69,12 @@ class Settings:
     app_env: str = "development"
     # The Supabase project whose sign-ins the review API accepts, e.g. https://abc.supabase.co.
     supabase_url: str | None = None
-    # MAIL_PROVIDER=fake|gmail|imap. A real mailbox must be chosen explicitly.
+    # MAIL_PROVIDER=fake|gmail|imap|outlook. A real mailbox must be chosen explicitly.
     mail_provider: str = "fake"
     imap_smtp: ImapSmtpSettings | None = None  # set when the IMAP_* and SMTP_* settings are
+    # The app registration's id (not a secret) and where the sign-in's token is kept.
+    outlook_client_id: str | None = None
+    outlook_token_path: Path = DEFAULT_OUTLOOK_TOKEN_PATH
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -108,7 +112,7 @@ class Settings:
         secret = _env(env, "DEMO_SECRET")
         if demo_mode and len(secret or "") < MIN_SECRET_CHARS:
             raise ValueError(f"DEMO_MODE=true needs DEMO_SECRET of at least {MIN_SECRET_CHARS} characters")
-        mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap"), "fake")
+        mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
             database_url=_env(env, "DATABASE_URL"),
@@ -133,6 +137,8 @@ class Settings:
             supabase_url=_supabase_url(env),
             mail_provider=mail_provider,
             imap_smtp=_imap_smtp(env, required=mail_provider == "imap"),
+            outlook_client_id=_outlook_client_id(env, required=mail_provider == "outlook"),
+            outlook_token_path=Path(_env(env, "OUTLOOK_TOKEN_PATH") or DEFAULT_OUTLOOK_TOKEN_PATH),
             send_lease_s=_send_lease(env),
             send_deadline_s=_send_deadline(env),
             llm_max_output_tokens=max_output or None,
@@ -230,6 +236,13 @@ def _imap_smtp(env: dict[str, str], *, required: bool) -> ImapSmtpSettings | Non
         smtp_password=smtp_password or imap_password,
         smtp_from=sender,
     )
+
+
+def _outlook_client_id(env: dict[str, str], *, required: bool) -> str | None:
+    value = _env(env, "OUTLOOK_CLIENT_ID")
+    if value is None and (required or _env(env, "OUTLOOK_TOKEN_PATH")):
+        raise ValueError("the Outlook settings are incomplete: set OUTLOOK_CLIENT_ID")
+    return value
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:
