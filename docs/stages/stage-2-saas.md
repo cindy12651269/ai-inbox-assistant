@@ -271,6 +271,10 @@ Verifiers for our own form scheme, Twilio, Vapi and QuickBooks, each off until c
 
 An IMAP fetch downloads only the messages that are not stored yet (the worker fetches every 60 s). Outlook deletes the unsent draft when `/send` is definitely refused, and asks for the attachment `id` it reads. `.env.example` lists the new setting names.
 
+### 2026-12-30 — 2.18b part: Outlook live check
+
+`python -m app.cli.outlook_check`: `prepare` records audited consent for one test address, `verify` reads from Graph what ADR 0032 left open (the id after sending and after a move, the property search, the conversation, the recipients). It only reads from Microsoft and refuses outside `APP_ENV=development` with `MAIL_PROVIDER=outlook`. Steps in [deploy.md](../deploy.md#live-check-of-the-outlook-provider-by-hand-needs-the-app-registration). Tests in `test_outlook_check.py` against the fake Graph; not run against Microsoft. No migration. Part of #34.
+
 ### 2026-12-30 — 2.18b part: Azure template
 
 `infra/azure/` (Terraform, [ADR 0034](../decisions/0034-azure-template.md)): the API on Container Apps, PostgreSQL Flexible Server with no public address, and a migration job. CI runs `fmt`, `init -backend=false` and `validate`; nothing is applied. The job's script was run by hand with the API image against a local Postgres whose admin was neither superuser nor BYPASSRLS. No application code and no migration. Part of #34.
