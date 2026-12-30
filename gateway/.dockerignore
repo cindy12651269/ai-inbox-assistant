@@ -1,0 +1,6 @@
+node_modules
+dist
+test
+Dockerfile
+.env
+.env.*

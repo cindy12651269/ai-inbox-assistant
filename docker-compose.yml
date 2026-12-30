@@ -25,5 +25,18 @@ services:
       db:
         condition: service_healthy
 
+  # The webhook gateway, only with `docker compose --profile gateway up` (ADR 0031).
+  gateway:
+    profiles: [gateway]
+    build: ./gateway
+    environment:
+      GATEWAY_UPSTREAM_URL: http://api:8000
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api
+    stop_grace_period: 20s
+
 volumes:
   pgdata:
