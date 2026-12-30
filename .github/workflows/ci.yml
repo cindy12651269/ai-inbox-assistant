@@ -62,6 +62,46 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The webhook gateway, and one test through it to the real API.
+  gateway:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: gateway/.nvmrc
+          cache: npm
+          cache-dependency-path: gateway/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+        working-directory: api
+      - run: pytest -q -rs tests/test_gateway_e2e.py
+        working-directory: api
+        env:
+          REQUIRE_GATEWAY: "1"  # fail, don't skip, if the gateway is not built
+      - run: docker build -t gateway .
+      - name: The image runs as a normal user, answers /health and stops on SIGTERM
+        run: |
+          docker run -d --name gw -p 127.0.0.1:8080:8080 -e GATEWAY_UPSTREAM_URL=http://127.0.0.1:9 gateway
+          curl -sf --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/health
+          test "$(docker exec gw id -u)" != 0
+          docker stop --time 20 gw
+          test "$(docker inspect gw --format '{{.State.ExitCode}}')" = 0
+      - name: The image does not start without an upstream address
+        run: |
+          if docker run --rm gateway > refused.log 2>&1; then exit 1; fi
+          grep -q 'GATEWAY_UPSTREAM_URL is not set' refused.log
+
   # Browser tests of the web app against the real API, with fake mail, baseline models and a
   # stand-in for Supabase Auth (api/tests/e2e_server.py). No outside service is called.
   e2e:
