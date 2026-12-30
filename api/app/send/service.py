@@ -16,6 +16,8 @@ Invariants:
     directly. A crash leaves `sending`, which only reconcile can move on.
 (C) Consent is checked at send time. Missing or revoked consent, or an opt-out, blocks; quiet hours
     and frequency limits defer (status unchanged, never `send_failed`).
+(D) A reply leaves, or is looked up, only through the mailbox that received the message
+    (`domain.mailbox`, ADR 0032). This is checked before consent, a claim or a lookup.
 
 The recipient is always the sender of the stored message; no API input can set it.
 """
@@ -36,6 +38,7 @@ from app.domain.consent import Channel, Decision, SendPolicy, decide
 from app.domain.consent import Contact as ConsentContact
 from app.domain.drafts import SENDABLE, Action, DraftStatus, InvalidTransition, body_hash
 from app.domain.mail import MailProvider, OutboundMessage, SendRejected
+from app.domain.mailbox import require_mailbox, same_mailbox
 from app.domain.pii import mask_for_log
 from app.domain.sending import (
     DEFAULT_SEND_LEASE,
@@ -86,6 +89,50 @@ def _error_text(exc: BaseException) -> str:
     """The class name and a bounded, PII-masked message: it is stored on the draft and returned
     by the API, not only audited (audit.record masks its payload again)."""
     return mask_for_log(f"{type(exc).__name__}: {exc}", SEND_ERROR_MAX)
+
+
+def _mailbox_of(provider: MailProvider) -> str | None:
+    """The provider's mailbox identity, or None if it cannot tell. It may use the network the first
+    time, so it is asked before the draft is read."""
+    try:
+        return require_mailbox(provider.mailbox)
+    except Exception:
+        return None
+
+
+def _mailbox_refusal(message: Message, mailbox: str | None) -> str | None:
+    """Why this message's draft must not go near this mailbox, or None. Fails closed (ADR 0032)."""
+    if message.source != "email":
+        return "unverified_sender"
+    if mailbox is None:
+        return "mailbox_unknown"
+    return None if same_mailbox(message.provider, mailbox) else "wrong_mailbox"
+
+
+_REFUSALS = {
+    "unverified_sender": "this message did not come from a mailbox and its sender is unverified; "
+    "it cannot be sent from here",
+    "mailbox_unknown": "the configured mailbox could not be identified; nothing was done",
+    "wrong_mailbox": "this message was received by another mailbox than the one configured",
+}
+
+
+def _require_mailbox(
+    session: Session, draft: DraftRecord, message: Message, mailbox: str | None, actor: str
+) -> None:
+    """Before consent, a claim or any call for this draft: reply only from the receiving mailbox."""
+    reason = _mailbox_refusal(message, mailbox)
+    if reason is None:
+        return
+    record(
+        session,
+        actor=actor,
+        action="send.refused",
+        entity=_entity(draft),
+        refs={**transition_refs(draft, draft.status, draft.status, draft.version), "reason": reason},
+    )
+    session.commit()
+    raise SendRefused(_REFUSALS[reason])
 
 
 def _contact(session: Session, org_id: str, address: str) -> Contact | None:
@@ -163,11 +210,14 @@ def _find_ours(
     """
     if not draft.outbound_message_id:
         return None, "none"
+    message = load_message(session, draft)
+    # Every caller has checked already; a lookup in another mailbox would prove nothing.
+    if (reason := _mailbox_refusal(message, _mailbox_of(provider))) is not None:
+        raise SendRefused(_REFUSALS[reason])
     found = provider.find_sent(draft.outbound_message_id)
     if found is not None:
         return found, "message_id"
     claimed_at = utc(draft.send_claimed_at)
-    message = load_message(session, draft)
     if claimed_at is None or not message.thread_id:
         return None, "none"
     candidates = provider.list_sent_in_thread(message.thread_id, claimed_at - THREAD_SEARCH_SKEW)
@@ -245,6 +295,7 @@ def send_draft(
     `send_unknown` and does NOT cancel the provider call: the message may still leave.
     """
     policy = policy or SendPolicy()
+    mailbox = _mailbox_of(provider)
     draft = load_draft(session, org_id, draft_id)
     message = load_message(session, draft)
     if draft.status == DraftStatus.SENT:
@@ -266,6 +317,8 @@ def send_draft(
         )
         session.commit()
         raise SendRefused("the body no longer matches the approved text; review it again")
+
+    _require_mailbox(session, draft, message, mailbox, reviewer)
 
     if call_in_flight(draft.outbound_message_id):
         raise Conflict("an earlier send of this draft may still be running; reconcile it first")
@@ -493,11 +546,13 @@ def reconcile(
     Never sends. Found by Message-ID → `sent`. Not found → `send_unknown`, left for a human
     (`resolve_send`): a mailbox search can lag, so "not found" is not "not sent".
     """
+    mailbox = _mailbox_of(provider)
     draft = load_draft(session, org_id, draft_id)
     status = DraftStatus(draft.status)
     stale = status is DraftStatus.SENDING and claim_is_stale(utc(draft.send_claimed_at), now, lease)
     if status is not DraftStatus.SEND_UNKNOWN and not stale:
         raise Conflict(f"nothing to reconcile: draft is {draft.status}")
+    _require_mailbox(session, draft, load_message(session, draft), mailbox, actor)
     found, via = _find_ours(session, provider, draft, now)
     if found is None and status is DraftStatus.SENDING and call_in_flight(draft.outbound_message_id):
         raise Conflict("the provider call is still running; try again later")
@@ -552,11 +607,13 @@ def resolve_send(
     """
     if outcome not in ("sent", "not_sent"):
         raise InvalidInput("outcome must be sent or not_sent")
+    mailbox = _mailbox_of(provider)
     draft = load_draft(session, org_id, draft_id)
     if draft.status != DraftStatus.SEND_UNKNOWN:
         raise Conflict(f"only a send_unknown draft can be resolved; this one is {draft.status}")
     if draft.version != expected_version:
         raise Conflict(f"draft changed (version {draft.version}, expected {expected_version})")
+    _require_mailbox(session, draft, load_message(session, draft), mailbox, reviewer)
     found, via = _find_ours(session, provider, draft, now)
     if found is not None:
         # Whatever the human said, the provider has it: record the truth.

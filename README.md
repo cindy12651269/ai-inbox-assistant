@@ -122,7 +122,7 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 |---|---|---|
 | `SUPABASE_URL` | unset | The Supabase project whose access tokens are accepted. Unset means 401 on every endpoint; with `APP_ENV=production` the API does not start. |
 | `APP_ENV` | `development` | `production` also refuses an unsafe database role. |
-| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` sends through the Gmail API. |
+| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` sends through the Gmail API, and is what `fetch` reads. |
 | `SEND_LEASE_SECONDS` | 600 | After this long, a `sending` draft may be reconciled, and a `send_unknown` one resolved as not sent. |
 
 **What the send endpoint returns:**
@@ -165,7 +165,7 @@ synthetic test set, not on the organization's mail. After a new eval recording r
 ```bash
 cd api
 python -m app.cli.worker              # triage `new` messages of DEFAULT_ORG_ID until stopped
-python -m app.cli.worker --fetch      # and fetch Gmail every minute (--org ID, --poll S, --fetch-every S)
+python -m app.cli.worker --fetch      # and fetch mail every minute (needs MAIL_PROVIDER=gmail; --org ID, --poll S)
 ```
 
 When the model cannot be reached, times out or rate-limits, messages stay `new`, the worker pauses its model
@@ -316,8 +316,10 @@ Tests mock all HTTP and block real network access.
    `api/.secrets/gmail_token.json` (gitignored, mode 0600; override with `GMAIL_TOKEN_PATH`).
    It asks for `gmail.readonly` and `gmail.send`. `python -m app.cli.gmail_auth --check` prints
    only the scopes Google granted; if `gmail.send` is missing, run `gmail_auth` again.
-4. `python -m app.cli.fetch --days 7` stores new messages (dedup per org and provider), writes an
-   `audit_log` row for every fetch, and triages the new messages into pending drafts.
+4. `MAIL_PROVIDER=gmail python -m app.cli.fetch --days 7` stores new messages (dedup per org and
+   mailbox), writes an `audit_log` row for every fetch, and triages the new messages into pending
+   drafts. A reply can only be sent from the mailbox that received the message
+   ([ADR 0032](docs/decisions/0032-mailbox-identity.md)).
 
 Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service.
 

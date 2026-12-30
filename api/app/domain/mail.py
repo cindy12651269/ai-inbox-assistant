@@ -65,6 +65,12 @@ class SendRejected(Exception):
 class MailProvider(Protocol):
     name: str
 
+    @property
+    def mailbox(self) -> str:
+        """The identity of the account this provider reads and sends from (`domain.mailbox`).
+        It may use the network the first time. Raise rather than guess."""
+        ...
+
     def fetch_new(self, since: datetime) -> list[InboundMessage]: ...
 
     def send(self, message: OutboundMessage) -> str:

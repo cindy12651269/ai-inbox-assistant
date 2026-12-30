@@ -17,11 +17,13 @@ from functools import partial
 
 from sqlalchemy.orm import Session
 
+from app.cli.fetch import require_mailbox_setting
 from app.cli.triage import deps_or_exit
 from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
+from app.domain.mail import MailProvider
 from app.llm.factory import describe
-from app.mail.gmail import GmailProvider
+from app.send.providers import make_provider
 from app.services.ingest import IngestResult, fetch_and_store
 from app.services.worker import FETCH_EVERY_S, POLL_S, Fetch, Worker
 
@@ -55,13 +57,13 @@ def _seconds(value: str) -> float:
     return number
 
 
-def _gmail_fetch(settings: Settings, org_id: str, days: int) -> Fetch:
-    provider: GmailProvider | None = None
+def _mail_fetch(settings: Settings, org_id: str, days: int) -> Fetch:
+    provider: MailProvider | None = None
 
     def fetch(session: Session) -> IngestResult:
         nonlocal provider
         if provider is None:  # here, so that a missing or expired token is a fetch error
-            provider = GmailProvider.from_token(settings)
+            provider = make_provider(settings, require_send=False)
         since = datetime.now(UTC) - timedelta(days=days)
         return fetch_and_store(session, provider, org_id=org_id, since=since, quiet_if_unchanged=True)
 
@@ -81,7 +83,9 @@ def _stop_on_signals(stop: Stop) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--org", default=None, help="org id (default: DEFAULT_ORG_ID)")
-    parser.add_argument("--fetch", action="store_true", help="also fetch and store Gmail messages")
+    parser.add_argument(
+        "--fetch", action="store_true", help="also fetch and store mail from the MAIL_PROVIDER mailbox"
+    )
     parser.add_argument("--days", type=int, default=7, help="with --fetch: messages from the last N days")
     parser.add_argument("--poll", type=_seconds, default=POLL_S, help="seconds between looks when idle")
     parser.add_argument("--fetch-every", type=_seconds, default=FETCH_EVERY_S, help="seconds between fetches")
@@ -89,6 +93,8 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
+    if args.fetch:
+        require_mailbox_setting(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     deps = deps_or_exit(settings, factory)
     try:
@@ -96,7 +102,7 @@ def main(argv: list[str] | None = None) -> None:
             factory,
             deps,
             org_id=org_id,
-            fetch=_gmail_fetch(settings, org_id, args.days) if args.fetch else None,
+            fetch=_mail_fetch(settings, org_id, args.days) if args.fetch else None,
             poll_s=args.poll,
             fetch_every_s=args.fetch_every,
             log=_say,

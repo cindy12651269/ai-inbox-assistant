@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import String, select
 from sqlalchemy.exc import IntegrityError
@@ -14,6 +16,7 @@ from app.db.audit import record
 from app.db.models import Message, MessageAttachment
 from app.domain.ids import is_safe_ref, is_valid_org_id
 from app.domain.mail import InboundMessage, MailProvider
+from app.domain.mailbox import require_mailbox, stored_values
 from app.domain.pii import mask
 from app.services.documents import Downloaded, download, store_documents
 
@@ -25,6 +28,15 @@ _OPTIONAL_ID_FIELDS = ("rfc_message_id",)
 _TEXT_FIELDS = ("sender", "subject")
 # Rejected ids go into the audit row so the message can be found; keep each one short.
 REJECTED_ID_MAX = 64
+
+
+@dataclass(frozen=True)
+class Batch:
+    """Messages to store, all from one mailbox."""
+
+    mailbox: str  # what `messages.provider` gets
+    stored_as: tuple[str, ...]  # every value under which one of them may be stored already
+    messages: list[InboundMessage]
 
 
 @dataclass(frozen=True)
@@ -68,16 +80,16 @@ def _ids_fit(m: InboundMessage) -> bool:
     )
 
 
-def _to_row(org_id: str, provider: str, m: InboundMessage) -> Message:
+def _to_row(org_id: str, mailbox: str, source: str, m: InboundMessage) -> Message:
     text = {f: _clean(getattr(m, f), column_limit(f)) for f in _TEXT_FIELDS}
     return Message(
         org_id=org_id,
-        provider=provider,
+        provider=mailbox,
         provider_id=m.provider_id,
         thread_id=m.thread_id,
         body=_clean(m.body, None),
         received_at=_utc(m.received_at),
-        source="email",
+        source=source,
         rfc_message_id=_message_id_header(m.rfc_message_id),
         **text,
     )
@@ -89,12 +101,12 @@ def _rejected_ref(provider_id: object) -> str:
     return ref if is_safe_ref(ref) else "<redacted>"  # never let the audit write itself fail
 
 
-def _existing_ids(session: Session, org_id: str, provider: str, ids: list[str]) -> set[str]:
+def _existing_ids(session: Session, org_id: str, stored_as: tuple[str, ...], ids: list[str]) -> set[str]:
     if not ids:
         return set()
     query = select(Message.provider_id).where(
         Message.org_id == org_id,
-        Message.provider == provider,
+        Message.provider.in_(stored_as),
         Message.provider_id.in_(set(ids)),
     )
     return set(session.scalars(query))
@@ -109,9 +121,38 @@ def fetch_and_store(
     actor: str = "system",
     quiet_if_unchanged: bool = False,
 ) -> IngestResult:
-    """Fetch messages newer than `since`, insert the ones not stored yet with their attachments, and
-    write one audit row. With `quiet_if_unchanged` (the worker, which fetches again and again), a
-    fetch that stores and refuses nothing writes none.
+    """Fetch the mailbox's messages newer than `since` and store them (`store_messages`)."""
+
+    def collect() -> Batch:
+        mailbox = require_mailbox(provider.mailbox)  # first: nothing is downloaded for an unknown one
+        return Batch(mailbox, stored_values(mailbox), provider.fetch_new(since))
+
+    return store_messages(
+        session,
+        collect,
+        org_id=org_id,
+        entity=f"provider:{provider.name}",
+        source="email",
+        actor=actor,
+        refs={"since": since},
+        quiet_if_unchanged=quiet_if_unchanged,
+    )
+
+
+def store_messages(
+    session: Session,
+    collect: Callable[[], Batch],
+    *,
+    org_id: str,
+    entity: str,
+    source: str,
+    actor: str = "system",
+    refs: dict[str, Any] | None = None,
+    quiet_if_unchanged: bool = False,
+) -> IngestResult:
+    """The one way messages get in: insert the ones `collect` gives that are not stored yet, with
+    their attachments, and write one audit row. With `quiet_if_unchanged` (the worker, which fetches
+    again and again), a fetch that stores and refuses nothing writes none.
 
     No network call happens inside a database transaction (ADR 0008): the new messages are found
     first and that read is committed, then every attachment is downloaded and checked, then one
@@ -126,21 +167,21 @@ def fetch_and_store(
     """
     if not is_valid_org_id(org_id):
         raise ValueError("org_id must be a lowercase slug or a UUID")
-    entity = f"provider:{provider.name}"
     started = time.monotonic()
-    base_refs = {"org_id": org_id, "since": since}
+    base_refs = {"org_id": org_id, **(refs or {})}
 
     def elapsed_ms() -> int:
         return int((time.monotonic() - started) * 1000)
 
     stage = "fetch"
     try:
-        inbound = provider.fetch_new(since)
+        batch = collect()
+        inbound = batch.messages
         stage = "store"
         stored: list[Message] = []
         rejected: list[str] = []
         new: list[tuple[InboundMessage, Downloaded]] = []
-        seen = _existing_ids(session, org_id, provider.name, [m.provider_id for m in inbound])
+        seen = _existing_ids(session, org_id, batch.stored_as, [m.provider_id for m in inbound])
         session.commit()  # ends the read transaction before any download
         stage = "attachments"
         for m in inbound:
@@ -154,7 +195,7 @@ def fetch_and_store(
         stage = "store"
         documents = store_documents(session, org_id, {f.sha256: f for _, d in new for f in d.files})
         for m, downloaded in new:
-            row = _to_row(org_id, provider.name, m)
+            row = _to_row(org_id, batch.mailbox, source, m)
             try:
                 # Savepoint per row: a concurrent insert of the same id only skips that row.
                 with session.begin_nested():
@@ -162,7 +203,7 @@ def fetch_and_store(
                     session.flush()
             except IntegrityError:
                 # A duplicate only if the row now exists; any other constraint failure is a real error.
-                if m.provider_id not in _existing_ids(session, org_id, provider.name, [m.provider_id]):
+                if m.provider_id not in _existing_ids(session, org_id, batch.stored_as, [m.provider_id]):
                     raise
                 continue
             stored.append(row)

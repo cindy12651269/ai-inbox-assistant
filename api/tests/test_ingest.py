@@ -68,6 +68,7 @@ def test_same_provider_id_from_other_provider_is_stored(session):
 
     class OtherProvider(FakeMailProvider):
         name = "outlook"
+        mailbox = "outlook:0123456789abcdef"
 
     fetch_and_store(session, FakeMailProvider([m]), org_id="demo", since=EPOCH)
     assert fetch_and_store(session, OtherProvider([m]), org_id="demo", since=EPOCH).stored == 1

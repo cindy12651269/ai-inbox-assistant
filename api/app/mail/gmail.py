@@ -24,6 +24,7 @@ from app.domain.mail import (
     SendRejected,
     SentCandidate,
 )
+from app.domain.mailbox import mailbox_id
 from app.domain.sending import http_status_is_definite_refusal
 
 READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -210,6 +211,15 @@ class GmailProvider:
     def __init__(self, service: Any, *, user_id: str = "me") -> None:
         self._service = service
         self._user_id = user_id
+        self._mailbox: str | None = None
+
+    @property
+    def mailbox(self) -> str:
+        """From the address of the signed-in account (`users.getProfile`), asked once."""
+        if self._mailbox is None:
+            profile = self._service.users().getProfile(userId=self._user_id).execute()
+            self._mailbox = mailbox_id(self.name, profile.get("emailAddress", ""))
+        return self._mailbox
 
     @classmethod
     def from_token(cls, settings: Settings, *, require_send: bool = False) -> GmailProvider:

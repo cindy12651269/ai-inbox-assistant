@@ -21,6 +21,7 @@ from app.db.models import Message, Org
 from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.consent import Channel
+from app.domain.mailbox import FAKE_MAILBOX
 from app.services.contacts import upsert_contact
 
 SENDER = "cap.test@example.com"
@@ -41,7 +42,7 @@ def seed(session: Session, name: str, count: int) -> str:
         session.add(
             Message(
                 org_id=org_id,
-                provider="fake",
+                provider=FAKE_MAILBOX,
                 provider_id=f"cap-{key}",
                 thread_id=f"cap-{key}",
                 sender=SENDER,

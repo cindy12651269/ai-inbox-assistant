@@ -18,7 +18,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.4 Usage dashboard: messages, LLM cost, eval accuracy | #19 | #167, this PR | Done |
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
 | 2.6 Cache step results in Postgres; the review pause stays the pending draft | #21 | #171, #172, this PR | Done |
-| 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | | Todo |
+| 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | In progress (part 1 of 4) |
 | 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
 | 2.9 Consent & send rules enforced at the send layer | #24 | | Todo |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
@@ -239,3 +239,7 @@ The triage flow stores each valid model output with its `llm.call` rows and reus
 ### 2026-12-30 — 2.16 part 2: the other verifiers and the docs
 
 Verifiers for our own form scheme, Twilio, Vapi and QuickBooks, each off until configured; the API has no endpoint for them yet. Twilio and QuickBooks sign no timestamp, so their endpoints must deduplicate by event id ([ADR 0031](../decisions/0031-webhook-gateway.md)). Twilio is checked against `twilio-node`'s test values, QuickBooks against Intuit's Java SDK's. No real callback from any of the four has been tried. How to run it: [gateway/README.md](../../gateway/README.md).
+
+### 2026-12-30 — 2.7 part 1: one ingest path, reply only from the receiving mailbox
+
+`messages.provider` now holds the mailbox identity, and `send_draft`, `reconcile` and `resolve_send` refuse any other mailbox, an unknown one and a message that is not mail, before consent or a claim ([ADR 0032](../decisions/0032-mailbox-identity.md)). `fetch_and_store` is split so that forms can use `store_messages`. `fetch` and `worker --fetch` follow `MAIL_PROVIDER` and now need it set to `gmail`. No migration. Tests: `test_send_mailbox.py`, `test_mail_contract.py` (fake and Gmail) and a mailbox switch in `test_send_properties.py`. Next: IMAP/SMTP, Outlook, form intake.

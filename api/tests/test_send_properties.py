@@ -80,6 +80,7 @@ class SendMachine(RuleBasedStateMachine):
         self.provider = FakeMailProvider(messages=[], clock=self.clock)
         self.provider.on_send = self._capture
         self.consent, self.opted_out = True, False
+        self.other_mailbox_sends = 0
         self.captures: list[Capture] = []
         with new_session(self.engine) as s:
             self.ids = [
@@ -97,6 +98,7 @@ class SendMachine(RuleBasedStateMachine):
     # --- helpers -------------------------------------------------------------------------------
 
     def _capture(self, message: OutboundMessage) -> None:
+        self.other_mailbox_sends += self.provider.mailbox != FakeMailProvider.mailbox
         self.captures.append(Capture(message, self.clock.now, self.consent, self.opted_out))
 
     def _draft(self, s, i: int) -> DraftRecord:
@@ -280,6 +282,11 @@ class SendMachine(RuleBasedStateMachine):
             )
             s.commit()
 
+    @rule(other=st.booleans())
+    def switch_mailbox(self, other: bool) -> None:
+        """The operator points the app at another account, or back (the drafts came from `fake`)."""
+        self.provider.mailbox = "imap:0123456789abcdef" if other else FakeMailProvider.mailbox
+
     @rule(minutes=MINUTES)
     def advance_clock(self, minutes: int) -> None:
         self.clock.now += timedelta(minutes=minutes)
@@ -316,6 +323,10 @@ class SendMachine(RuleBasedStateMachine):
                 assert ("draft.approve", REVIEWER) in actions or ("draft.edit", REVIEWER) in actions
                 assert ("send.claim", REVIEWER) in actions
                 assert d.status not in ("pending", "rejected")
+
+    @invariant()
+    def d_nothing_leaves_through_another_mailbox(self) -> None:
+        assert self.other_mailbox_sends == 0
 
     @invariant()
     def b_at_most_one_send_per_draft(self) -> None:
