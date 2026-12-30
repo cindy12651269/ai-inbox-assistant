@@ -300,3 +300,21 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 1. Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** off and save.
 2. <http://localhost:3000/sign-up> now says that sign-up is turned off.
 3. Optional: delete the two test users under Authentication → Users. Stop terminals 1 to 3 with Ctrl+C and close them, which forgets the keys.
+
+## Mailboxes (local only)
+
+`MAIL_PROVIDER` picks the one mailbox of a process: `fake` (default), `gmail` or `imap`. `fetch`, `worker --fetch`, the send layer and `reconcile_sends` all use it. A reply only leaves through the mailbox that received the message ([ADR 0032](decisions/0032-mailbox-identity.md)). Type secrets into your shell; never commit them.
+
+### IMAP and SMTP
+
+| Setting | Needed | Meaning |
+|---|---|---|
+| `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD` | yes | The mailbox. IMAP is always over TLS |
+| `IMAP_PORT` | no (993) | |
+| `IMAP_SENT_FOLDER` | no | If the server does not mark its Sent folder with `\Sent` |
+| `SMTP_HOST` | yes | |
+| `SMTP_PORT` | no (465) | 465 is TLS; any other port must offer STARTTLS |
+| `SMTP_USER`, `SMTP_PASSWORD` | no | Both or neither; default to the IMAP ones |
+| `SMTP_FROM` | if `IMAP_USER` is not an address | The sender of replies |
+
+A group that is only half set stops the start, naming the missing settings. Certificates are always verified; there is no setting to skip that.

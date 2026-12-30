@@ -69,6 +69,12 @@ SENT, BLOCKED, DEFERRED, FAILED, UNKNOWN = "sent", "blocked", "deferred", "send_
 ALREADY_SENT = "already_sent"
 
 
+NOT_SENT_UNPROVABLE = (
+    "this mailbox cannot show that a message was not sent: check the mailbox (ask the recipient if "
+    "needed) and mark it sent, or reply by hand and then mark it sent"
+)
+
+
 class SendRefused(Conflict):
     """The send was refused before any claim (e.g. the body no longer matches the approval)."""
 
@@ -622,6 +628,8 @@ def resolve_send(
             raise Conflict("draft changed meanwhile; reload it")
         session.commit()
         return SendResult(SENT, load_draft(session, org_id, draft_id), "found")
+    if outcome == "not_sent" and getattr(provider, "miss_proves_not_sent", False) is not True:
+        raise Conflict(NOT_SENT_UNPROVABLE)
     if outcome == "not_sent" and call_in_flight(draft.outbound_message_id):
         raise Conflict("the provider call may still be running: it can still succeed; try again later")
     if outcome == "not_sent" and not may_resolve_not_sent(utc(draft.send_claimed_at), now, lease, False):

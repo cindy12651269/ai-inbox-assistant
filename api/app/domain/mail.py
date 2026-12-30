@@ -62,8 +62,20 @@ class SendRejected(Exception):
     """
 
 
+# A longer body is cut, and says so: the reviewer and the model must know that text is missing.
+MAX_BODY_CHARS = 100_000
+CUT_NOTE = "\n\n[Cut here: the message is longer than 100,000 characters. The rest was not stored.]"
+
+
+def limit_body(text: str) -> str:
+    return text if len(text) <= MAX_BODY_CHARS else text[:MAX_BODY_CHARS] + CUT_NOTE
+
+
 class MailProvider(Protocol):
     name: str
+    # Whether a sent message always shows up in the mailbox, so that not finding it (after the
+    # lease) lets a person declare it not sent. False where the copy is ours to save (SMTP).
+    miss_proves_not_sent: bool
 
     @property
     def mailbox(self) -> str:

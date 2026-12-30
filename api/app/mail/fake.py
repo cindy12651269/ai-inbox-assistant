@@ -48,6 +48,7 @@ FAILURE_MODES = ("rejected", "timeout_not_sent", "timeout_after_send", "crash_af
 class FakeMailProvider:
     name = "fake"
     mailbox = FAKE_MAILBOX
+    miss_proves_not_sent = True
 
     def __init__(
         self,

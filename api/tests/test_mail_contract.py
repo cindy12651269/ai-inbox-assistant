@@ -7,6 +7,7 @@ import base64
 import email
 import email.policy
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,6 +16,7 @@ from app.domain.mail import InboundAttachment, InboundMessage, OutboundMessage, 
 from app.domain.mailbox import require_mailbox
 from app.mail.fake import FakeMailProvider
 from app.mail.gmail import GmailProvider
+from tests.imap_server import MailServer
 
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(days=1)
@@ -28,6 +30,9 @@ OURS = OutboundMessage(
 
 
 class FakeHarness:
+    thread_id = "thread-1"
+    ids = ("new",)
+
     def __init__(self) -> None:
         self.provider = FakeMailProvider(messages=[], clock=lambda: NOW)
 
@@ -144,6 +149,9 @@ class _GmailService:
 
 
 class GmailHarness:
+    thread_id = "thread-1"
+    ids = ("new",)
+
     def __init__(self) -> None:
         self.service = _GmailService()
         self.provider = GmailProvider(self.service)
@@ -160,7 +168,32 @@ class GmailHarness:
         self.service.failure = TimeoutError("timed out")
 
 
-HARNESSES = [FakeHarness, GmailHarness]
+class ImapHarness:
+    thread_id = "<thread-1@example.com>"
+    ids = ("7.3",)  # UIDVALIDITY.UID, after the two older messages
+
+    def __init__(self) -> None:
+        self.server = MailServer()
+        self.provider = self.server.provider()
+
+    def deliver(self, provider_id: str, at: datetime) -> None:
+        self.server.deliver(
+            "customer@example.com",
+            "Opening hours",
+            "Hello",
+            at,
+            thread="<thread-1@example.com>",
+            attachment=("a.pdf", b"%PDF-1"),
+        )
+
+    def refuse(self) -> None:
+        self.server.data_reply = (550, b"no")
+
+    def time_out(self) -> None:
+        self.server.data_reply = TimeoutError("timed out")
+
+
+HARNESSES = [FakeHarness, GmailHarness, ImapHarness]
 
 
 @pytest.fixture(params=HARNESSES, ids=lambda h: h.__name__)
@@ -178,7 +211,7 @@ def test_fetch_gives_new_mail_with_stable_ids_and_lazy_attachments(box):
     box.deliver("new", NOW)
     [first] = box.provider.fetch_new(SINCE)
     [again] = box.provider.fetch_new(SINCE)
-    assert first.provider_id == again.provider_id == "new" and first.thread_id == "thread-1"
+    assert first.provider_id == again.provider_id == box.ids[0] and first.thread_id == box.thread_id
     assert (first.sender, first.subject, first.body) == ("customer@example.com", "Opening hours", "Hello")
     [attachment] = first.attachments
     assert attachment.filename == "a.pdf" and attachment.load() == b"%PDF-1"
@@ -186,9 +219,10 @@ def test_fetch_gives_new_mail_with_stable_ids_and_lazy_attachments(box):
 
 def test_a_sent_message_is_found_again(box):
     assert box.provider.find_sent(OURS.message_id) is None
-    sent_id = box.provider.send(OURS)
+    ours = replace(OURS, thread_id=box.thread_id)
+    sent_id = box.provider.send(ours)
     assert box.provider.find_sent(OURS.message_id) == sent_id
-    [listed] = box.provider.list_sent_in_thread("thread-1", SINCE)
+    [listed] = box.provider.list_sent_in_thread(box.thread_id, SINCE)
     assert listed.provider_id == sent_id and listed.recipients == {OURS.to}
     assert listed.body.strip() == OURS.body and listed.subject == OURS.subject
     assert box.provider.fetch_new(SINCE) == []  # our own mail is not new mail

@@ -21,11 +21,13 @@ const SENDABLE = ["approved", "edited", "send_failed"];
 export function SendPanel({
   draft,
   realMail,
+  canSayNotSent,
   unsaved,
   onDraft,
 }: {
   draft: DraftDetail;
   realMail: boolean;
+  canSayNotSent: boolean;
   unsaved: boolean;
   onDraft: (draft: DraftDetail) => void;
 }) {
@@ -133,7 +135,13 @@ export function SendPanel({
         )}
         {draft.status === "send_unknown" && (
           <>
-            {(["sent", "not_sent"] as const).map((outcome) => (
+            {!canSayNotSent && (
+              <p className="text-sm">
+                This mailbox cannot show that a message was not sent. Check the mailbox (ask the
+                recipient if needed), or reply by hand, and then mark it sent.
+              </p>
+            )}
+            {(canSayNotSent ? (["sent", "not_sent"] as const) : (["sent"] as const)).map((outcome) => (
               <Confirm
                 key={outcome}
                 variant="outline"

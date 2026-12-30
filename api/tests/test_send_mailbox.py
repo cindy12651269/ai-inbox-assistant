@@ -5,11 +5,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import update
 
+from app.cli import reconcile_sends
 from app.db.models import Message
 from app.domain.mailbox import MailboxUnknown, mailbox_id
 from app.mail.fake import FakeMailProvider, SimulatedCrash
 from app.send import service as send
-from tests.factories import NOW, audit_rows, reload
+from tests.factories import NOW, ORG, audit_rows, reload
 from tests.test_send_layer import LEASE, approved, do_reconcile, do_resolve, do_send
 
 GMAIL = mailbox_id("gmail", "owner@example.com")
@@ -156,3 +157,13 @@ def test_a_crashed_claim_is_not_reconciled_from_another_mailbox(session):
     with pytest.raises(send.SendRefused):
         do_reconcile(session, other, reload(session, draft.id), LATER)
     assert reload(session, draft.id).status == "sending" and other.calls == []
+
+
+def test_reconcile_sends_counts_refused_drafts_on_their_own(session, engine, monkeypatch, capsys):
+    unknown_send(session, IMAP)
+    session.close()  # the command opens its own on the same in-memory database
+    monkeypatch.setattr(reconcile_sends, "make_provider", lambda settings: Watched(OUTLOOK))
+    monkeypatch.setattr(reconcile_sends, "make_engine", lambda url: engine)
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    reconcile_sends.main(["--org", ORG])
+    assert capsys.readouterr().out.strip() == "refused=1"

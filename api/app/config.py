@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -22,6 +22,22 @@ _MAX_TIMEOUT_S = 3600.0
 MIN_SECRET_CHARS = 32
 DEMO_MAX_OUTPUT_TOKENS = 1024
 DEFAULT_TOKEN_PATH = Path(__file__).resolve().parent.parent / ".secrets" / "gmail_token.json"
+
+
+@dataclass(frozen=True)
+class ImapSmtpSettings:
+    """The IMAP/SMTP account. The passwords are SECRETS and are left out of repr."""
+
+    imap_host: str
+    imap_port: int
+    imap_user: str
+    imap_password: str = field(repr=False)
+    imap_sent_folder: str | None
+    smtp_host: str
+    smtp_port: int
+    smtp_user: str
+    smtp_password: str = field(repr=False)
+    smtp_from: str
 
 
 @dataclass(frozen=True)
@@ -52,8 +68,9 @@ class Settings:
     app_env: str = "development"
     # The Supabase project whose sign-ins the review API accepts, e.g. https://abc.supabase.co.
     supabase_url: str | None = None
-    # MAIL_PROVIDER=fake|gmail for the send layer. Gmail must be chosen explicitly.
+    # MAIL_PROVIDER=fake|gmail|imap. A real mailbox must be chosen explicitly.
     mail_provider: str = "fake"
+    imap_smtp: ImapSmtpSettings | None = None  # set when the IMAP_* and SMTP_* settings are
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -91,6 +108,7 @@ class Settings:
         secret = _env(env, "DEMO_SECRET")
         if demo_mode and len(secret or "") < MIN_SECRET_CHARS:
             raise ValueError(f"DEMO_MODE=true needs DEMO_SECRET of at least {MIN_SECRET_CHARS} characters")
+        mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
             database_url=_env(env, "DATABASE_URL"),
@@ -113,7 +131,8 @@ class Settings:
             ollama_embedding_model=_env(env, "OLLAMA_EMBEDDING_MODEL"),
             app_env=(_env(env, "APP_ENV") or "development").lower(),
             supabase_url=_supabase_url(env),
-            mail_provider=_choice(env, "MAIL_PROVIDER", ("fake", "gmail"), "fake"),
+            mail_provider=mail_provider,
+            imap_smtp=_imap_smtp(env, required=mail_provider == "imap"),
             send_lease_s=_send_lease(env),
             send_deadline_s=_send_deadline(env),
             llm_max_output_tokens=max_output or None,
@@ -179,6 +198,38 @@ def _send_deadline(env: dict[str, str]) -> float:
     if value >= MIN_SEND_LEASE_S:
         raise ValueError(f"SEND_DEADLINE_S must be below {MIN_SEND_LEASE_S:.0f} seconds")
     return value
+
+
+_IMAP_REQUIRED = ("IMAP_HOST", "IMAP_USER", "IMAP_PASSWORD", "SMTP_HOST")
+_IMAP_OPTIONAL = ("IMAP_PORT", "IMAP_SENT_FOLDER", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
+
+
+def _imap_smtp(env: dict[str, str], *, required: bool) -> ImapSmtpSettings | None:
+    """All of the required settings or none of the group: a half-set group stops the start. An
+    error names settings, never their values."""
+    if not required and not any(_env(env, n) for n in _IMAP_REQUIRED + _IMAP_OPTIONAL):
+        return None
+    if missing := [n for n in _IMAP_REQUIRED if not _env(env, n)]:
+        raise ValueError(f"the IMAP/SMTP settings are incomplete: set {', '.join(missing)}")
+    imap_user, imap_password = _env(env, "IMAP_USER"), _env(env, "IMAP_PASSWORD")
+    smtp_user, smtp_password = _env(env, "SMTP_USER"), _env(env, "SMTP_PASSWORD")
+    if bool(smtp_user) != bool(smtp_password):
+        raise ValueError("set both SMTP_USER and SMTP_PASSWORD, or neither")
+    sender = _env(env, "SMTP_FROM") or imap_user
+    if "@" not in sender:
+        raise ValueError("SMTP_FROM must be set to the address mail is sent from")
+    return ImapSmtpSettings(
+        imap_host=_env(env, "IMAP_HOST"),
+        imap_port=_positive_int(env, "IMAP_PORT", 993),
+        imap_user=imap_user,
+        imap_password=imap_password,
+        imap_sent_folder=_env(env, "IMAP_SENT_FOLDER"),
+        smtp_host=_env(env, "SMTP_HOST"),
+        smtp_port=_positive_int(env, "SMTP_PORT", 465),
+        smtp_user=smtp_user or imap_user,
+        smtp_password=smtp_password or imap_password,
+        smtp_from=sender,
+    )
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:

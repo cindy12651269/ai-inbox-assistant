@@ -37,6 +37,9 @@ class Batch:
     mailbox: str  # what `messages.provider` gets
     stored_as: tuple[str, ...]  # every value under which one of them may be stored already
     messages: list[InboundMessage]
+    # IMAP ids change when a server resets UIDVALIDITY, so there a message with a Message-ID is
+    # also known by its sender, Message-ID, subject and body (ADR 0032).
+    known_by_content: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,26 @@ def _existing_ids(session: Session, org_id: str, stored_as: tuple[str, ...], ids
     return set(session.scalars(query))
 
 
+def _content_key(row: Message) -> tuple[str, str, str, str] | None:
+    if row.rfc_message_id is None:
+        return None  # nothing that tells two equal messages apart: store it
+    return (row.sender, row.rfc_message_id, row.subject, row.body)
+
+
+def _stored_content(session: Session, org_id: str, batch: Batch, source: str) -> set[tuple]:
+    """The content keys of stored messages that share a Message-ID with one of the batch."""
+    ids = {v for m in batch.messages if (v := _message_id_header(m.rfc_message_id))}
+    if not (batch.known_by_content and ids):
+        return set()
+    query = select(Message).where(
+        Message.org_id == org_id,
+        Message.provider.in_(batch.stored_as),
+        Message.source == source,
+        Message.rfc_message_id.in_(ids),
+    )
+    return {_content_key(row) for row in session.scalars(query)}
+
+
 def fetch_and_store(
     session: Session,
     provider: MailProvider,
@@ -125,7 +148,8 @@ def fetch_and_store(
 
     def collect() -> Batch:
         mailbox = require_mailbox(provider.mailbox)  # first: nothing is downloaded for an unknown one
-        return Batch(mailbox, stored_values(mailbox), provider.fetch_new(since))
+        by_content = mailbox.startswith("imap:")
+        return Batch(mailbox, stored_values(mailbox), provider.fetch_new(since), by_content)
 
     return store_messages(
         session,
@@ -182,6 +206,7 @@ def store_messages(
         rejected: list[str] = []
         new: list[tuple[InboundMessage, Downloaded]] = []
         seen = _existing_ids(session, org_id, batch.stored_as, [m.provider_id for m in inbound])
+        content = _stored_content(session, org_id, batch, source)
         session.commit()  # ends the read transaction before any download
         stage = "attachments"
         for m in inbound:
@@ -191,6 +216,12 @@ def store_messages(
             if m.provider_id in seen:
                 continue
             seen.add(m.provider_id)
+            if batch.known_by_content:
+                key = _content_key(_to_row(org_id, batch.mailbox, source, m))
+                if key is not None:
+                    if key in content:
+                        continue
+                    content.add(key)
             new.append((m, download(m)))
         stage = "store"
         documents = store_documents(session, org_id, {f.sha256: f for _, d in new for f in d.files})
