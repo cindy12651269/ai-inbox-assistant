@@ -11,11 +11,12 @@ from app.domain.mailbox import MailboxUnknown, mailbox_id
 from app.mail.fake import FakeMailProvider, SimulatedCrash
 from app.send import service as send
 from tests.factories import NOW, ORG, audit_rows, reload
+from tests.imap_server import MailServer
 from tests.test_send_layer import LEASE, approved, do_reconcile, do_resolve, do_send
 
 GMAIL = mailbox_id("gmail", "owner@example.com")
 OTHER_GMAIL = mailbox_id("gmail", "other@example.com")
-IMAP = mailbox_id("imap", "imap.example.com/owner")
+IMAP = MailServer().provider().mailbox  # as the real provider names it
 OUTLOOK = mailbox_id("outlook", "user-1")
 LATER = NOW + LEASE * 2
 
@@ -89,6 +90,9 @@ def assert_refused(session, provider, draft, reason):
     "stored,configured",
     [
         ("fake", IMAP),
+        (IMAP, "fake"),
+        (IMAP, GMAIL),
+        (GMAIL, IMAP),
         ("fake", GMAIL),
         (GMAIL, OTHER_GMAIL),
         (GMAIL, "fake"),
