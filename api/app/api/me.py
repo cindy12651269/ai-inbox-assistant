@@ -20,7 +20,7 @@ class OrgOut(BaseModel):
 class MeOut(BaseModel):
     org: OrgOut
     role: str
-    mail_provider: str  # "fake" sends nothing; "gmail" sends real mail
+    mail_provider: str  # "fake" sends nothing; anything else sends real mail
 
 
 @router.get("/me", response_model=MeOut)

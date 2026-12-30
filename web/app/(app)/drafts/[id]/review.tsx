@@ -15,7 +15,15 @@ const box = "w-full rounded-md border p-3 text-sm break-words whitespace-pre-wra
 type Notice = { text: string; signIn?: boolean };
 
 /** The reviewer's text and ticks stay here whatever the API answers, and nowhere in storage. */
-export function Review({ initial, realMail }: { initial: DraftDetail; realMail: boolean }) {
+export function Review({
+  initial,
+  realMail,
+  canSayNotSent,
+}: {
+  initial: DraftDetail;
+  realMail: boolean;
+  canSayNotSent: boolean;
+}) {
   const [draft, setDraft] = useState(initial);
   const [text, setText] = useState(initial.body);
   const [reason, setReason] = useState("");
@@ -101,6 +109,7 @@ export function Review({ initial, realMail }: { initial: DraftDetail; realMail: 
       <SendPanel
         draft={draft}
         realMail={realMail}
+        canSayNotSent={canSayNotSent}
         unsaved={edited}
         onDraft={(next) => {
           setDraft(next);

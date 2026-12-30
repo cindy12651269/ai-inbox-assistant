@@ -21,7 +21,7 @@ from app.services.triage import triage_new
 def require_mailbox_setting(settings: Settings) -> None:
     """The fake provider holds made-up mail for tests and the seed, so it is never fetched here."""
     if settings.mail_provider == "fake":
-        raise SystemExit("error: set MAIL_PROVIDER to the mailbox to fetch (gmail)")
+        raise SystemExit("error: set MAIL_PROVIDER to the mailbox to fetch (gmail or imap)")
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -1,7 +1,8 @@
 """Reconcile drafts whose send outcome is unknown: `send_unknown`, or `sending` past the lease.
 
 Never sends. A draft found in the mailbox by its Message-ID becomes `sent`; the rest stay
-`send_unknown` for a human (POST /drafts/{id}/resolve-send).
+`send_unknown` for a human (POST /drafts/{id}/resolve-send). `refused` counts the drafts of another
+mailbox than the configured one, or of one that could not be identified.
 
 Usage: python -m app.cli.reconcile_sends [--org ORG_ID]
 """
@@ -16,7 +17,7 @@ from app.config import Settings
 from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.send.providers import make_provider
-from app.send.service import SYSTEM_RECONCILE, reconcile, stale_or_unknown
+from app.send.service import SYSTEM_RECONCILE, SendRefused, reconcile, stale_or_unknown
 from app.services.review import Conflict
 
 
@@ -45,6 +46,8 @@ def main(argv: list[str] | None = None) -> None:
                     lease=lease,
                 )
                 counts[result.outcome] += 1
+            except SendRefused:  # the wrong or an unknown mailbox: nothing will move until it is set
+                counts["refused"] += 1
             except Conflict:
                 counts["skipped"] += 1
     print(" ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "nothing to reconcile")

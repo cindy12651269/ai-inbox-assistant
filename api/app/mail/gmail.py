@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import html
-import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -26,6 +24,7 @@ from app.domain.mail import (
 )
 from app.domain.mailbox import mailbox_id
 from app.domain.sending import http_status_is_definite_refusal
+from app.mail.text import html_to_text
 
 READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
@@ -34,9 +33,6 @@ SCOPES = (READONLY_SCOPE, SEND_SCOPE)
 GMAIL_HTTP_TIMEOUT_S = 60
 # A Message-ID header longer than this is not stored (RFC 5322 caps a line at 998 characters).
 MAX_MESSAGE_ID = 512
-
-_TAG = re.compile(r"<[^>]+>")
-_SCRIPT_STYLE = re.compile(r"<(script|style)\b.*?</\1>", re.IGNORECASE | re.DOTALL)
 
 
 def _client_config(settings: Settings) -> dict[str, Any]:
@@ -112,13 +108,6 @@ def _walk_parts(part: dict[str, Any]):
         yield from _walk_parts(child)
 
 
-def _html_to_text(raw_html: str) -> str:
-    text = _SCRIPT_STYLE.sub("", raw_html)
-    text = re.sub(r"<br\s*/?>|</p>", "\n", text, flags=re.IGNORECASE)
-    text = html.unescape(_TAG.sub("", text))
-    return re.sub(r"[ \t]+", " ", text).strip()
-
-
 def parse_gmail_message(
     raw: dict[str, Any], fetch_attachment: Callable[[str], str] | None = None
 ) -> InboundMessage:
@@ -158,7 +147,7 @@ def parse_gmail_message(
     if plain is not None:
         body = plain.strip()
     elif html_body is not None:
-        body = _html_to_text(html_body)
+        body = html_to_text(html_body)
     else:
         body = raw.get("snippet", "")
 
@@ -207,6 +196,7 @@ class GmailProvider:
     """
 
     name = "gmail"
+    miss_proves_not_sent = True  # Gmail keeps a copy of everything it accepts
 
     def __init__(self, service: Any, *, user_id: str = "me") -> None:
         self._service = service
