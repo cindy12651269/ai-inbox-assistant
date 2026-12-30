@@ -18,3 +18,12 @@ test-results/
 playwright-report/
 # Written by `next dev`.
 web/AGENTS.md
+# Terraform (infra/): state and plan files hold the secrets in plain text.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+*.tfvars
+*.tfvars.json
+crash.log

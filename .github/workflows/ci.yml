@@ -151,6 +151,23 @@ jobs:
           path: web/test-results
           retention-days: 7
 
+  # The Azure template is checked, never applied: no Azure account, login or secret is used.
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/azure
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.5"
+          terraform_wrapper: false
+      - run: terraform fmt -check -diff -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: sh -n migrate.sh
+
   # The image that is deployed, started as the demo against an empty Postgres, with the offline model.
   demo-image:
     runs-on: ubuntu-latest
