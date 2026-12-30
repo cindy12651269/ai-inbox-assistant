@@ -27,7 +27,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
-| 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | | Todo |
+| 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | | Todo |
@@ -231,3 +231,11 @@ Migration `0015` adds `triage_steps`, one row per message and step, for the mode
 ### 2026-12-30 — 2.6 part 3: step results are reused
 
 The triage flow stores each valid model output with its `llm.call` rows and reuses it on the next run of the same call, so a run after a failure calls the model only for what is missing. Rows are deleted with the outcome. A reused step is audited as `triage.step_reused`, and a worker run that asked the model nothing is neutral. No LangGraph checkpointer; the task is reworded ([ADR 0030](../decisions/0030-step-cache.md)). On in the worker and the one-shot commands, off in the public demo and the eval. No migration. Tests: `test_triage_step_cache.py` (SQLite and Postgres as `inbox_app`) and `test_demo_app.py`.
+
+### 2026-12-30 — 2.16 part 1: webhook gateway with Stripe
+
+`gateway/` (Express, strict TypeScript, Node 24) checks Stripe's signature on the raw bytes and forwards them to `/billing/webhook`, which checks it again. One provider table, fixed upstream, header allow-list, body, time and rate limits, four-field logs, a non-root image and an optional Compose service. CI has a `gateway` job. No migration, no API change, not deployed. Tests: `node --test` in `gateway/`, and `api/tests/test_gateway_e2e.py` from the gateway to the real app.
+
+### 2026-12-30 — 2.16 part 2: the other verifiers and the docs
+
+Verifiers for our own form scheme, Twilio, Vapi and QuickBooks, each off until configured; the API has no endpoint for them yet. Twilio and QuickBooks sign no timestamp, so their endpoints must deduplicate by event id ([ADR 0031](../decisions/0031-webhook-gateway.md)). Twilio is checked against `twilio-node`'s test values, QuickBooks against Intuit's Java SDK's. No real callback from any of the four has been tried. How to run it: [gateway/README.md](../../gateway/README.md).
