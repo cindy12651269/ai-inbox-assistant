@@ -8,8 +8,9 @@ from sqlalchemy import select
 from app.cli import real_send_setup
 from app.cli.real_send_setup import QUERY, SetupRefused, run
 from app.db.models import AuditLog, Contact, DraftRecord, Message
+from app.domain.mailbox import mailbox_id
 from app.mail.gmail import GmailProvider
-from tests.test_gmail_parse import HEADERS, _plain, _StubMessages, _StubService
+from tests.test_gmail_parse import ADDRESS, HEADERS, _plain, _StubMessages, _StubService
 from tests.test_triage_flow import ScriptedLLM, _deps
 
 ORG = "acme"
@@ -63,7 +64,7 @@ def test_stores_one_message_consents_only_own_address_and_returns_draft(session)
     draft_id, version = run(session, gmail, _deps(llm), org_id=ORG, self_email=SELF.upper())
     assert gets == ["a"] and len(llm.calls) == 3
     [message] = session.scalars(select(Message)).all()
-    assert (message.org_id, message.provider) == (ORG, "gmail")
+    assert (message.org_id, message.provider) == (ORG, mailbox_id("gmail", ADDRESS))
     [contact] = session.scalars(select(Contact)).all()
     assert (contact.org_id, contact.email) == (ORG, SELF)
     assert (contact.consents, contact.opted_out) == (["email"], False)

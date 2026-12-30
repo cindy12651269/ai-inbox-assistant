@@ -121,6 +121,9 @@ class _StubMessages:
         return _Call({"id": "sent-1"})
 
 
+ADDRESS = "owner@example.com"  # the mailbox these stubs stand for
+
+
 class _StubService:
     def __init__(self, messages):
         self._messages = messages
@@ -130,6 +133,9 @@ class _StubService:
 
     def messages(self):
         return self._messages
+
+    def getProfile(self, *, userId):  # noqa: N802 - the Gmail API's name
+        return _Call({"emailAddress": ADDRESS})
 
 
 def _plain(msg_id: str) -> dict:

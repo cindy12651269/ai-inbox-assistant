@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> None:
         result = backfill_rfc_message_ids(
             session,
             org_id=org_id,
-            provider=FakeMailProvider.name,
+            provider=FakeMailProvider.mailbox,
             messages=[s.message for s in SEED_EMAILS],
         )
     print(f"updated={result.updated} skipped={result.skipped}")

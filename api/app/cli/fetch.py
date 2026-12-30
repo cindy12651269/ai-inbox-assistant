@@ -1,4 +1,4 @@
-"""Fetch new Gmail messages into the database, then triage them.
+"""Fetch new mail from the MAIL_PROVIDER mailbox into the database, then triage it.
 
 Usage: python -m app.cli.fetch [--days N] [--org ORG_ID] [--no-triage]
 """
@@ -13,9 +13,15 @@ from app.config import Settings
 from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.llm.factory import describe
-from app.mail.gmail import GmailProvider
+from app.send.providers import make_provider
 from app.services.ingest import fetch_and_store
 from app.services.triage import triage_new
+
+
+def require_mailbox_setting(settings: Settings) -> None:
+    """The fake provider holds made-up mail for tests and the seed, so it is never fetched here."""
+    if settings.mail_provider == "fake":
+        raise SystemExit("error: set MAIL_PROVIDER to the mailbox to fetch (gmail)")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -27,10 +33,11 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = Settings.from_env()
     org_id = args.org or settings.default_org_id
+    require_mailbox_setting(settings)
     # Built before fetching, so a bad LLM setting fails before anything is stored.
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     deps = None if args.no_triage else deps_or_exit(settings, factory)
-    provider = GmailProvider.from_token(settings)
+    provider = make_provider(settings, require_send=False)
     since = datetime.now(UTC) - timedelta(days=args.days)
     with factory() as session:
         bind_org(session, org_id)

@@ -26,6 +26,7 @@ from app.db.org import bind_org
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.consent import Channel
 from app.domain.ids import is_valid_org_id
+from app.domain.mailbox import stored_values
 from app.flow.state import FlowDeps
 from app.mail.gmail import GmailProvider
 from app.services.contacts import upsert_contact
@@ -48,6 +49,7 @@ class _OneMessage:
     def __init__(self, gmail: GmailProvider, self_email: str) -> None:
         self._gmail = gmail
         self._self_email = self_email.strip().lower()
+        self.mailbox = gmail.mailbox
         self.provider_id: str | None = None
 
     def fetch_new(self, since: datetime):  # noqa: ARG002 - the query, not the time, selects the message
@@ -71,7 +73,9 @@ def run(
     fetch_and_store(session, one, org_id=org_id, since=datetime.now(UTC) - timedelta(days=1), actor=ACTOR)
     message = session.scalar(
         select(Message).where(
-            Message.org_id == org_id, Message.provider == one.name, Message.provider_id == one.provider_id
+            Message.org_id == org_id,
+            Message.provider.in_(stored_values(one.mailbox)),
+            Message.provider_id == one.provider_id,
         )
     )
     if message is None:

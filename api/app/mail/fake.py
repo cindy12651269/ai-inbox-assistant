@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from app.domain.mail import InboundMessage, OutboundMessage, SendRejected, SentCandidate
+from app.domain.mailbox import FAKE_MAILBOX
 from app.mail.fixtures import SEED_EMAILS
 
 
@@ -46,6 +47,7 @@ FAILURE_MODES = ("rejected", "timeout_not_sent", "timeout_after_send", "crash_af
 
 class FakeMailProvider:
     name = "fake"
+    mailbox = FAKE_MAILBOX
 
     def __init__(
         self,
