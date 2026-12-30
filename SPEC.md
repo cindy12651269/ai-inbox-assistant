@@ -71,7 +71,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [ ] 2.13 HubSpot CRM sync behind `CRMProvider` (#28) · **v2**
 - [ ] 2.14 Invoices from extractions → QuickBooks Online sandbox (OAuth2) (#29) · **v2**
 - [ ] 2.15 Transactional email via Resend (magic link, invoice notice, daily digest) (#30) · **v2**
-- [ ] 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI (#31) · **v2**
+- [x] 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI (#31) · **v2**
 - [ ] 2.17 MCP server (TypeScript): `search_inbox`, `get_draft`, `approve_draft`, `query_knowledge_base` (#32) · **v2**
 - [ ] 2.18 AWS Terraform template in `infra/` (not applied) (#33) · **v2**
 - [ ] 2.18b Azure: Microsoft Entra ID app registration for Outlook; "Sign in with Microsoft" via Supabase Azure provider; Azure template (Container Apps + Azure Database for PostgreSQL) in `infra/` (not applied) (#34) · **v2**

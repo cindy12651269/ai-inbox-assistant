@@ -47,11 +47,21 @@ function port(env: Env): number {
   return found;
 }
 
+/** Kept as written: it is signed character for character. */
+function publicUrl(env: Env, name: string): string {
+  const value = read(env, name) as string;
+  const url = URL.parse(value);
+  const whole = /^https?:\/\/[^\s#]+$/i.test(value) && url !== null && !url.username && !url.password;
+  if (!whole) throw new ConfigError(`${name} must be an http or https URL with no credentials or fragment`);
+  return value;
+}
+
 /** Plain segments only, so that a path cannot name another host or climb out of itself. */
 const UPSTREAM_PATH = /^(\/[A-Za-z0-9_-]+)+$/;
 
 function enable(env: Env, provider: Provider, upstream: URL): EnabledProvider | null {
   const names = [provider.secretSetting];
+  if (provider.publicUrlSetting !== undefined) names.push(provider.publicUrlSetting);
   if ("setting" in provider.upstream) names.push(provider.upstream.setting);
   const set = names.filter((name) => read(env, name) !== undefined);
   // A fixed path needs no setting, so the secret alone decides.
@@ -67,7 +77,7 @@ function enable(env: Env, provider: Provider, upstream: URL): EnabledProvider | 
   return {
     provider,
     secret: read(env, provider.secretSetting) as string,
-    publicUrl: "",
+    publicUrl: provider.publicUrlSetting === undefined ? "" : publicUrl(env, provider.publicUrlSetting),
     target: new URL(path, upstream),
   };
 }

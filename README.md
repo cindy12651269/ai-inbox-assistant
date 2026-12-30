@@ -192,6 +192,13 @@ with `LLM_PROVIDER=baseline` to see the waiting messages processed:
 LLM_PROVIDER=ollama OLLAMA_MODEL=none OLLAMA_BASE_URL=http://127.0.0.1:9 python -m app.cli.worker --org outage-demo
 ```
 
+### Webhook gateway (task 2.16)
+
+A small Express service in [`gateway/`](gateway/README.md) checks webhook signatures and forwards the same bytes to
+the API, which keeps its own check. Stripe is wired up; the verifiers for forms, Twilio, Vapi and QuickBooks stay off
+until the API has endpoints for them. It runs locally and in CI, not in the public demo
+([ADR 0031](docs/decisions/0031-webhook-gateway.md)).
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
