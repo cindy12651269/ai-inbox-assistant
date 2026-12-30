@@ -122,7 +122,7 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 |---|---|---|
 | `SUPABASE_URL` | unset | The Supabase project whose access tokens are accepted. Unset means 401 on every endpoint; with `APP_ENV=production` the API does not start. |
 | `APP_ENV` | `development` | `production` also refuses an unsafe database role. |
-| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` (Gmail API), `imap` and `outlook` ([settings](docs/deploy.md#mailboxes-local-only)) read and send real mail. |
+| `MAIL_PROVIDER` | `fake` | `fake` keeps sends in memory; `gmail` (Gmail API), `imap` and `outlook` ([settings](docs/deploy.md#mailboxes-local-only)) read and send real mail. | A signed web form can post messages to `/intake/form` ([settings](docs/deploy.md#web-form-post-intakeform)).
 | `SEND_LEASE_SECONDS` | 600 | After this long, a `sending` draft may be reconciled, and a `send_unknown` one resolved as not sent. |
 
 **What the send endpoint returns:**

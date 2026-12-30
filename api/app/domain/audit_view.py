@@ -35,7 +35,8 @@ _KINDS: dict[Callable[[Any], bool], str] = {
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
-        "failures candidates similar fetched stored duplicates rejected documents_reused updated "
+        "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
+        "updated "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied",
@@ -98,7 +99,7 @@ _ALLOWED: dict[str, str] = {
     "task.update": f"{_TASK} status from_status version",
     "notify.sent": _TASK,
     "notify.failed": _TASK,
-    "mail.fetch": "fetched stored duplicates rejected documents_reused",
+    "mail.fetch": "fetched stored duplicates duplicates_content rejected documents_reused",
     "backfill.rfc_message_id": "updated skipped",
 }
 

@@ -1,5 +1,6 @@
 """Through the webhook gateway to the real API (task 2.16, ADR 0031): a signed Stripe event is
-accepted there, a forged one never arrives. Both listen on loopback; Stripe is a stand-in.
+accepted there, a forged one never arrives. A signed web form
+(task 2.7) is stored. Both listen on loopback; Stripe is a stand-in.
 
 Needs `npm run build` in gateway/. Skipped without it, unless REQUIRE_GATEWAY=1 (CI's gateway job).
 """
@@ -13,6 +14,8 @@ import socket
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -22,14 +25,17 @@ import uvicorn
 from sqlalchemy import select
 
 from app.api.billing import get_payments
-from app.db.models import Member, StripeEvent
+from app.api.deps import get_clock
+from app.db.models import Member, Message, StripeEvent
 from app.db.org import bind_org
+from app.domain import form
 from tests.factories import ORG
 from tests.signin import ANA, Keys, add_test_members, bearer, client_for
 from tests.test_billing_api import ENV, SECRET, Gateway
 
 SERVER = Path(__file__).parents[2] / "gateway" / "dist" / "server.js"
 LOOPBACK = "127.0.0.1"
+FORM_SECRET = "made-up-form-secret-for-tests-only-0000"
 
 
 @pytest.fixture(autouse=True)
@@ -62,26 +68,17 @@ def _wait(ready, what: str) -> None:
         time.sleep(0.05)
 
 
-def test_a_signed_event_passes_and_a_forged_one_never_arrives(app_db):
+@contextmanager
+def _behind_the_gateway(app, env: dict[str, str]):
+    """The API and the built gateway in front of it, both on loopback: (gateway URL, the paths
+    that reached the API)."""
     node = _built()
-    factory, owner = app_db
-    add_test_members(owner.kw["bind"])
-    with owner() as s:
-        bind_org(s, ORG)
-        s.get(Member, ANA).role = "owner"
-        s.commit()
-    client = client_for(factory, Keys(), **ENV)
-    payments = Gateway()
-    client.app.dependency_overrides[get_payments] = lambda: payments
-    assert client.post("/billing/checkout", headers=bearer()).status_code == 200
-    payments.subscriptions["sub_1"] = "active"
-
     arrived: list[str] = []
 
     async def counted(scope, receive, send):
         if scope["type"] == "http":
             arrived.append(scope["path"])
-        await client.app(scope, receive, send)
+        await app(scope, receive, send)
 
     listener = socket.socket()
     listener.bind((LOOPBACK, 0))
@@ -97,12 +94,36 @@ def test_a_signed_event_passes_and_a_forged_one_never_arrives(app_db):
                 "PATH": os.environ["PATH"],
                 "GATEWAY_UPSTREAM_URL": f"http://{LOOPBACK}:{listener.getsockname()[1]}",
                 "GATEWAY_PORT": "0",
-                "STRIPE_WEBHOOK_SECRET": SECRET,
+                **env,
             },
             stdout=subprocess.PIPE,
             text=True,
         )
-        url = f"http://{LOOPBACK}:{json.loads(front.stdout.readline())['port']}/webhooks/stripe"
+        yield f"http://{LOOPBACK}:{json.loads(front.stdout.readline())['port']}", arrived
+    finally:
+        if front is not None:
+            front.terminate()
+            front.wait(timeout=20)
+        api.should_exit = True
+        serving.join(timeout=10)
+        listener.close()
+
+
+def test_a_signed_event_passes_and_a_forged_one_never_arrives(app_db):
+    factory, owner = app_db
+    add_test_members(owner.kw["bind"])
+    with owner() as s:
+        bind_org(s, ORG)
+        s.get(Member, ANA).role = "owner"
+        s.commit()
+    client = client_for(factory, Keys(), **ENV)
+    payments = Gateway()
+    client.app.dependency_overrides[get_payments] = lambda: payments
+    assert client.post("/billing/checkout", headers=bearer()).status_code == 200
+    payments.subscriptions["sub_1"] = "active"
+
+    with _behind_the_gateway(client.app, {"STRIPE_WEBHOOK_SECRET": SECRET}) as (base, arrived):
+        url = f"{base}/webhooks/stripe"
 
         obj = {"id": "sub_1", "customer": "cus_1", "metadata": {"org_id": ORG}, "note": "訂單 é"}
         event = {"id": "evt_1", "object": "event", "type": "customer.subscription.updated"}
@@ -122,10 +143,33 @@ def test_a_signed_event_passes_and_a_forged_one_never_arrives(app_db):
         with factory() as s:
             bind_org(s, ORG)
             assert [e.event_id for e in s.scalars(select(StripeEvent))] == ["evt_1"]
-    finally:
-        if front is not None:
-            front.terminate()
-            front.wait(timeout=20)
-        api.should_exit = True
-        serving.join(timeout=10)
-        listener.close()
+
+
+def test_a_signed_form_passes_and_is_stored(app_db):
+    factory, owner = app_db
+    add_test_members(owner.kw["bind"])
+    client = client_for(factory, Keys(), GATEWAY_FORM_SECRET=FORM_SECRET, FORM_ORG_ID=ORG)
+    client.app.dependency_overrides[get_clock] = lambda: lambda: datetime.now(UTC)
+    env = {"GATEWAY_FORM_SECRET": FORM_SECRET, "GATEWAY_FORM_UPSTREAM_PATH": "/intake/form"}
+    payload = json.dumps(
+        {"id": "f1", "email": "maria.lopez@example.com", "message": "訂單 é"}, ensure_ascii=False
+    ).encode()
+    with _behind_the_gateway(client.app, env) as (base, arrived):
+
+        def post(secret: str) -> httpx.Response:
+            timestamp = str(int(time.time()))
+            headers = {
+                "X-Form-Timestamp": timestamp,
+                "X-Form-Signature": form.signed(secret, timestamp, payload),
+                "Content-Type": "application/json",
+            }
+            return httpx.post(f"{base}/webhooks/form", content=payload, headers=headers, trust_env=False)
+
+        assert post("x" * 40).status_code == 400
+        assert arrived == []
+        accepted = post(FORM_SECRET)
+        assert (accepted.status_code, accepted.json()) == (200, {"result": "stored"})
+        assert arrived == ["/intake/form"]
+    with owner() as s:
+        bind_org(s, ORG)
+        assert [m.body for m in s.scalars(select(Message))] == ["訂單 é"]

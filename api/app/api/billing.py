@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from app.api.body import read_capped
 from app.api.deps import ClockDep, Reviewer, ReviewerDep, SessionDep, SettingsDep
 from app.config import Settings
 from app.domain.billing import can_checkout, has_room, is_pro
@@ -135,15 +136,6 @@ def portal(
     return RedirectOut(url=url)
 
 
-async def _read_capped(request: Request) -> bytes:
-    body = bytearray()
-    async for piece in request.stream():
-        body += piece
-        if len(body) > MAX_WEBHOOK_BYTES:
-            raise HTTPException(413, "too large")
-    return bytes(body)
-
-
 @router.post("/webhook")
 async def webhook(
     request: Request,
@@ -156,7 +148,7 @@ async def webhook(
     200 makes Stripe send it again."""
     if payments is None:
         raise HTTPException(503, NOT_CONFIGURED)
-    payload = await _read_capped(request)
+    payload = await read_capped(request, MAX_WEBHOOK_BYTES)
     try:
         event = verify_event(payload, request.headers.get("stripe-signature"), settings.stripe_webhook_secret)
     except BadWebhook as exc:

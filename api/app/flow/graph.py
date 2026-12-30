@@ -251,7 +251,9 @@ def build_graph(deps: FlowDeps, audit: AuditBuffer, claimed_at: datetime | None 
         found_passages = deps.kb.search(
             msg.org_id, f"{msg.subject}\n{msg.body}", deps.kb_k, on_call=audit_embedding
         )
-        found_memories = deps.memory.recall(msg.org_id, msg.sender, deps.memory_k)
+        # An unverified address gets no memory: it could be a customer's, typed by a stranger.
+        verified = msg.source == "email"
+        found_memories = deps.memory.recall(msg.org_id, msg.sender, deps.memory_k) if verified else []
         # Ids are cited and stored unmasked in audit refs: drop any that is not a slug or UUID, so
         # one bad id can never make the audit write (and with it the whole run's trail) fail.
         passages = [p for p in found_passages if is_valid_ref_id(p.id)]

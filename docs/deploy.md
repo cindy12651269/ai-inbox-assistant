@@ -327,3 +327,12 @@ A group that is only half set stops the start, naming the missing settings. Cert
 | `OUTLOOK_TOKEN_PATH` | no (`api/.secrets/outlook_token.json`) | Where the sign-in's token is kept, mode 0600 |
 
 The registration must accept personal Microsoft accounts, allow public client flows, and have the delegated permissions `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`. Then run `python -m app.cli.outlook_auth` once and type the code it shows.
+
+### Web form (`POST /intake/form`)
+
+| Setting | Needed | Meaning |
+|---|---|---|
+| `GATEWAY_FORM_SECRET` | with `FORM_ORG_ID` | At least 32 characters; the same value the gateway checks |
+| `FORM_ORG_ID` | with `GATEWAY_FORM_SECRET` | The org that gets the messages; it must have its `orgs` row |
+
+Set both or neither: **the API does not start with only one**, so an `.env` that gave the gateway a `GATEWAY_FORM_SECRET` now needs `FORM_ORG_ID` too. To send forms through the gateway, set `GATEWAY_FORM_UPSTREAM_PATH=/intake/form` ([signing example](../gateway/README.md)).

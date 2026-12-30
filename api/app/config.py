@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.domain.ids import is_valid_org_id
 from app.domain.notify import valid_base_url, valid_webhook_url
 
 # One LLM call never needs more than an hour; a bigger value is a typo (and would overflow the claim
@@ -75,6 +76,10 @@ class Settings:
     # The app registration's id (not a secret) and where the sign-in's token is kept.
     outlook_client_id: str | None = None
     outlook_token_path: Path = DEFAULT_OUTLOOK_TOKEN_PATH
+    # The web form webhook (ADR 0032). The secret is the gateway's too; the org is never taken
+    # from a request. Both or neither.
+    form_secret: str | None = field(default=None, repr=False)
+    form_org_id: str | None = None
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -112,6 +117,7 @@ class Settings:
         secret = _env(env, "DEMO_SECRET")
         if demo_mode and len(secret or "") < MIN_SECRET_CHARS:
             raise ValueError(f"DEMO_MODE=true needs DEMO_SECRET of at least {MIN_SECRET_CHARS} characters")
+        form_secret, form_org_id = _form(env)
         mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
@@ -144,6 +150,8 @@ class Settings:
             llm_max_output_tokens=max_output or None,
             llm_reasoning_effort=_choice(env, "LLM_REASONING_EFFORT", ("", "low", "medium", "high"), "")
             or None,
+            form_secret=form_secret,
+            form_org_id=form_org_id,
             demo_mode=demo_mode,
             demo_secret=secret,
             demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
@@ -243,6 +251,20 @@ def _outlook_client_id(env: dict[str, str], *, required: bool) -> str | None:
     if value is None and (required or _env(env, "OUTLOOK_TOKEN_PATH")):
         raise ValueError("the Outlook settings are incomplete: set OUTLOOK_CLIENT_ID")
     return value
+
+
+def _form(env: dict[str, str]) -> tuple[str | None, str | None]:
+    secret, org_id = _env(env, "GATEWAY_FORM_SECRET"), _env(env, "FORM_ORG_ID")
+    if secret is None and org_id is None:
+        return None, None
+    if secret is None or org_id is None:
+        missing = "GATEWAY_FORM_SECRET" if secret is None else "FORM_ORG_ID"
+        raise ValueError(f"the form settings are incomplete: set {missing}")
+    if len(secret) < MIN_SECRET_CHARS:
+        raise ValueError(f"GATEWAY_FORM_SECRET must be at least {MIN_SECRET_CHARS} characters")
+    if not is_valid_org_id(org_id):
+        raise ValueError("FORM_ORG_ID must be a lowercase slug or a UUID")
+    return secret, org_id
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:

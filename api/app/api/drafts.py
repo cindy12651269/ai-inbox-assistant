@@ -68,6 +68,7 @@ class MessageOut(BaseModel):
     body: str
     received_at: datetime
     thread_id: str
+    source: str  # "email", or "form": such a message can never be answered from here
 
 
 class DraftSummary(BaseModel):
@@ -166,6 +167,7 @@ def _detail(draft: DraftRecord, message: Message) -> DraftDetail:
             body=message.body,
             received_at=utc(message.received_at),
             thread_id=message.thread_id,
+            source=message.source,
         ),
     )
 
