@@ -255,3 +255,8 @@ Verifiers for our own form scheme, Twilio, Vapi and QuickBooks, each off until c
 ### 2026-12-30 — 2.7 part 4: web forms and dedup
 
 `POST /intake/form` stores a signed web form once, however often it arrives: by its id, and by the same text from the same sender within 10 minutes; 5 an hour per sender and 60 per org ([ADR 0032](../decisions/0032-mailbox-identity.md), settings in [deploy.md](../deploy.md#mailboxes-local-only)). Form messages are never sent to and have no contact memory. No migration, no new dependency. Tests: `test_intake.py` (with parallel submissions on Postgres as `inbox_app`), shared signature vectors for the API and the gateway, and a form through the gateway.
+
+### 2026-12-30 — 2.7 follow-up: IMAP downloads, Outlook drafts
+
+An IMAP fetch downloads only the messages that are not stored yet (the worker fetches every 60 s). Outlook deletes the unsent draft when `/send` is definitely refused, and asks for the attachment `id` it reads. `.env.example` lists the new setting names.
+

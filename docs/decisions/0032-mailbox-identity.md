@@ -18,6 +18,7 @@ There is one configured provider per process, and until now `send_draft` never c
 
 - **Standard library only** (`imaplib`, `smtplib`, `email`). Certificates and host names are always verified, with no setting to turn that off.
 - **`provider_id` is `UIDVALIDITY.UID`.** A server that resets UIDVALIDITY changes every id, so for IMAP a message that has a Message-ID is also known by sender, Message-ID, subject and body. Without a Message-ID it is stored.
+- **Only new ids are downloaded.** The fetch lists the UIDs, asks which are stored, ends that transaction, and downloads the rest; a message whose storing failed is therefore offered again. A message skipped by the content rule has no row under its new id, so it is downloaded again on each fetch until it leaves the window.
 - **`thread_id` is the thread's first Message-ID** (`References`, else `In-Reply-To`, else its own; hashed if over 255). A reply names that root and its parent.
 - **A refusal is certain only if the server said so before or about the message:** anything up to and including an unanswered `DATA`, or an explicit 4xx/5xx after the body, is `send_failed`. A lost connection, a timeout or an unreadable reply at or after `DATA` is `send_unknown`.
 - **The Sent copy is ours to save**, after the server accepted the message, unless the server saved it itself. A failure to save it never turns a sent message into an error.
@@ -31,7 +32,7 @@ There is one configured provider per process, and until now `send_draft` never c
 - **The id is immutable.** With `Prefer: IdType="ImmutableId"` an item's id does not change when it moves between folders of one mailbox, so the draft's id is the sent message's id ([Microsoft Learn](https://learn.microsoft.com/en-us/graph/outlook-immutable-id)). The Sent copy may appear a little later, and moving an item to an archive mailbox changes its id.
 - **`find_sent` uses an extended property** that holds our Message-ID. The thread fallback (ADR 0023) filters Sent Items by time and matches `conversationId` itself.
 - **Recipients are set, not inherited:** the draft gets the stored sender as its only recipient, with cc and bcc cleared.
-- **Failures:** anything before `/send` is `send_failed`, after one try to delete the unsent draft. On `/send`, 4xx but 408 is `send_failed`; anything else is `send_unknown`. `/send` is never retried; reads retry a 429 up to 3 times.
+- **Failures:** anything before `/send` is `send_failed`, and so is a 4xx of `/send` but 408; in both the unsent draft gets one try at deletion. Anything else is `send_unknown`, and the draft is never deleted then. `/send` is never retried; reads retry a 429 up to 3 times.
 - **Nothing secret is logged:** no token, device code or Graph error body. Errors carry a status or Microsoft's short error code.
 - **Not tried against Microsoft.** #34 registers the app and must check: the sign-in, the property lookup, the immutable id after a send, and that the reply stays in its thread.
 
