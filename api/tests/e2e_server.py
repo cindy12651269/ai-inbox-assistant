@@ -14,6 +14,7 @@ Two calls on the stand-in's port steer what a browser cannot:
 
     POST /test/fail-next  {"mode": "rejected" | "timeout_not_sent" | "timeout_after_send"}
     POST /test/advance    {"seconds": 700}     (negative goes back)
+    POST /test/microsoft  {"email": "owner@example.com" | null}
 
 Stripe is a stand-in too (tests/e2e_stripe.py), with made-up keys. These stand for what a person
 does on Stripe's pages, and send the API the signed webhooks Stripe would:
@@ -24,6 +25,8 @@ does on Stripe's pages, and send the API the signed webhooks Stripe would:
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import threading
@@ -31,7 +34,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import uvicorn
 from sqlalchemy.engine import make_url
@@ -61,6 +64,11 @@ USERS = {
 
 PASSWORDS = dict.fromkeys(USERS, PASSWORD)
 
+# "Sign in with Microsoft": who Microsoft says it is (None: an account Supabase refuses), and the
+# codes given out, each with its PKCE challenge.
+MICROSOFT: dict[str, str | None] = {"email": "owner@example.com"}
+CODES: dict[str, tuple[str, str]] = {}
+
 
 class Clock:
     offset = datetime.now(UTC).replace(hour=12, minute=0) - datetime.now(UTC)
@@ -86,8 +94,26 @@ def session(email: str) -> dict:
 
 
 class Auth(BaseHTTPRequestHandler):
-    """The four calls the web app makes: sign-up (with "Confirm email" off), password sign-in,
-    refresh and sign-out. And the two that steer a test."""
+    """The calls the web app makes: sign-up (with "Confirm email" off), password sign-in, refresh,
+    sign-out, and the two of an OAuth sign-in with PKCE. And those that steer a test."""
+
+    def do_GET(self) -> None:
+        url = urlsplit(self.path)
+        query = {name: values[0] for name, values in parse_qs(url.query).items()}
+        if url.path != "/auth/v1/authorize" or query.get("provider") != "azure":
+            return self.answer(404)
+        if query.get("code_challenge_method") != "s256" or "redirect_to" not in query:
+            return self.answer(400)
+        email = MICROSOFT["email"]
+        if email is None:
+            back = {"error": "access_denied", "error_code": "signup_disabled"}
+        else:
+            back = {"code": uuid.uuid4().hex}
+            CODES[back["code"]] = (query["code_challenge"], email)
+        self.send_response(302)
+        self.send_header("Location", f"{query['redirect_to']}?{urlencode(back)}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_POST(self) -> None:
         url = urlsplit(self.path)
@@ -100,6 +126,9 @@ class Auth(BaseHTTPRequestHandler):
             if body.get("mode") not in FAILURE_MODES[:3]:  # not the one that kills the process
                 return self.answer(422)
             providers._fake().fail_next = body["mode"]
+            return self.answer(204)
+        if url.path == "/test/microsoft":
+            MICROSOFT["email"] = body.get("email")
             return self.answer(204)
         if url.path == "/test/stripe/pay":
             stripe_stand_in.pay(body["session"])
@@ -117,7 +146,12 @@ class Auth(BaseHTTPRequestHandler):
             return self.answer(200, session(email))
         if url.path != "/auth/v1/token":
             return self.answer(404)
-        if parse_qs(url.query).get("grant_type") == ["refresh_token"]:
+        if parse_qs(url.query).get("grant_type") == ["pkce"]:
+            challenge, email = CODES.pop(str(body.get("auth_code")), ("", None))  # used once
+            digest = hashlib.sha256(str(body.get("code_verifier")).encode()).digest()
+            if base64.urlsafe_b64encode(digest).decode().rstrip("=") != challenge:
+                email = None
+        elif parse_qs(url.query).get("grant_type") == ["refresh_token"]:
             email = str(body.get("refresh_token", "")).removeprefix("e2e:")
         else:
             email = body.get("email")

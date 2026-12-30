@@ -132,6 +132,38 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" http:
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/drafts                                    # 401
 ```
 
+## 8. Sign in with Microsoft (needs a Microsoft directory)
+
+Optional and off by default ([ADR 0033](decisions/0033-microsoft-sign-in.md)). Registering an app needs a Microsoft directory; signing up for Azure to get one asks for a payment card. These steps have not been run yet, and menu names may differ.
+
+Keep Supabase sign-ups **off** and Confirm email **on** throughout.
+
+1. Entra admin center → App registrations → New registration. Supported accounts: **Personal Microsoft accounts only**. Redirect URI, platform **Web**: `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. API permissions, delegated: `openid`, `email`, `profile`. Token configuration or Manifest: add the optional claims `email` and `xms_edov` ([Supabase's guide](https://supabase.com/docs/guides/auth/social-login/auth-azure)). **Do this before step 4**: without `xms_edov`, Supabase treats any address as verified.
+3. Certificates & secrets → New client secret, 6 months. Copy its **Value**. Note the date: sign-in stops when it expires.
+4. Supabase → Authentication → Sign In / Providers → Azure: the client id, the secret value, and the tenant URL `https://login.microsoftonline.com/consumers`.
+5. Supabase → Authentication → URL Configuration → Redirect URLs: add exactly `http://localhost:3000/auth/callback`.
+6. In `web/.env.local`: `MICROSOFT_SIGN_IN=true` and `APP_ORIGIN=http://localhost:3000`. Open the site at that same address.
+
+### The first sign-in: a throwaway user only
+
+**Never use the reviewer user or your own address for it.** A first sign-in links the Microsoft account to the Supabase user with the same email.
+
+1. Make a new, free Outlook.com account for testing.
+2. Supabase → Authentication → Users: add a user with that address, confirmed. Copy its UID.
+3. With the local API running (`local_web`), give it an org with no data:
+   ```bash
+   cd api && MIGRATION_DATABASE_URL=postgresql+psycopg://inbox:inbox@127.0.0.1:5432/inbox_web \
+     .venv/bin/python -m app.cli.create_org --org throwaway --user-id <UID> --role owner
+   ```
+4. In a private window, open `/sign-in`, press **Sign in with Microsoft** and use the new account. You should see an empty inbox of `throwaway`.
+5. Read what Supabase stored (SQL Editor):
+   ```sql
+   select identity_data from auth.identities where user_id = '<UID>' and provider = 'azure';
+   ```
+   `xms_edov` must be there (expected under `custom_claims`) and true. **If it is missing, turn the Azure provider off** and review the design again before any other sign-in.
+6. Then check a refusal: a Microsoft account with no Supabase user gets the one "did not work" message and no session.
+
 ## Cold start
 
 Measured once on the live demo (2026-12-14, after a night idle; Render and Neon both in Oregon), from the first request:
@@ -255,6 +287,8 @@ npm ci && npm run dev
 
 ### 3. Turn Supabase sign-ups on
 
+If the Azure provider is set up (section 8), **first turn the Azure provider off**: with Confirm email off, Supabase links a Microsoft sign-in to a user by email even when the address is unverified.
+
 Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** on and, under the Email provider, **Confirm email** off. Save.
 
 ### 4. Sign up and see 50
@@ -299,7 +333,8 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 
 1. Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** off and save.
 2. <http://localhost:3000/sign-up> now says that sign-up is turned off.
-3. Optional: delete the two test users under Authentication → Users. Stop terminals 1 to 3 with Ctrl+C and close them, which forgets the keys.
+3. If the Azure provider is set up: turn **Confirm email on first, then the provider**.
+4. Optional: delete the two test users under Authentication → Users. Stop terminals 1 to 3 with Ctrl+C and close them, which forgets the keys.
 
 ## Mailboxes (local only)
 

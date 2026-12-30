@@ -47,6 +47,11 @@ export async function cancelSubscription(customer: string) {
   await steer("/test/stripe/cancel", { customer });
 }
 
+/** Who Microsoft says is signing in next; null: an account that Supabase refuses. */
+export async function microsoftAccount(email: string | null) {
+  await steer("/test/microsoft", { email });
+}
+
 async function steer(path: string, body: object) {
   const response = await fetch(STAND_IN + path, { method: "POST", body: JSON.stringify(body) });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);

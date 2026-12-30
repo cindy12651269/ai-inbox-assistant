@@ -32,3 +32,24 @@ function role(key: string): string | undefined {
     return undefined;
   }
 }
+
+/** The "Sign in with Microsoft" button and its two routes (ADR 0033). Off unless asked for. */
+export function microsoftSignInOn(env: Record<string, string | undefined> = process.env) {
+  return env.MICROSOFT_SIGN_IN?.trim().toLowerCase() === "true";
+}
+
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/** This site's own address, for the way back from Microsoft. From the setting only, never from the
+ * request's `Host` header. */
+export function appOrigin(env: Record<string, string | undefined> = process.env): string {
+  const value = env.APP_ORIGIN?.trim();
+  const url = value && URL.canParse(value) ? new URL(value) : null;
+  const bare = url && url.pathname === "/" && !url.search && !url.hash;
+  const safe =
+    url?.protocol === "https:" || (url?.protocol === "http:" && LOCAL_HOSTS.includes(url.hostname));
+  if (!url || !bare || !safe || url.username || url.password) {
+    throw new Error("APP_ORIGIN must be this site's https:// address (http only for localhost), with no path");
+  }
+  return url.origin;
+}

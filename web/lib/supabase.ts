@@ -13,12 +13,31 @@ export const sessionCookieOptions = () => ({
 
 export const isSessionCookie = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
 
+/** The PKCE verifiers of a sign-in under way. `isSessionCookie` does not match them. */
+export const isVerifierCookie = (name: string) => /^sb-.+-code-verifier(\.\d+)?$/.test(name);
+
 /** A client for one request. Never share one: it holds that request's session. */
 export function supabaseClient(methods: CookieMethodsServer) {
   const { url, key } = supabaseConfig();
   return createServerClient(url, key, {
     cookieOptions: sessionCookieOptions(),
     cookies: methods,
+  });
+}
+
+/** For the two routes of "Sign in with Microsoft". It does not see the session that is already
+ * there: a client that does loads it, and may refresh it, remove it or print Supabase's error.
+ * `written` collects the names of the cookies it set. */
+export async function signInClient(written = new Set<string>()) {
+  const store = await cookies();
+  return supabaseClient({
+    getAll: () => store.getAll().filter(({ name }) => !isSessionCookie(name)),
+    setAll: (list) => {
+      for (const { name, value, options } of list) {
+        store.set(name, value, options);
+        if (value) written.add(name);
+      }
+    },
   });
 }
 

@@ -30,7 +30,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
-| 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | this PR (template) | In progress: see below |
+| 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | #181, this PR | In progress: see below |
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
 | 2.20 README case study and demo walkthrough | #73 | #103 | Done |
 | 2.21 Public demo app | #83 | #86, #87, this PR | Done |
@@ -274,3 +274,7 @@ An IMAP fetch downloads only the messages that are not stored yet (the worker fe
 ### 2026-12-30 — 2.18b part: Azure template
 
 `infra/azure/` (Terraform, [ADR 0034](../decisions/0034-azure-template.md)): the API on Container Apps, PostgreSQL Flexible Server with no public address, and a migration job. CI runs `fmt`, `init -backend=false` and `validate`; nothing is applied. The job's script was run by hand with the API image against a local Postgres whose admin was neither superuser nor BYPASSRLS. No application code and no migration. Part of #34.
+
+### 2026-12-30 — 2.18b part: Sign in with Microsoft
+
+A button on the sign-in page, off by default, with a start route and a callback ([ADR 0033](../decisions/0033-microsoft-sign-in.md), setup in [deploy.md](../deploy.md#8-sign-in-with-microsoft-needs-a-microsoft-directory)). Settings: `MICROSOFT_SIGN_IN`, `APP_ORIGIN`. The billing hand test now turns the Azure provider off before Confirm email. Tests in `web/tests/microsoft.test.ts` and two browser tests against the stand-in. No API change and no migration. Not run against Microsoft. Part of #34.

@@ -26,7 +26,11 @@ Settings go in `web/.env.local` (never committed):
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`. Never a secret or `service_role` key. |
 
-All three are read on the server only.
+| `MICROSOFT_SIGN_IN` | `true` shows "Sign in with Microsoft". Unset: no button, and its routes answer 404 |
+| `APP_ORIGIN` | This site's address as you open it, e.g. `http://localhost:3000`. Needed with the button; https except for localhost |
+
+All are read on the server only. The last two need the setup in
+[deploy.md](../docs/deploy.md#8-sign-in-with-microsoft-needs-a-microsoft-directory).
 
 ## Run it
 

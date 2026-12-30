@@ -5,9 +5,14 @@ const isSignedOutPage = (path: string) => path === "/sign-in" || path === "/sign
  * the reviewer somewhere else. */
 export function safeNextPath(value: unknown): string {
   if (typeof value !== "string" || !value.startsWith("/")) return "/";
+  if (!URL.canParse(value, BASE)) return "/";
   const url = new URL(value, BASE);
   const path = url.pathname + url.search;
-  const elsewhere = url.origin !== BASE || path.startsWith("//") || isSignedOutPage(url.pathname);
+  const elsewhere =
+    url.origin !== BASE ||
+    path.startsWith("//") ||
+    isSignedOutPage(url.pathname) ||
+    url.pathname.startsWith("/auth/"); // the sign-in's own routes
   return elsewhere ? "/" : path;
 }
 
