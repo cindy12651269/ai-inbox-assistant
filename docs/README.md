@@ -33,6 +33,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0013](decisions/0013-reopen-and-download.md) | Reopen and document download |
 | [0014](decisions/0014-knowledge-base-storage.md) | Knowledge base storage and embeddings |
 | [0015](decisions/0015-public-demo.md) | Public demo: limits, and expiry that deletes audit rows |
+| [0033](decisions/0033-microsoft-sign-in.md) | Sign in with Microsoft |
 | [0034](decisions/0034-azure-template.md) | The Azure template |
 
 ## How tracking works

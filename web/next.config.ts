@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // `next dev` prints request URLs, and this one holds a one-time sign-in code.
+  logging: { incomingRequests: { ignore: [/\/auth\/callback/, /[?&]code=/] } },
   async headers() {
     return [
       {

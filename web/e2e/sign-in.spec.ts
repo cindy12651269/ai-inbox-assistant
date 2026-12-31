@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { OWNER, signIn, STRANGER } from "./helpers";
+import { microsoftAccount, OWNER, signIn, STRANGER } from "./helpers";
 
 test("sign in, keep a session scripts cannot read, sign out", async ({ page, context }) => {
   await page.goto("/");
@@ -36,4 +36,23 @@ test("the page after sign-in is never on another site", async ({ page }) => {
   await signIn(page);
   await expect(page.getByText("Local test org · owner")).toBeVisible();
   expect(new URL(page.url()).host).toBe("127.0.0.1:3100");
+});
+
+test("sign in with Microsoft, through the stand-in", async ({ page, context }) => {
+  await page.goto("/sign-in?next=%2Fusage");
+  await page.getByRole("link", { name: "Sign in with Microsoft" }).click();
+  await expect(page).toHaveURL("/usage");
+  await expect(page.getByText("Local test org · owner")).toBeVisible();
+  const names = (await context.cookies()).map((c) => c.name);
+  expect(names.filter((n) => n.includes("code-verifier") || n === "ms-next")).toEqual([]);
+});
+
+test("a refused Microsoft account gets one message and no session", async ({ page, context }) => {
+  await microsoftAccount(null);
+  await page.goto("/sign-in");
+  await page.getByRole("link", { name: "Sign in with Microsoft" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "did not work" })).toBeVisible();
+  await expect(page).toHaveURL("/sign-in?error=microsoft");
+  expect((await context.cookies()).filter((c) => c.name.startsWith("sb-"))).toEqual([]);
+  await microsoftAccount("owner@example.com");
 });
