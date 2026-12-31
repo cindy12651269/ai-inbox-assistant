@@ -29,7 +29,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
-| 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
+| 2.18 AWS Terraform template in infra/ (not applied) | #33 | this PR | Done (validated, not applied) |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | #181, this PR | In progress: see below |
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
 | 2.20 README case study and demo walkthrough | #73 | #103 | Done |
@@ -298,3 +298,7 @@ A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a
 ### 2026-12-31 — 2.12: Claude provider
 
 `LLM_PROVIDER=anthropic` joins `openai`, `ollama` and `baseline`, with the same interface and schema validation; `llm.call` rows now record the provider ([ADR 0037](../decisions/0037-llm-provider-switch.md); README has the switch and the self-hosted setup). No migration. Tests: `test_llm_contract.py` (every provider, mocked transports), `test_llm_providers.py`, `test_architecture.py`. Never run against the Claude API.
+
+### 2026-12-31 — 2.18: AWS template
+
+`infra/aws/` (Terraform, [ADR 0038](../decisions/0038-aws-template.md)): the API on ECS Fargate behind an HTTPS load balancer, RDS PostgreSQL 16 in private subnets, and a one-off migration task. CI's `terraform` job now checks both folders; nothing is applied and no AWS account exists. Costs and deployment notes are in `infra/README.md`. No application code and no migration.
