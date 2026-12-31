@@ -345,6 +345,8 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 
 `python -m app.cli.worker --org ORG --send-queued` sends the replies that reviewers sent in quiet hours or at the frequency limit, when they are due ([ADR 0035](decisions/0035-consent-and-send-rules.md)). It is off by default and **sends real mail** with a real `MAIL_PROVIDER`. It stops at the start if the token may not send. Without it, queued replies expire 24 hours after they were due. To go back below migration `0016`, stop the worker and cancel the queued replies first: the downgrade refuses while there are any.
 
+To go back below migration `0017`, export or clear the `name`, `phone` and `last_interaction_on` of all contacts first: the downgrade refuses while any is set ([ADR 0036](decisions/0036-csv-contact-import.md)). The code before `0017` runs on the new schema, so reverting the code alone needs no downgrade.
+
 ### IMAP and SMTP
 
 | Setting | Needed | Meaning |
