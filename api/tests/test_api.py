@@ -84,6 +84,7 @@ ENDPOINTS = [
     ("post", "/drafts/{id}/edit", {"expected_version": 1, "body": "x"}),
     ("post", "/drafts/{id}/reject", {"expected_version": 1, "reason": "no"}),
     ("post", "/drafts/{id}/send", {"expected_version": 1}),
+    ("post", "/drafts/{id}/cancel-send", {"request_id": "e2e0a11c-0000-4000-8000-00000000000a"}),
     ("post", "/drafts/{id}/reconcile", None),
     ("post", "/drafts/{id}/resolve-send", {"expected_version": 1, "outcome": "sent"}),
 ]
@@ -313,3 +314,46 @@ def test_invalid_unicode_is_a_4xx(client, path, body):  # noqa: F811
         path.format(id=uuid.uuid4()), content=body, headers={**H, "Content-Type": "application/json"}
     )
     assert 400 <= response.status_code < 500, response.text
+
+
+# --- queued sends (task 2.9) ----------------------------------------------------------------
+
+
+@pytest.fixture
+def night(client):
+    now = [NOW.replace(hour=22)]
+    app.dependency_overrides[deps.get_clock] = lambda: lambda: now[0]
+    return now
+
+
+def test_a_send_at_night_is_202_queued_shown_and_cancelled(client, session, provider, night):
+    draft = add_draft(session)
+    client.post(f"/drafts/{draft.id}/approve", headers=H, json={"expected_version": 1})
+    assert client.get(f"/drafts/{draft.id}", headers=H).json()["queued_send"] is None
+    r = client.post(f"/drafts/{draft.id}/send", headers=H, json={"expected_version": 2})
+    assert r.status_code == 202 and r.json()["outcome"] == "queued"
+    queued = r.json()["draft"]["queued_send"]
+    assert queued["state"] == "queued" and queued["due_at"] == r.json()["retry_at"]
+    assert "requested_by" not in queued
+
+    for later, state in ((timedelta(hours=11), "overdue"), (timedelta(days=2), "expired")):
+        night[0] = NOW.replace(hour=22) + later
+        assert client.get(f"/drafts/{draft.id}", headers=H).json()["queued_send"]["state"] == state
+
+    url = f"/drafts/{draft.id}/cancel-send"
+    assert client.post(url, headers=H, json={"request_id": str(draft.id)}).status_code == 409
+    r = client.post(url, headers=H, json={"request_id": queued["request_id"]})
+    assert r.status_code == 200 and r.json()["outcome"] == "cancelled"
+    assert r.json()["draft"]["queued_send"] is None and r.json()["draft"]["status"] == "approved"
+    assert client.post(url, headers=H, json={"request_id": queued["request_id"]}).status_code == 409
+    assert provider.sent == []
+
+
+def test_a_request_left_on_a_sent_draft_is_not_shown(client, session, night):
+    draft = add_draft(session)
+    client.post(f"/drafts/{draft.id}/approve", headers=H, json={"expected_version": 1})
+    client.post(f"/drafts/{draft.id}/send", headers=H, json={"expected_version": 2})
+    d = reload(session, draft.id)
+    d.status, d.version = "sent", d.version + 2
+    session.commit()
+    assert client.get(f"/drafts/{draft.id}", headers=H).json()["queued_send"] is None

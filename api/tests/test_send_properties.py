@@ -1,14 +1,16 @@
 """Property-based test of the review and send layer (ADR 0007).
 
 Hypothesis runs random sequences of approve / edit / reject / send (and retry) / reconcile /
-resolve / consent changes / clock moves / provider failures and crashes / body tampering against
-one org with two drafts to the same contact. After every step it checks:
+resolve / cancel / dispatch of queued sends / consent changes / clock moves / provider failures and
+crashes / body tampering against one org with two drafts to the same contact. After every step it checks:
 
 (A) Every message the provider accepted belongs to a draft a reviewer approved (or edited), was
     claimed by a reviewer, and its body hashes to the approved hash.
 (B) The provider accepted at most one message per draft.
 (C) No message left while the contact lacked email consent, had opted out, was in quiet hours or
     over the frequency limit. A deferral never sends and never yields `send_failed`.
+(E) The dispatcher sends only what a reviewer's press queued, that was not cancelled or replaced, and
+    before it expired. No request survives a change of the draft for long enough to be sent.
 
 The fake provider's search index lags by a random amount below the send lease: the assumption
 under which `resolve-send(not_sent)` is safe (ADR 0007).
@@ -16,6 +18,7 @@ under which `resolve-send(not_sent)` is safe (ADR 0007).
 
 from __future__ import annotations
 
+import uuid
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -26,18 +29,24 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, ru
 from sqlalchemy import select, update
 
 from app.db.base import Base
-from app.db.models import AuditLog, Contact, DraftRecord
+from app.db.models import AuditLog, Contact, DraftRecord, Member, Org
+from app.db.session import make_sessionmaker
 from app.domain.consent import SendPolicy
 from app.domain.drafts import body_hash
 from app.domain.guardrail import check_draft
 from app.domain.mail import OutboundMessage
+from app.domain.send_queue import EXPIRY
 from app.domain.triage import Category
 from app.mail.fake import FAILURE_MODES, FakeMailProvider, SimulatedCrash
+from app.send import queue as send_queue
 from app.send import service as send
+from app.send.dispatch import Dispatcher
 from app.services import review
 from tests.conftest import _sqlite_engine, new_session
-from tests.factories import ORG, REVIEWER, SENDER, add_draft
+from tests.factories import ORG, SENDER, add_draft
 
+ANA = uuid.UUID("e2e0a11c-0000-4000-8000-00000000000a")
+REVIEWER = f"reviewer:{ANA}"
 START = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
 LEASE = timedelta(minutes=10)
 POLICY = SendPolicy()  # quiet 21:00-08:00, at most 2 sends per 7 days
@@ -82,7 +91,22 @@ class SendMachine(RuleBasedStateMachine):
         self.consent, self.opted_out = True, False
         self.other_mailbox_sends = 0
         self.captures: list[Capture] = []
+        self.wanted: dict = {}  # draft id -> expiry of the request that counts
+        self.dispatching = False
+        self.unasked = 0
+        self.dispatcher = Dispatcher(
+            make_sessionmaker(self.engine),
+            self.provider,
+            org_id=ORG,
+            policy=POLICY,
+            now=self.clock,
+            clock=lambda: self.clock.now.timestamp(),
+            log=lambda _line: None,
+        )
         with new_session(self.engine) as s:
+            s.add(Org(org_id=ORG, name="Acme"))
+            s.flush()
+            s.add(Member(user_id=ANA, org_id=ORG, role="reviewer"))
             self.ids = [
                 add_draft(s).id,
                 add_draft(s, body="We will call you tomorrow.", flags=["commitment"]).id,
@@ -99,6 +123,9 @@ class SendMachine(RuleBasedStateMachine):
 
     def _capture(self, message: OutboundMessage) -> None:
         self.other_mailbox_sends += self.provider.mailbox != FakeMailProvider.mailbox
+        if self.dispatching:
+            wanted = self.wanted.pop(self._draft_of(message), None)
+            self.unasked += wanted is None or self.clock.now >= wanted
         self.captures.append(Capture(message, self.clock.now, self.consent, self.opted_out))
 
     def _draft(self, s, i: int) -> DraftRecord:
@@ -203,9 +230,54 @@ class SendMachine(RuleBasedStateMachine):
                 # Blocked or queued: nothing sent, status untouched (so never newly send_failed).
                 assert self._draft(s, i).status == status_before
                 assert len(self.captures) == before
+                self.wanted.pop(self.ids[i], None)
+                if result.outcome == send.QUEUED:
+                    self.wanted[self.ids[i]] = result.retry_at + EXPIRY
             assert not (stale and len(self.captures) > before)
 
         self._run(go)
+
+    @rule(i=st.integers(0, 1))
+    def cancel(self, i: int) -> None:
+        def go(s):
+            request_id = self._draft(s, i).send_request_id or uuid.uuid4()
+            send_queue.cancel(s, org_id=ORG, draft_id=self.ids[i], request_id=request_id, reviewer=REVIEWER)
+            self.wanted.pop(self.ids[i], None)
+
+        self._run(go)
+
+    @rule()
+    def dispatch(self) -> None:
+        self.dispatching = True
+        try:
+            self.dispatcher.tick()
+        except SimulatedCrash:
+            pass  # the worker "died" after the provider accepted the message
+        finally:
+            self.dispatching = False
+
+    @rule(i=st.integers(0, 1), late=st.sampled_from([0, 0, 0, 30 * 60]), cancelled=st.booleans())
+    def overnight(self, i: int, late: int, cancelled: bool) -> None:
+        """Approved and sent at night, then the worker comes by in the morning, or too late."""
+        self.approve(i, True)
+        minutes = (22 - self.clock.now.hour) % 24 * 60
+        self.advance_clock(minutes)
+        self._send(i, False)
+        if cancelled:
+            self.cancel(i)
+        self.advance_clock(10 * 60 + 60 + late)
+        self.dispatch()
+
+    @rule(i=st.integers(0, 1))
+    def claimed_by_old_code(self, i: int) -> None:
+        """Code from before migration 0016 moves the draft on and leaves the request where it is."""
+        with new_session(self.engine) as s:
+            s.execute(
+                update(DraftRecord)
+                .where(DraftRecord.id == self.ids[i], DraftRecord.send_request_id.is_not(None))
+                .values(version=DraftRecord.version + 1)
+            )
+            s.commit()
 
     @rule(i=st.integers(0, 1))
     def reconcile(self, i: int) -> None:
@@ -327,6 +399,10 @@ class SendMachine(RuleBasedStateMachine):
     @invariant()
     def d_nothing_leaves_through_another_mailbox(self) -> None:
         assert self.other_mailbox_sends == 0
+
+    @invariant()
+    def e_the_dispatcher_sends_only_what_was_asked_for(self) -> None:
+        assert self.unasked == 0
 
     @invariant()
     def b_at_most_one_send_per_draft(self) -> None:

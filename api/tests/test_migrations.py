@@ -15,6 +15,7 @@ from alembic.config import Config  # noqa: E402
 from alembic.migration import MigrationContext  # noqa: E402
 from alembic.script import ScriptDirectory  # noqa: E402
 from sqlalchemy import create_engine, inspect, text  # noqa: E402
+from sqlalchemy.exc import IntegrityError  # noqa: E402
 
 from app.db import models  # noqa: E402,F401
 from app.db.base import Base  # noqa: E402
@@ -352,4 +353,63 @@ def test_0014_downgrade_refuses_while_billing_rows_exist_and_changes_nothing(tmp
         conn.execute(text("DELETE FROM subscriptions"))
     command.downgrade(cfg, "0013")
     assert "usage" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
+QUEUED = (
+    "UPDATE drafts SET send_not_before = '2026-12-08', send_request_id = '{}', send_requested_by = 'r',"
+    " send_requested_at = '2026-12-07', send_request_hash = 'h', send_request_version = 1,"
+    " send_expires_at = '2026-12-09'"
+).format("0" * 32)
+
+
+def _at_0016(tmp_path, before: str = ""):
+    url = f"sqlite:///{tmp_path / 'q.db'}"
+    cfg = _config(url)
+    command.upgrade(cfg, "0003")
+    engine = create_engine(url)
+    _seed_0003(engine)
+    command.upgrade(cfg, "0015")
+    if before:
+        with engine.begin() as conn:
+            conn.execute(text(before))
+    command.upgrade(cfg, "0016")
+    return cfg, engine
+
+
+def test_0016_makes_no_request_out_of_an_old_deferral(tmp_path):
+    _, engine = _at_0016(tmp_path, "UPDATE drafts SET status = 'approved', send_not_before = '2026-12-08'")
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT * FROM drafts")).mappings().one()
+    assert row["send_not_before"] is not None
+    assert [row[c] for c in models.SEND_REQUEST_COLUMNS] == [None] * 6
+    engine.dispose()
+
+
+def test_0016_refuses_half_a_request_and_lets_old_code_claim(tmp_path):
+    _, engine = _at_0016(tmp_path)
+    for column in models.SEND_REQUEST_COLUMNS:
+        with engine.begin() as conn:
+            conn.execute(text(QUEUED))
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(f"UPDATE drafts SET {column} = NULL"))
+    with engine.begin() as conn:  # what the claim before 0016 writes: it does not know the columns
+        old = "UPDATE drafts SET status = 'sending', version = version + 1, send_not_before = NULL"
+        assert conn.execute(text(old)).rowcount == 1
+    engine.dispose()
+
+
+def test_0016_downgrade_refuses_while_a_send_is_queued(tmp_path):
+    cfg, engine = _at_0016(tmp_path)
+    with engine.begin() as conn:
+        conn.execute(text(QUEUED))
+    before = _schema(engine)
+    with pytest.raises(RuntimeError, match="1 sends are queued"):
+        command.downgrade(cfg, "0015")
+    assert _schema(engine) == before
+    with engine.begin() as conn:
+        nulls = ", ".join(f"{c} = NULL" for c in models.SEND_REQUEST_COLUMNS)
+        conn.execute(text(f"UPDATE drafts SET {nulls}"))
+    command.downgrade(cfg, "0015")
+    assert "send_request_id" not in _schema(engine)["drafts"]
     engine.dispose()

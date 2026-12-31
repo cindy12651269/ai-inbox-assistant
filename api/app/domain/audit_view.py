@@ -31,7 +31,8 @@ def _flag(value: Any) -> bool:
 
 
 _KINDS: dict[Callable[[Any], bool], str] = {
-    _word: "from_status to_status status draft_status category urgency outcome result step stage",
+    _word: "from_status to_status status draft_status category urgency outcome result step stage "
+    "dispatched_by",
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
@@ -39,7 +40,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "updated "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
     ),
-    _flag: "valid auto_send_allowed outcome_stored applied",
+    _flag: "valid auto_send_allowed outcome_stored applied request_cleared",
 }
 _CHECKS = {key: check for check, keys in _KINDS.items() for key in keys.split()}
 
@@ -66,13 +67,17 @@ _ALLOWED: dict[str, str] = {
     "draft.approve": f"{_TRANSITION} guardrail_flags",
     "draft.edit": f"{_TRANSITION} guardrail_flags new_flags",
     "draft.reject": _TRANSITION,
-    "send.claim": f"{_TRANSITION} attempt",
+    "send.claim": f"{_TRANSITION} attempt dispatched_by",
     "send.success": f"{_TRANSITION} attempt outcome_stored",
     "send.failed": f"{_TRANSITION} attempt outcome_stored",
     "send.unknown": f"{_TRANSITION} attempt outcome_stored",
     "send.refused": _TRANSITION,
-    "send.blocked": f"{_TRANSITION} attempt outcome_stored stage",
-    "send.deferred": _TRANSITION,
+    "send.blocked": f"{_TRANSITION} attempt outcome_stored stage request_cleared",
+    "send.queued": "status version",
+    "send.deferred": "status version",
+    "send.cancelled": "version",
+    "send.expired": "status version",
+    "send.request_void": "version",
     "send.reconcile": f"{_TRANSITION} attempt result",
     "send.reconciled": f"{_TRANSITION} attempt",
     "send.reconcile_fallback": "result candidates similar",
