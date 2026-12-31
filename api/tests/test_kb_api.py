@@ -106,7 +106,14 @@ def test_the_api_needs_a_signed_in_member(world):
     assert client.post("/kb/documents", content=b"x").status_code == 401
 
 
-def call_raw(app, headers: dict[str, str], pieces: int, size: int = 65_536) -> tuple[int, int]:
+def call_raw(
+    app,
+    headers: dict[str, str],
+    pieces: int,
+    size: int = 65_536,
+    path: str = "/kb/documents",
+    query: bytes = b"",
+) -> tuple[int, int]:
     """(status, pieces of the body that were asked for), sent without a Content-Length."""
     asked, statuses = 0, []
     scope = {
@@ -115,9 +122,9 @@ def call_raw(app, headers: dict[str, str], pieces: int, size: int = 65_536) -> t
         "http_version": "1.1",
         "method": "POST",
         "scheme": "http",
-        "path": "/kb/documents",
-        "raw_path": b"/kb/documents",
-        "query_string": b"",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": query,
         "root_path": "",
         "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
         "client": ("127.0.0.1", 1),
