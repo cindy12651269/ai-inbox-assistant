@@ -1,7 +1,8 @@
 """Review API (task 1.5): list and read drafts, approve, edit-and-approve, reject, send, reconcile.
 
 Every endpoint needs the signed-in reviewer (see `deps.get_reviewer`) and is scoped to its org:
-another org's draft is 404. Approval never sends; only POST /drafts/{id}/send does.
+another org's draft is 404. Approval never sends; only POST /drafts/{id}/send does, at once or, in
+quiet hours or at the frequency limit, by queueing the request for the worker (ADR 0035).
 """
 
 from __future__ import annotations
@@ -21,7 +22,9 @@ from app.db.models import DraftRecord, Message
 from app.domain.drafts import MAX_REJECTION_REASON, DraftStatus
 from app.domain.guardrail import MAX_BODY_CHARS
 from app.domain.memory import MAX_TEXT as MAX_MEMORY_TEXT
+from app.domain.send_queue import queue_state
 from app.domain.sending import reply_subject
+from app.send import queue as send_queue
 from app.send import service as send_service
 from app.services import review
 from app.services.review import utc
@@ -56,6 +59,10 @@ class SendIn(_In):
     expected_version: int = Field(ge=1)
 
 
+class CancelSendIn(_In):
+    request_id: uuid.UUID  # what the reviewer saw: a newer request is not cancelled by mistake
+
+
 class ResolveIn(_In):
     expected_version: int = Field(ge=1)
     outcome: Literal["sent", "not_sent"]
@@ -83,6 +90,16 @@ class DraftSummary(BaseModel):
     created_at: datetime
 
 
+class QueuedSend(BaseModel):
+    """A send that waits for the worker. The API cannot tell whether one is running."""
+
+    request_id: uuid.UUID
+    requested_at: datetime
+    due_at: datetime
+    expires_at: datetime
+    state: Literal["queued", "overdue", "expired"]
+
+
 class DraftDetail(BaseModel):
     id: uuid.UUID
     status: str
@@ -105,6 +122,7 @@ class DraftDetail(BaseModel):
     send_attempts: int
     send_claimed_at: datetime | None
     send_not_before: datetime | None
+    queued_send: QueuedSend | None
     sent_at: datetime | None
     provider_message_id: str | None
     send_error: str | None
@@ -130,7 +148,22 @@ class SendOut(BaseModel):
     draft: DraftDetail
 
 
-def _detail(draft: DraftRecord, message: Message) -> DraftDetail:
+def _queued(draft: DraftRecord, now: datetime | None) -> QueuedSend | None:
+    request = send_queue.live_request(draft)
+    if request is None or now is None:
+        return None
+    due = utc(draft.send_not_before)
+    return QueuedSend(
+        request_id=request.id,
+        requested_at=request.requested_at,
+        due_at=due,
+        expires_at=request.expires_at,
+        state=queue_state(due, request.expires_at, now),
+    )
+
+
+def _detail(draft: DraftRecord, message: Message, now: datetime | None = None) -> DraftDetail:
+    """`now` is for the state of a queued send. The demo gives none: it queues nothing."""
     return DraftDetail(
         id=draft.id,
         status=draft.status,
@@ -155,6 +188,7 @@ def _detail(draft: DraftRecord, message: Message) -> DraftDetail:
         send_attempts=draft.send_attempts,
         send_claimed_at=utc(draft.send_claimed_at),
         send_not_before=utc(draft.send_not_before),
+        queued_send=_queued(draft, now),
         sent_at=utc(draft.sent_at),
         provider_message_id=draft.provider_message_id,
         send_error=draft.send_error,
@@ -172,8 +206,8 @@ def _detail(draft: DraftRecord, message: Message) -> DraftDetail:
     )
 
 
-def _detail_for(session, draft: DraftRecord) -> DraftDetail:
-    return _detail(draft, review.load_message(session, draft))
+def _detail_for(session, draft: DraftRecord, now: datetime) -> DraftDetail:
+    return _detail(draft, review.load_message(session, draft), now)
 
 
 def _errors(fn):
@@ -239,8 +273,12 @@ def list_drafts(
 
 
 @router.get("/{draft_id}", response_model=DraftDetail)
-def get_draft(draft_id: uuid.UUID, session: SessionDep, reviewer: ReviewerDep) -> DraftDetail:
-    return _errors(lambda: _detail_for(session, review.load_draft(session, reviewer.org_id, draft_id)))
+def get_draft(
+    draft_id: uuid.UUID, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+) -> DraftDetail:
+    return _errors(
+        lambda: _detail_for(session, review.load_draft(session, reviewer.org_id, draft_id), clock())
+    )
 
 
 @router.post("/{draft_id}/approve", response_model=ReviewOut)
@@ -257,7 +295,7 @@ def approve(
             acknowledged_flags=req.acknowledged_flags,
             now=clock(),
         )
-        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft))
+        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
 
     return _errors(run)
 
@@ -278,7 +316,7 @@ def edit(
             now=clock(),
             remember=req.remember,
         )
-        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft))
+        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
 
     return _errors(run)
 
@@ -297,7 +335,7 @@ def reject(
             reason=req.reason,
             now=clock(),
         )
-        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft))
+        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
 
     return _errors(run)
 
@@ -305,19 +343,19 @@ def reject(
 _SEND_STATUS = {
     send_service.SENT: 200,
     send_service.ALREADY_SENT: 200,
-    send_service.DEFERRED: 202,
+    send_service.QUEUED: 202,
     send_service.BLOCKED: 409,
     send_service.FAILED: 502,
     send_service.UNKNOWN: 502,
 }
 
 
-def _send_response(session, result: send_service.SendResult) -> JSONResponse:
+def _send_response(session, result: send_service.SendResult, clock) -> JSONResponse:
     out = SendOut(
         outcome=result.outcome,
         reason=result.reason,
         retry_at=utc(result.retry_at),
-        draft=_detail_for(session, result.draft),
+        draft=_detail_for(session, result.draft, clock()),
     )
     return JSONResponse(out.model_dump(mode="json"), status_code=_SEND_STATUS.get(result.outcome, 200))
 
@@ -336,7 +374,7 @@ def send(
     clock: ClockDep,
     settings: SettingsDep,
 ) -> JSONResponse:
-    """The only way to send. 200 sent, 202 deferred (quiet hours / frequency), 409 blocked or a
+    """The only way to send. 200 sent, 202 queued (quiet hours / frequency), 409 blocked or a
     conflict, 502 when the provider refused (send_failed) or the outcome is unknown."""
 
     def run() -> JSONResponse:
@@ -350,7 +388,26 @@ def send(
             now=clock(),
             deadline_s=settings.send_deadline_s,
         )
-        return _send_response(session, result)
+        return _send_response(session, result, clock)
+
+    return _errors(run)
+
+
+@router.post("/{draft_id}/cancel-send", response_model=SendOut)
+def cancel_send(
+    draft_id: uuid.UUID, req: CancelSendIn, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+) -> SendOut:
+    """Take back a queued send. 409 if it is not queued any more (being sent, sent or changed)."""
+
+    def run() -> SendOut:
+        draft = send_queue.cancel(
+            session,
+            org_id=reviewer.org_id,
+            draft_id=draft_id,
+            request_id=req.request_id,
+            reviewer=reviewer.actor,
+        )
+        return SendOut(outcome="cancelled", draft=_detail_for(session, draft, clock()))
 
     return _errors(run)
 
@@ -378,7 +435,9 @@ def reconcile(
         )
         return JSONResponse(
             SendOut(
-                outcome=result.outcome, reason=result.reason, draft=_detail_for(session, result.draft)
+                outcome=result.outcome,
+                reason=result.reason,
+                draft=_detail_for(session, result.draft, clock()),
             ).model_dump(mode="json")
         )
 
@@ -409,7 +468,9 @@ def resolve_send(
         )
         return JSONResponse(
             SendOut(
-                outcome=result.outcome, reason=result.reason, draft=_detail_for(session, result.draft)
+                outcome=result.outcome,
+                reason=result.reason,
+                draft=_detail_for(session, result.draft, clock()),
             ).model_dump(mode="json")
         )
 

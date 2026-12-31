@@ -7,8 +7,13 @@ const { callApi, revalidatePath } = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({ callApi, problemMessage: (status: number) => `problem ${status}` }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
-import { reconcileDraft, resolveDraft, sendDraft } from "@/app/(app)/drafts/[id]/send-actions";
-import { outcomeText } from "@/lib/send-words";
+import {
+  cancelSend,
+  reconcileDraft,
+  resolveDraft,
+  sendDraft,
+} from "@/app/(app)/drafts/[id]/send-actions";
+import { MAY_LEAVE_LATER, outcomeText, queuedText } from "@/lib/send-words";
 
 const ID = "0b4f1c1e-7d0a-4b2f-9a51-0c6f4f1e2a3b";
 const draft = { id: ID, status: "sending" };
@@ -23,6 +28,7 @@ beforeEach(() => {
 describe("send, reconcile and resolve", () => {
   it.each([
     [() => sendDraft(ID, 2), "send", { expected_version: 2 }],
+    [() => cancelSend(ID, "request-1"), "cancel-send", { request_id: "request-1" }],
     [() => reconcileDraft(ID), "reconcile", undefined],
     [
       () => resolveDraft(ID, 3, "not_sent"),
@@ -39,7 +45,7 @@ describe("send, reconcile and resolve", () => {
   });
 
   it.each([
-    [202, "deferred"],
+    [202, "queued"],
     [409, "blocked"],
     [502, "send_failed"],
     [502, "send_unknown"],
@@ -87,8 +93,21 @@ describe("outcome words", () => {
   });
 
   it("say why and until when", () => {
-    const text = outcomeText("send", "deferred", "quiet_hours", "2026-12-26T08:00:00Z", false);
+    const text = outcomeText("send", "queued", "quiet_hours", "2026-12-26T08:00:00Z", false);
     expect(text).toContain("quiet hours");
     expect(text).toContain("2026-12-26 08:00 UTC");
+  });
+
+  it("say before the confirmation that the reply may leave later", () => {
+    expect(MAY_LEAVE_LATER).toContain("leaves later without asking you again");
+  });
+
+  it("never promise that a queued reply will leave", () => {
+    const at = { request_id: "r", due_at: "2026-12-26T08:00:00Z", expires_at: "2026-12-27T08:00:00Z" };
+    const queued = queuedText({ ...at, state: "queued" });
+    expect(queued).toContain("Queued, will be sent after 2026-12-26 08:00 UTC, if the send worker");
+    expect(queued).toContain("by 2026-12-27 08:00 UTC, it is not sent");
+    expect(queuedText({ ...at, state: "overdue" })).toContain("may not be running");
+    expect(queuedText({ ...at, state: "expired" })).toMatch(/^Not sent/);
   });
 });

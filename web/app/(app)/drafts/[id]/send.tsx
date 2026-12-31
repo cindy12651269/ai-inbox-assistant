@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import {
+  cancelSend,
   reconcileDraft,
   resolveDraft,
   sendDraft,
@@ -11,7 +12,7 @@ import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { signInPath } from "@/lib/next-path";
-import { type Action, outcomeText } from "@/lib/send-words";
+import { type Action, MAY_LEAVE_LATER, outcomeText, queuedText } from "@/lib/send-words";
 import type { DraftDetail } from "@/lib/types";
 
 const SENDABLE = ["approved", "edited", "send_failed"];
@@ -89,12 +90,14 @@ export function SendPanel({
   }
 
   const disabled = pending || stale;
+  const queued = SENDABLE.includes(draft.status) ? draft.queued_send : null;
   return (
     <section aria-label="Sending" className="rounded-md border p-3">
       <h2 className="font-semibold">Sending</h2>
       {draft.status === "sent" && draft.sent_at && (
         <p className="text-sm">Sent {formatTime(draft.sent_at)}.</p>
       )}
+      {queued && <p className="text-sm">{queuedText(queued)}</p>}
       {draft.send_error && (
         <p className="text-sm break-words text-muted-foreground">
           Last error: {draft.send_error}
@@ -130,12 +133,22 @@ export function SendPanel({
                 ? "Real mail: this will reach the recipient."
                 : "Fake mail: nothing leaves this computer."}
             </p>
+            <p>{MAY_LEAVE_LATER}</p>
             <p className="break-all">To: {draft.message.sender}</p>
             <p className="break-words">Subject: {draft.reply_subject}</p>
             <p className="max-h-64 overflow-auto rounded-md border p-2 break-words whitespace-pre-wrap">
               {draft.body}
             </p>
           </Confirm>
+        )}
+        {queued && queued.state !== "expired" && (
+          <Button
+            variant="outline"
+            disabled={disabled}
+            onClick={() => run("cancel", () => cancelSend(draft.id, queued.request_id))}
+          >
+            Cancel the queued send
+          </Button>
         )}
         {(draft.status === "send_unknown" || draft.status === "sending") && (
           <Button

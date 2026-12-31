@@ -3,6 +3,7 @@
 Date: 2026-12-29 · Status: accepted and built (task 2.5, #20)
 
 - **Builds on:** [ADR 0006](0006-triage-hardening.md) (claims), [ADR 0027](0027-billing.md) (the cap)
+- **Amended by:** [ADR 0035](0035-consent-and-send-rules.md) (with `--send-queued` it sends what reviewers queued)
 - **Amends:** [ADR 0019](0019-retries-and-human-fallback.md), for the worker only
 
 ## Context

@@ -1,9 +1,11 @@
 """Keep triaging one org's new messages, and with --fetch keep storing its mail (task 2.5, ADR 0029).
+With --send-queued also send the replies that reviewers queued, when they are due (ADR 0035).
 
 A model outage leaves messages waiting as `new`; they are processed when the model answers again.
-Ctrl-C or SIGTERM stops it after the message in progress; a second one stops it at once.
+Ctrl-C or SIGTERM stops it after the message or send in progress; a second one stops it at once.
 
-Usage: python -m app.cli.worker [--org ORG_ID] [--fetch] [--days N] [--poll S] [--fetch-every S]
+Usage: python -m app.cli.worker [--org ORG_ID] [--fetch] [--send-queued] [--days N] [--poll S]
+       [--fetch-every S]
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.cli.fetch import require_mailbox_setting
 from app.cli.triage import deps_or_exit
@@ -23,6 +25,7 @@ from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.llm.factory import describe
+from app.send.dispatch import Dispatcher
 from app.send.providers import make_provider
 from app.services.ingest import IngestResult, fetch_and_store
 from app.services.worker import FETCH_EVERY_S, POLL_S, Fetch, Worker
@@ -70,6 +73,22 @@ def _mail_fetch(settings: Settings, org_id: str, days: int) -> Fetch:
     return fetch
 
 
+def _dispatcher(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> Dispatcher:
+    """Everything a send needs, or exit now: a worker that cannot send must not look as if it does."""
+    if settings.demo_mode:
+        raise SystemExit("error: --send-queued is refused with DEMO_MODE=true: the demo sends nothing")
+    try:
+        provider = make_provider(settings, require_send=True)
+    except RuntimeError as exc:  # our own words: no token, or one without the send permission
+        raise SystemExit(f"error: --send-queued cannot send: {exc}") from None
+    except Exception as exc:  # a library's: it could name the account
+        raise SystemExit(
+            f"error: --send-queued cannot send: the {settings.mail_provider} mailbox is not ready"
+            f" ({type(exc).__name__})"
+        ) from None
+    return Dispatcher(sessions, provider, org_id=org_id, deadline_s=settings.send_deadline_s, log=_say)
+
+
 def _stop_on_signals(stop: Stop) -> None:
     def handle(signum: int, _frame) -> None:
         stop.set()
@@ -86,6 +105,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--fetch", action="store_true", help="also fetch and store mail from the MAIL_PROVIDER mailbox"
     )
+    parser.add_argument(
+        "--send-queued", action="store_true", help="also send the replies reviewers queued (real mail!)"
+    )
     parser.add_argument("--days", type=int, default=7, help="with --fetch: messages from the last N days")
     parser.add_argument("--poll", type=_seconds, default=POLL_S, help="seconds between looks when idle")
     parser.add_argument("--fetch-every", type=_seconds, default=FETCH_EVERY_S, help="seconds between fetches")
@@ -96,6 +118,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.fetch:
         require_mailbox_setting(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
+    dispatcher = _dispatcher(settings, factory, org_id) if args.send_queued else None
     deps = deps_or_exit(settings, factory)
     try:
         worker = Worker(
@@ -103,6 +126,7 @@ def main(argv: list[str] | None = None) -> None:
             deps,
             org_id=org_id,
             fetch=_mail_fetch(settings, org_id, args.days) if args.fetch else None,
+            dispatch=dispatcher.tick if dispatcher else None,
             poll_s=args.poll,
             fetch_every_s=args.fetch_every,
             log=_say,
@@ -112,7 +136,8 @@ def main(argv: list[str] | None = None) -> None:
     stop = Stop()
     _stop_on_signals(stop)
     _say(describe(deps.llm, settings))
-    _say(f"worker org={org_id} fetch={'on' if args.fetch else 'off'}")
+    sends = f"on mail={settings.mail_provider}" if dispatcher else "off"
+    _say(f"worker org={org_id} fetch={'on' if args.fetch else 'off'} send_queued={sends}")
     worker.run(stop)
     _say("worker stopped")
 

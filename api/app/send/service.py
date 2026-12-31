@@ -6,18 +6,19 @@
                   if find_sent still misses)
 
 Invariants:
-(A) A send starts only from a reviewer's explicit call, on a draft a reviewer approved, whose body
-    still hashes to the approved hash (checked by the domain, the claim's WHERE clause, and again
-    after the claim).
+(A) A send starts only from a reviewer's explicit call, made now or queued (`send.queue`), on a
+    draft a reviewer approved, whose body still hashes to the approved hash (checked by the domain,
+    the claim's WHERE clause, and again after the claim).
 (B) The claim is a conditional UPDATE (`WHERE version = :v AND status = :from`), committed before
     the provider is called: two callers can never both claim. Every attempt carries the same
     Message-ID, and a draft that was ever claimed is looked up with `find_sent` before it is
     claimed again. An ambiguous provider error is `send_unknown`, which is never claimed again
     directly. A crash leaves `sending`, which only reconcile can move on.
 (C) Consent is checked at send time. Missing or revoked consent, or an opt-out, blocks; quiet hours
-    and frequency limits defer (status unchanged, never `send_failed`). Consent and opt-out are read
-    again after the claim, right before the provider call (ADR 0035): revoked by then is
-    `send_failed`, because nothing left. A revocation after that read is not seen.
+    and frequency limits queue the reviewer's request (status unchanged, never `send_failed`): the
+    worker comes back here with it when it is due, and every check runs again. Consent and opt-out
+    are read again after the claim, right before the provider call: revoked by then is `send_failed`,
+    because nothing left. A revocation after that read is not seen.
 (D) A reply leaves, or is looked up, only through the mailbox that received the message
     (`domain.mailbox`, ADR 0032). This is checked before consent, a claim or a lookup.
 
@@ -31,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
@@ -42,6 +43,7 @@ from app.domain.drafts import SENDABLE, Action, DraftStatus, InvalidTransition, 
 from app.domain.mail import MailProvider, OutboundMessage, SendRejected
 from app.domain.mailbox import require_mailbox, same_mailbox
 from app.domain.pii import mask_for_log
+from app.domain.send_queue import SendRequest, new_request
 from app.domain.sending import (
     DEFAULT_SEND_LEASE,
     FOUND,
@@ -53,6 +55,14 @@ from app.domain.sending import (
     reply_subject,
 )
 from app.send.deadline import DeadlineExceeded, call_in_flight, call_with_deadline
+from app.send.queue import (
+    EXPIRED,
+    SYSTEM_DISPATCH,
+    clear_request,
+    request_refs,
+    request_values,
+    update_draft,
+)
 from app.services.review import (
     Conflict,
     InvalidInput,
@@ -68,7 +78,10 @@ SYSTEM_RECONCILE = "system:reconcile"
 SEND_ERROR_MAX = 500
 
 SEND_CHANNEL = Channel.EMAIL  # the only channel with a provider; the rules take any
-SENT, BLOCKED, DEFERRED, FAILED, UNKNOWN = "sent", "blocked", "deferred", "send_failed", "send_unknown"
+SENT, BLOCKED, FAILED, UNKNOWN = "sent", "blocked", "send_failed", "send_unknown"
+# Quiet hours or the frequency limit: queued by a reviewer's request, deferred when that request is
+# dispatched and still may not leave.
+QUEUED, DEFERRED = "queued", "deferred"
 ALREADY_SENT = "already_sent"
 
 
@@ -81,10 +94,14 @@ NOT_SENT_UNPROVABLE = (
 class SendRefused(Conflict):
     """The send was refused before any claim (e.g. the body no longer matches the approval)."""
 
+    def __init__(self, message: str, reason: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
 
 @dataclass(frozen=True)
 class SendResult:
-    outcome: str  # sent, already_sent, blocked, deferred, send_failed, send_unknown
+    outcome: str  # sent, already_sent, blocked, queued, deferred, expired, send_failed, send_unknown
     draft: DraftRecord
     reason: str | None = None
     retry_at: datetime | None = None
@@ -141,7 +158,7 @@ def _require_mailbox(
         refs={**transition_refs(draft, draft.status, draft.status, draft.version), "reason": reason},
     )
     session.commit()
-    raise SendRefused(_REFUSALS[reason])
+    raise SendRefused(_REFUSALS[reason], reason)
 
 
 def _contact(session: Session, org_id: str, address: str) -> Contact | None:
@@ -246,7 +263,7 @@ def _find_ours(
     message = load_message(session, draft)
     # Every caller has checked already; a lookup in another mailbox would prove nothing.
     if (reason := _mailbox_refusal(message, _mailbox_of(provider))) is not None:
-        raise SendRefused(_REFUSALS[reason])
+        raise SendRefused(_REFUSALS[reason], reason)
     found = provider.find_sent(draft.outbound_message_id)
     if found is not None:
         return found, "message_id"
@@ -317,8 +334,13 @@ def send_draft(
     now: datetime,
     policy: SendPolicy | None = None,
     deadline_s: float | None = None,
+    request: SendRequest | None = None,
 ) -> SendResult:
     """Send an approved draft as a reply in its original thread. Triggered only by a reviewer.
+
+    With `request`, the worker is dispatching what that reviewer asked for earlier. The claim still
+    names the reviewer, because the domain lets nobody else claim, and it needs the request to be
+    there unchanged. The other audit rows name `system:dispatch`.
 
     Raises NotFound, Conflict (wrong state, stale version, lost race) or SendRefused (hash
     mismatch). Returns a SendResult for every other outcome. A BaseException from the provider
@@ -328,6 +350,10 @@ def send_draft(
     `send_unknown` and does NOT cancel the provider call: the message may still leave.
     """
     policy = policy or SendPolicy()
+    if request is not None and request.requested_by != reviewer:
+        raise ValueError("a queued send is dispatched for the reviewer who asked for it")
+    actor = reviewer if request is None else SYSTEM_DISPATCH
+    asked = {} if request is None else {**request_refs(request), "dispatched_by": "worker"}
     mailbox = _mailbox_of(provider)
     draft = load_draft(session, org_id, draft_id)
     message = load_message(session, draft)
@@ -337,21 +363,24 @@ def send_draft(
         raise Conflict(f"cannot send a draft that is {draft.status}")
     if draft.version != expected_version:
         raise Conflict(f"draft changed (version {draft.version}, expected {expected_version})")
+    if request is not None and draft.send_request_id != request.id:
+        raise Conflict("this request is not queued any more")
     if draft.approved_body_hash != body_hash(draft.body):
         record(
             session,
-            actor=reviewer,
+            actor=actor,
             action="send.refused",
             entity=_entity(draft),
             refs={
                 **transition_refs(draft, draft.status, draft.status, draft.version),
                 "reason": "hash_mismatch",
+                **asked,
             },
         )
         session.commit()
-        raise SendRefused("the body no longer matches the approved text; review it again")
+        raise SendRefused("the body no longer matches the approved text; review it again", "hash_mismatch")
 
-    _require_mailbox(session, draft, message, mailbox, reviewer)
+    _require_mailbox(session, draft, message, mailbox, actor)
 
     if call_in_flight(draft.outbound_message_id):
         raise Conflict("an earlier send of this draft may still be running; reconcile it first")
@@ -369,34 +398,23 @@ def send_draft(
 
     decision, contact = check_consent(session, org_id, message.sender, now, policy, SEND_CHANNEL)
     if not decision.allowed:
-        refs = _consent_refs(draft, contact, decision)
+        refs = {**_consent_refs(draft, contact, decision), **asked}
         if decision.retry_at is not None:
-            deferred = session.execute(
-                update(DraftRecord)
-                .where(
-                    DraftRecord.id == draft.id,
-                    DraftRecord.org_id == org_id,
-                    DraftRecord.version == expected_version,
-                    DraftRecord.status == draft.status,
-                )
-                .values(send_not_before=decision.retry_at)
-                .execution_options(synchronize_session=False)
-            )
-            if deferred.rowcount != 1:  # claimed meanwhile: that send decides, not this one
-                session.rollback()
-                raise Conflict("draft changed meanwhile; reload it")
-            record(
-                session,
-                actor=reviewer,
-                action="send.deferred",
-                entity=_entity(draft),
-                refs={**refs, "retry_at": decision.retry_at},
-            )
-            session.commit()
-            return SendResult(
-                DEFERRED, load_draft(session, org_id, draft_id), decision.reason, decision.retry_at
-            )
-        record(session, actor=reviewer, action="send.blocked", entity=_entity(draft), refs=refs)
+            if request is None:
+                return _queue(session, draft, reviewer, expected_version, decision, now, refs)
+            return _defer_again(session, draft, request, decision, refs)
+        # Nobody may send this now: a request that was waiting ends too, whoever made it.
+        cleared = clear_request(session, draft, request.id if request else None, *_as_read(expected_version))
+        if request is not None and not cleared:
+            session.rollback()
+            raise Conflict("this request is not queued any more")
+        record(
+            session,
+            actor=actor,
+            action="send.blocked",
+            entity=_entity(draft),
+            refs={**refs, "request_cleared": cleared},
+        )
         session.commit()
         return SendResult(BLOCKED, load_draft(session, org_id, draft_id), decision.reason)
 
@@ -420,7 +438,7 @@ def send_draft(
                 "send_not_before": None,
                 "send_error": None,
             },
-            extra_where=[DraftRecord.approved_body_hash == approved_hash],
+            extra_where=[DraftRecord.approved_body_hash == approved_hash, *_still_queued(request, now)],
         )
     except InvalidTransition as exc:
         raise Conflict(str(exc)) from exc
@@ -437,6 +455,7 @@ def send_draft(
             "contact_id": contact.id if contact else None,
             "attempt": attempt,
             "body_hash": approved_hash,
+            **asked,
         },
     )
     session.commit()
@@ -485,6 +504,91 @@ def send_draft(
     except Exception as exc:
         return _finish(session, draft, UNKNOWN, now, attempt, error=_error_text(exc))
     return _finish(session, draft, SENT, now, attempt, provider_id=provider_id)
+
+
+def _still_queued(request: SendRequest | None, now: datetime) -> list[Any]:
+    """What the claim of a queued send needs on top: that very request, unchanged and not expired."""
+    if request is None:
+        return []
+    return [
+        DraftRecord.send_request_id == request.id,
+        DraftRecord.send_request_version == DraftRecord.version,
+        DraftRecord.send_request_hash == DraftRecord.approved_body_hash,
+        DraftRecord.send_expires_at > now,
+    ]
+
+
+def _as_read(version: int) -> list[Any]:
+    """The draft is still the version that was asked for, and still may be sent."""
+    return [DraftRecord.version == version, DraftRecord.status.in_(SENDABLE)]
+
+
+def _queue(
+    session: Session,
+    draft: DraftRecord,
+    reviewer: str,
+    version: int,
+    decision: Decision,
+    now: datetime,
+    refs: dict[str, Any],
+) -> SendResult:
+    """Keep the reviewer's request for later. It replaces one that was waiting: the newest press of
+    Send is the one that counts."""
+    request = new_request(
+        requested_by=reviewer,
+        now=now,
+        due=decision.retry_at,
+        body_hash=draft.approved_body_hash,
+        version=version,
+    )
+    replaced = draft.send_request_id
+    if not update_draft(session, draft, request_values(request, decision.retry_at), *_as_read(version)):
+        session.rollback()  # claimed meanwhile: that send decides, not this one
+        raise Conflict("draft changed meanwhile; reload it")
+    record(
+        session,
+        actor=reviewer,
+        action="send.queued",
+        entity=_entity(draft),
+        refs={
+            **refs,
+            "request_id": request.id,
+            "replaced_request_id": replaced,
+            "version": version,
+            "retry_at": decision.retry_at,
+            "expires_at": request.expires_at,
+        },
+    )
+    session.commit()
+    fresh = load_draft(session, draft.org_id, draft.id)
+    return SendResult(QUEUED, fresh, decision.reason, decision.retry_at)
+
+
+def _defer_again(
+    session: Session, draft: DraftRecord, request: SendRequest, decision: Decision, refs: dict[str, Any]
+) -> SendResult:
+    """A due request still may not leave. It waits for the new time, or ends now if it would expire
+    before that. Only if it is still the draft's request: a cancel that came first stands."""
+    expires = decision.retry_at >= request.expires_at
+    if expires:
+        written = clear_request(session, draft, request.id, *_as_read(request.version))
+    else:
+        due = {"send_not_before": decision.retry_at}
+        this = DraftRecord.send_request_id == request.id
+        written = update_draft(session, draft, due, this, *_as_read(request.version))
+    if not written:
+        session.rollback()
+        raise Conflict("this request is not queued any more")
+    record(
+        session,
+        actor=SYSTEM_DISPATCH,
+        action="send.expired" if expires else "send.deferred",
+        entity=_entity(draft),
+        refs={**refs, "version": draft.version, "retry_at": decision.retry_at},
+    )
+    session.commit()
+    fresh = load_draft(session, draft.org_id, draft.id)
+    return SendResult(EXPIRED if expires else DEFERRED, fresh, decision.reason, decision.retry_at)
 
 
 def _revoked_after_claim(

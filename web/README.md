@@ -106,7 +106,7 @@ steer fail-next '{"mode":"rejected"}'            # send failed; it can be sent a
 steer fail-next '{"mode":"timeout_after_send"}'  # unknown; Reconcile finds it
 steer fail-next '{"mode":"timeout_not_sent"}'    # unknown; Reconcile does not find it
 steer advance '{"seconds":700}'                  # then "It was not sent" is accepted
-steer advance '{"seconds":36000}'                # 22:00: quiet hours defer (-36000 to go back)
+steer advance '{"seconds":36000}'                # 22:00: quiet hours queue it (-36000 to go back)
 ```
 
 Stripe is a stand-in there too: the Upgrade button leads to Stripe's real address with a made-up id,

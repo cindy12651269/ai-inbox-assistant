@@ -76,14 +76,33 @@ test("a contact without consent is blocked", async ({ page }) => {
   await expect(page.getByText("Draft approved")).toBeVisible();
 });
 
-test("quiet hours defer the send", async ({ page }) => {
+test("quiet hours queue the send, which can be cancelled", async ({ page }) => {
   await approve(page, "Can I get an invoice for my order?");
   await advanceClock(10 * 3600); // 22:00 UTC
   try {
-    await send(page);
+    await page.getByRole("button", { name: "Send…" }).click();
+    await expect(page.getByRole("dialog")).toContainText("leaves later without asking you again");
+    await page.getByRole("button", { name: "Send now" }).click();
     await expect(sending(page).getByRole("status")).toContainText(
-      "Not sent: it is the contact's quiet hours.",
+      "Not sent now: it is the contact's quiet hours. The reply is queued until",
     );
+    await page.reload();
+    await expect(sending(page)).toContainText(/Queued, will be sent after .* 08:00 UTC/);
+    await expect(sending(page)).toContainText("if the send worker is running");
+    await expectAccessible(page);
+
+    // No worker runs here: once it is late, the page says so.
+    await advanceClock(11 * 3600);
+    try {
+      await page.reload();
+      await expect(sending(page)).toContainText("The send worker may not be running.");
+    } finally {
+      await advanceClock(-11 * 3600);
+    }
+    await page.getByRole("button", { name: "Cancel the queued send" }).click();
+    await expect(sending(page).getByRole("status")).toContainText("Cancelled. Nothing was sent");
+    await expect(page.getByRole("button", { name: "Cancel the queued send" })).toHaveCount(0);
+    await expect(page.getByText("Draft approved")).toBeVisible();
   } finally {
     await advanceClock(-10 * 3600);
   }

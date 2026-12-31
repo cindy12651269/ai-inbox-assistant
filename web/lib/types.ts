@@ -96,6 +96,13 @@ export type DraftDetail = {
   reply_subject: string;
   send_error: string | null;
   sent_at: string | null;
+  /** A send that waits for the worker. Whether one is running, nobody can tell from here. */
+  queued_send: {
+    request_id: string;
+    due_at: string;
+    expires_at: string;
+    state: "queued" | "overdue" | "expired";
+  } | null;
   message: {
     id: string;
     sender: string;

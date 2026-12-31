@@ -127,7 +127,7 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 
 **What the send endpoint returns:**
 - 200: sent.
-- 202: deferred (quiet hours or frequency limit; send again after `retry_at`).
+- 202: queued (quiet hours or frequency limit). It leaves after `retry_at` only if a worker with `--send-queued` runs, and expires 24 hours later. `POST /drafts/{id}/cancel-send` takes it back.
 - 409: blocked (no contact, no consent, opted out or an unknown time zone), or the draft changed.
   Consent is read again right before the provider call ([ADR 0035](docs/decisions/0035-consent-and-send-rules.md)).
 - 502: the provider refused (`send_failed`, retryable), or the outcome is unknown (`send_unknown`). An unknown outcome is settled by `POST /drafts/{id}/reconcile` (or `python -m app.cli.reconcile_sends`), or by a human with `POST /drafts/{id}/resolve-send`. Nothing is ever resent blindly.
@@ -166,12 +166,14 @@ synthetic test set, not on the organization's mail. After a new eval recording r
 ```bash
 cd api
 python -m app.cli.worker              # triage `new` messages of DEFAULT_ORG_ID until stopped
+python -m app.cli.worker --send-queued  # and send the replies reviewers queued (real mail with a real MAIL_PROVIDER)
 python -m app.cli.worker --fetch      # and fetch mail every minute (needs a real MAIL_PROVIDER; --org ID, --poll S)
 ```
 
 When the model cannot be reached, times out or rate-limits, messages stay `new`, the worker pauses its model
 calls (5 s, doubling to 5 min) and processes the backlog once a call succeeds. Ctrl-C or SIGTERM stops it
-after the current message. It never approves or sends. Run it for one org per process; it does not read
+after the current message or send. It never approves, and sends only with `--send-queued`, only what a reviewer
+queued ([ADR 0035](docs/decisions/0035-consent-and-send-rules.md)). Run it for one org per process; it does not read
 documents (`app.cli.extract`) and the public demo runs none
 ([ADR 0029](docs/decisions/0029-background-worker.md)).
 
