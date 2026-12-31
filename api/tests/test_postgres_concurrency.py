@@ -18,7 +18,7 @@ from tests.factories import NOW, OTHER_REVIEWER, REVIEWER, add_draft, audit_rows
 from tests.pg import drop_everything, empty_database, needs_postgres
 from tests.test_documents import race_same_files
 from tests.test_extraction_review import race_approve_and_reject, race_same_action
-from tests.test_send_layer import approved, concurrent_sends
+from tests.test_send_layer import REVOCATIONS, approved, between_claim_and_call, concurrent_sends, do_send
 
 pytestmark = needs_postgres
 
@@ -163,3 +163,14 @@ def test_extraction_approve_and_reject_race_on_postgres(pg_engine, monkeypatch, 
 @pytest.mark.parametrize("action", ["approve", "correct", "reject"])
 def test_two_reviewers_doing_the_same_to_an_extraction_on_postgres(pg_engine, monkeypatch, action):
     race_same_action(pg_engine, monkeypatch, action)
+
+
+@pytest.mark.parametrize("reason", REVOCATIONS)
+def test_a_revocation_after_the_claim_is_seen_on_postgres(pg_engine, monkeypatch, reason):
+    provider = FakeMailProvider(messages=[], clock=lambda: NOW)
+    with new_session(pg_engine) as s:
+        draft = approved(s)
+        between_claim_and_call(monkeypatch, pg_engine, REVOCATIONS[reason])
+        result = do_send(s, provider, draft)
+        assert (result.outcome, result.reason) == ("blocked", reason)
+        assert provider.sent == [] and reload(s, draft.id).status == "send_failed"

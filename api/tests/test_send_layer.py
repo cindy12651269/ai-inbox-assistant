@@ -6,7 +6,7 @@ import threading
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import delete, select, update
 
 from app.db.base import Base
 from app.db.models import Contact, DraftRecord
@@ -448,3 +448,106 @@ def test_consents_are_per_org(session, provider):
     draft = approved(session, org_id=OTHER_ORG, contact=False)
     add_contact(session, org_id=ORG)  # same address, other org: no consent for OTHER_ORG
     assert do_send(session, provider, draft).outcome == "blocked"
+
+
+# --- the second consent check, after the claim (task 2.9, ADR 0035) -------------------------
+
+
+def between_claim_and_call(monkeypatch, engine, change):
+    """Run `change` in a session of its own after the claim commits and before the second check."""
+    original, done = send._still_permitted, []
+
+    def changed_first(session, *args):
+        session.commit()  # as the real function does first; SQLite has one writer at a time
+        with new_session(engine) as other:
+            assert other.scalar(select(DraftRecord.status)) == "sending"  # the claim is committed
+            other.execute(change)
+            other.commit()
+        done.append(1)
+        return original(session, *args)
+
+    monkeypatch.setattr(send, "_still_permitted", changed_first)
+    return done
+
+
+REVOCATIONS = {
+    "no_consent:email": update(Contact).values(consents=[]),
+    "opted_out": update(Contact).values(opted_out=True),
+    "no_contact": delete(Contact),
+}
+
+
+@pytest.mark.parametrize("reason", REVOCATIONS)
+def test_consent_revoked_by_another_session_after_the_claim_stops_the_send(file_engine, monkeypatch, reason):
+    provider = FakeMailProvider(messages=[], clock=lambda: NOW)
+    with new_session(file_engine) as s:
+        draft = approved(s)
+        done = between_claim_and_call(monkeypatch, file_engine, REVOCATIONS[reason])
+        result = do_send(s, provider, draft)
+        assert done and provider.sent == []
+        assert (result.outcome, result.reason) == ("blocked", reason)
+        d = reload(s, draft.id)
+        assert (d.status, d.send_error) == ("send_failed", f"consent_revoked: {reason}")
+        [row] = audit_rows(s, "send.blocked")
+        assert row.payload["stage"] == "after_claim" and row.payload["to_status"] == "send_failed"
+        assert row.payload["reason"] == reason.replace(":", "_")
+        assert audit_rows(s, "send.failed") == []
+
+
+def test_after_a_late_revocation_a_reviewer_may_send_again_with_every_check(file_engine, monkeypatch):
+    provider = FakeMailProvider(messages=[], clock=lambda: NOW)
+    with new_session(file_engine) as s:
+        draft = approved(s)
+        with monkeypatch.context() as m:
+            between_claim_and_call(m, file_engine, REVOCATIONS["opted_out"])
+            do_send(s, provider, draft)
+        assert do_send(s, provider, draft).outcome == "blocked"  # still opted out: no new claim
+        assert reload(s, draft.id).send_attempts == 1
+        add_contact(s)
+        assert do_send(s, provider, draft, policy=SendPolicy(max_sends=1)).outcome == "sent"
+        assert len(provider.sent) == 1
+
+
+def test_the_second_check_ignores_quiet_hours_and_frequency(file_engine, monkeypatch):
+    """The draft's own claim would count against a limit of one."""
+    provider = FakeMailProvider(messages=[], clock=lambda: NOW)
+    with new_session(file_engine) as s:
+        draft = approved(s)
+        between_claim_and_call(monkeypatch, file_engine, update(Contact).values(timezone="Asia/Tokyo"))
+        now = NOW.replace(hour=13)  # 22:00 in Tokyo
+        assert do_send(s, provider, draft, now=now, policy=SendPolicy(max_sends=1)).outcome == "sent"
+
+
+def test_no_transaction_is_open_during_the_provider_call(session, provider):
+    draft = approved(session)
+    open_during_call = []
+    provider.on_send = lambda _m: open_during_call.append(session.in_transaction())
+    assert do_send(session, provider, draft).outcome == "sent"
+    assert open_during_call == [False]
+
+
+def test_an_unknown_timezone_blocks_the_send(session, provider):
+    draft = approved(session)
+    add_contact(session, timezone="Mars/Olympus")
+    result = do_send(session, provider, draft)
+    assert (result.outcome, result.reason) == ("blocked", "invalid_timezone")
+    assert provider.sent == [] and reload(session, draft.id).status == "approved"
+
+
+def test_a_deferral_does_not_write_to_a_draft_claimed_meanwhile(file_engine, monkeypatch):
+    provider = FakeMailProvider(messages=[], clock=lambda: NOW)
+    with new_session(file_engine) as s:
+        draft = approved(s)
+        original = send.check_consent
+
+        def claimed_first(session, *args):
+            session.rollback()
+            with new_session(file_engine) as other:
+                other.execute(update(DraftRecord).values(status="sending", version=9))
+                other.commit()
+            return original(session, *args)
+
+        monkeypatch.setattr(send, "check_consent", claimed_first)
+        with pytest.raises(review.Conflict):
+            do_send(s, provider, draft, now=NOW.replace(hour=22))
+        assert reload(s, draft.id).send_not_before is None and audit_rows(s, "send.deferred") == []

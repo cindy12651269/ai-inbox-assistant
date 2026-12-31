@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from enum import StrEnum
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class Channel(StrEnum):
@@ -30,12 +30,24 @@ class SendPolicy:
     max_sends: int = 2
     window: timedelta = timedelta(days=7)
 
+    def __post_init__(self) -> None:
+        if self.max_sends < 1:
+            raise ValueError("max_sends must be at least 1")
+
 
 @dataclass(frozen=True)
 class Decision:
     allowed: bool
     reason: str
     retry_at: datetime | None = None
+
+
+def zone(name: str) -> ZoneInfo | None:
+    """The time zone, or None when the name is empty, malformed or unknown to this machine."""
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a directory, or a name too long
+        return None
 
 
 def _in_quiet_hours(local: time, start: time, end: time) -> bool:
@@ -46,13 +58,26 @@ def _in_quiet_hours(local: time, start: time, end: time) -> bool:
     return local >= start or local < end  # window crosses midnight
 
 
-def _next_allowed(local_now: datetime, policy: SendPolicy) -> datetime:
-    candidate = local_now.replace(
-        hour=policy.quiet_end.hour, minute=policy.quiet_end.minute, second=0, microsecond=0
-    )
-    if candidate <= local_now:
-        candidate += timedelta(days=1)
-    return candidate
+def _after_quiet_hours(at: datetime, tz: ZoneInfo, policy: SendPolicy) -> datetime:
+    """`at` itself, or the end of the quiet hours it falls in. In `at`'s own time zone."""
+    local = at.astimezone(tz)
+    if not _in_quiet_hours(local.time(), policy.quiet_start, policy.quiet_end):
+        return at
+    # Wall-clock arithmetic: across a daylight saving change the end is still quiet_end local time.
+    end = local.replace(hour=policy.quiet_end.hour, minute=policy.quiet_end.minute, second=0, microsecond=0)
+    if end <= local:
+        end += timedelta(days=1)
+    return end.astimezone(at.tzinfo)
+
+
+def may_contact(contact: Contact, channel: Channel) -> Decision:
+    """Consent and opt-out only: no clock, no history. Also asked again right before the provider
+    call, where the draft's own claim would already count against the frequency limit (ADR 0035)."""
+    if contact.opted_out:
+        return Decision(False, "opted_out")
+    if channel not in contact.consents:
+        return Decision(False, f"no_consent:{channel.value}")
+    return Decision(True, "ok")
 
 
 def decide(
@@ -62,25 +87,29 @@ def decide(
     recent_sends: list[datetime],
     policy: SendPolicy | None = None,
 ) -> Decision:
-    """Decide whether a message may go out now. ``now`` and ``recent_sends`` must be timezone-aware."""
+    """Decide whether a message may go out now. ``now`` and ``recent_sends`` must be timezone-aware.
+
+    A refusal with ``retry_at`` is a deferral: by these rules, and if nothing else is sent, the
+    message may go out then. A refusal without one needs a person."""
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     policy = policy or SendPolicy()
 
-    if contact.opted_out:
-        return Decision(False, "opted_out")
-    if channel not in contact.consents:
-        return Decision(False, f"no_consent:{channel.value}")
+    permission = may_contact(contact, channel)
+    if not permission.allowed:
+        return permission
+    tz = zone(contact.timezone)
+    if tz is None:  # quiet hours cannot be known, and guessing could send at night
+        return Decision(False, "invalid_timezone")
 
-    window_start = now - policy.window
-    in_window = [t for t in recent_sends if t >= window_start]
+    in_window = sorted(t for t in recent_sends if t > now - policy.window)
     if len(in_window) >= policy.max_sends:
-        oldest = min(in_window)
-        return Decision(False, "frequency_limit", retry_at=oldest + policy.window)
+        # Room again once all but max_sends - 1 of them have left the window.
+        free_at = in_window[-policy.max_sends] + policy.window
+        return Decision(False, "frequency_limit", retry_at=_after_quiet_hours(free_at, tz, policy))
 
-    local_now = now.astimezone(ZoneInfo(contact.timezone))
-    if _in_quiet_hours(local_now.time(), policy.quiet_start, policy.quiet_end):
-        retry = _next_allowed(local_now, policy).astimezone(now.tzinfo)
-        return Decision(False, "quiet_hours", retry_at=retry)
+    retry_at = _after_quiet_hours(now, tz, policy)
+    if retry_at != now:
+        return Decision(False, "quiet_hours", retry_at=retry_at)
 
     return Decision(True, "ok")

@@ -20,7 +20,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.6 Cache step results in Postgres; the review pause stays the pending draft | #21 | #171, #172, this PR | Done |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | Done |
 | 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
-| 2.9 Consent & send rules enforced at the send layer | #24 | | Todo |
+| 2.9 Consent & send rules enforced at the send layer | #24 | this PR | In progress |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
 | 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | | Todo |
@@ -282,3 +282,7 @@ An IMAP fetch downloads only the messages that are not stored yet (the worker fe
 ### 2026-12-30 — 2.18b part: Sign in with Microsoft
 
 A button on the sign-in page, off by default, with a start route and a callback ([ADR 0033](../decisions/0033-microsoft-sign-in.md), setup in [deploy.md](../deploy.md#8-sign-in-with-microsoft-needs-a-microsoft-directory)). Settings: `MICROSOFT_SIGN_IN`, `APP_ORIGIN`. The billing hand test now turns the Azure provider off before Confirm email. Tests in `web/tests/microsoft.test.ts` and two browser tests against the stand-in. No API change and no migration. Not run against Microsoft. Part of #34.
+
+### 2026-12-31 — 2.9 part 1: rules, a second consent check, the architecture test
+
+Consent and opt-out are read again after the claim, right before the provider call; revoked by then is `send_failed`, reported as blocked ([ADR 0035](../decisions/0035-consent-and-send-rules.md)). An unknown contact time zone blocks instead of crashing the send, and three frequency retry times are corrected. The architecture test now catches aliases, new SDKs, private adapter calls and second senders, with one snippet per bypass. No migration; `tzdata` is a new dependency. Tests: `test_consent.py`, `test_send_layer.py`, `test_architecture.py`, and the revocation race on Postgres in `test_postgres_concurrency.py`. Part of #24.
