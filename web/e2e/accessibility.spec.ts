@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, signIn } from "./helpers";
+import { CONTACTS_CSV, expectAccessible, signIn } from "./helpers";
 
 // Every page, at the desktop width and at 375 px. Nothing is decided here, so the other tests find
 // the data as it was.
@@ -37,6 +37,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expectAccessible(page);
     await follow(page, "Knowledge base");
     await expect(page.getByLabel("Upload a document")).toBeVisible();
+    await expectAccessible(page);
+    await follow(page, "Contacts");
+    await page.getByLabel("Import contacts from a CSV file").setInputFiles(CONTACTS_CSV);
+    await expectAccessible(page);
+    await page.getByRole("button", { name: "Read the file" }).click();
+    await page.getByLabel("Time zone for new contacts").selectOption("Asia/Taipei");
+    await page.getByRole("button", { name: "Preview" }).click(); // writes nothing
+    await expect(page.getByRole("table", { name: "Rows with errors" })).toBeVisible();
     await expectAccessible(page);
     await follow(page, "Usage");
     await expect(page.getByRole("table", { name: "Model calls by day" })).toBeVisible();
