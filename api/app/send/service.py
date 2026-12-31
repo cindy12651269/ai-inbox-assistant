@@ -15,7 +15,9 @@ Invariants:
     claimed again. An ambiguous provider error is `send_unknown`, which is never claimed again
     directly. A crash leaves `sending`, which only reconcile can move on.
 (C) Consent is checked at send time. Missing or revoked consent, or an opt-out, blocks; quiet hours
-    and frequency limits defer (status unchanged, never `send_failed`).
+    and frequency limits defer (status unchanged, never `send_failed`). Consent and opt-out are read
+    again after the claim, right before the provider call (ADR 0035): revoked by then is
+    `send_failed`, because nothing left. A revocation after that read is not seen.
 (D) A reply leaves, or is looked up, only through the mailbox that received the message
     (`domain.mailbox`, ADR 0032). This is checked before consent, a claim or a lookup.
 
@@ -34,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Contact, DraftRecord, Message
-from app.domain.consent import Channel, Decision, SendPolicy, decide
+from app.domain.consent import Channel, Decision, SendPolicy, decide, may_contact
 from app.domain.consent import Contact as ConsentContact
 from app.domain.drafts import SENDABLE, Action, DraftStatus, InvalidTransition, body_hash
 from app.domain.mail import MailProvider, OutboundMessage, SendRejected
@@ -65,6 +67,7 @@ SYSTEM_SEND = "system:send"
 SYSTEM_RECONCILE = "system:reconcile"
 SEND_ERROR_MAX = 500
 
+SEND_CHANNEL = Channel.EMAIL  # the only channel with a provider; the rules take any
 SENT, BLOCKED, DEFERRED, FAILED, UNKNOWN = "sent", "blocked", "deferred", "send_failed", "send_unknown"
 ALREADY_SENT = "already_sent"
 
@@ -152,6 +155,7 @@ def _contact(session: Session, org_id: str, address: str) -> Contact | None:
         select(Contact)
         .where(Contact.org_id == org_id, Contact.email == address.strip().lower())
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
 
@@ -170,20 +174,43 @@ def _recent_sends(session: Session, org_id: str, address: str, since: datetime) 
     return [t for t in times if t is not None and t >= since]
 
 
+def _to_domain(contact_id: uuid.UUID, timezone: str, consents: list[str], opted_out: bool) -> ConsentContact:
+    return ConsentContact(
+        id=str(contact_id),
+        timezone=timezone,
+        consents=frozenset(Channel(c) for c in consents if c in Channel._value2member_map_),
+        opted_out=opted_out,
+    )
+
+
 def check_consent(
-    session: Session, org_id: str, address: str, now: datetime, policy: SendPolicy
+    session: Session, org_id: str, address: str, now: datetime, policy: SendPolicy, channel: Channel
 ) -> tuple[Decision, Contact | None]:
     contact = _contact(session, org_id, address)
     if contact is None:
         return Decision(False, "no_contact"), None
-    domain_contact = ConsentContact(
-        id=str(contact.id),
-        timezone=contact.timezone,
-        consents=frozenset(Channel(c) for c in contact.consents if c in Channel._value2member_map_),
-        opted_out=contact.opted_out,
-    )
+    domain_contact = _to_domain(contact.id, contact.timezone, contact.consents, contact.opted_out)
     recent = _recent_sends(session, org_id, address, now - policy.window)
-    return decide(domain_contact, Channel.EMAIL, now, recent, policy), contact
+    return decide(domain_contact, channel, now, recent, policy), contact
+
+
+def _still_permitted(session: Session, org_id: str, address: str, channel: Channel) -> Decision:
+    """Consent and opt-out as they are now, for the check right before the provider call (ADR 0035).
+
+    Reads columns, not the entity: the session still holds the contact it loaded before the claim,
+    and would hand that back unchanged. The read has a transaction of its own, ended here, so none
+    is open during the provider call. A contact deleted meanwhile has not agreed to anything.
+    """
+    session.commit()
+    row = session.execute(
+        select(Contact.id, Contact.timezone, Contact.consents, Contact.opted_out).where(
+            Contact.org_id == org_id, Contact.email == address.strip().lower()
+        )
+    ).first()
+    session.commit()
+    if row is None:
+        return Decision(False, "no_contact")
+    return may_contact(_to_domain(*row), channel)
 
 
 def _consent_refs(draft: DraftRecord, contact: Contact | None, decision: Decision) -> dict[str, Any]:
@@ -340,16 +367,24 @@ def send_draft(
             session.commit()
             return SendResult(ALREADY_SENT, load_draft(session, org_id, draft_id), "found_before_resend")
 
-    decision, contact = check_consent(session, org_id, message.sender, now, policy)
+    decision, contact = check_consent(session, org_id, message.sender, now, policy, SEND_CHANNEL)
     if not decision.allowed:
         refs = _consent_refs(draft, contact, decision)
         if decision.retry_at is not None:
-            session.execute(
+            deferred = session.execute(
                 update(DraftRecord)
-                .where(DraftRecord.id == draft.id, DraftRecord.org_id == org_id)
+                .where(
+                    DraftRecord.id == draft.id,
+                    DraftRecord.org_id == org_id,
+                    DraftRecord.version == expected_version,
+                    DraftRecord.status == draft.status,
+                )
                 .values(send_not_before=decision.retry_at)
                 .execution_options(synchronize_session=False)
             )
+            if deferred.rowcount != 1:  # claimed meanwhile: that send decides, not this one
+                session.rollback()
+                raise Conflict("draft changed meanwhile; reload it")
             record(
                 session,
                 actor=reviewer,
@@ -410,9 +445,11 @@ def send_draft(
     draft = load_draft(session, org_id, draft_id)
     if body_hash(draft.body) != approved_hash or draft.approved_body_hash != approved_hash:
         return _finish(session, draft, FAILED, now, attempt, error="hash_mismatch_after_claim")
-    # End the read transaction: no transaction (or row lock) is held during the provider call, so
-    # reconcile can act on this draft if the call outlives the lease.
-    session.commit()
+    # This also ends the read transaction: no transaction (or row lock) is held during the provider
+    # call, so reconcile can act on this draft if the call outlives the lease.
+    permission = _still_permitted(session, org_id, message.sender, SEND_CHANNEL)
+    if not permission.allowed:
+        return _revoked_after_claim(session, draft, contact, permission, now, attempt)
 
     outbound = OutboundMessage(
         to=message.sender,
@@ -450,6 +487,29 @@ def send_draft(
     return _finish(session, draft, SENT, now, attempt, provider_id=provider_id)
 
 
+def _revoked_after_claim(
+    session: Session,
+    draft: DraftRecord,
+    contact: Contact | None,
+    permission: Decision,
+    now: datetime,
+    attempt: int,
+) -> SendResult:
+    """Consent went between the claim and the provider call. The provider was never asked, so this is
+    `send_failed` (definitely not sent): a reviewer may send again, with every check."""
+    refs = _consent_refs(draft, contact, permission)
+    done = _finish(
+        session,
+        draft,
+        FAILED,
+        now,
+        attempt,
+        error=f"consent_revoked: {permission.reason}",
+        audit=("send.blocked", {**refs, "stage": "after_claim"}),
+    )
+    return SendResult(BLOCKED, done.draft, permission.reason)
+
+
 _OUTCOME_ACTION = {SENT: Action.CONFIRM_SENT, FAILED: Action.FAIL_SEND, UNKNOWN: Action.MARK_UNKNOWN}
 _OUTCOME_AUDIT = {SENT: "send.success", FAILED: "send.failed", UNKNOWN: "send.unknown"}
 
@@ -463,8 +523,10 @@ def _finish(
     *,
     provider_id: str | None = None,
     error: str | None = None,
+    audit: tuple[str, dict[str, Any]] | None = None,
 ) -> SendResult:
-    """Store the provider's outcome on the draft this call claimed (same attempt, still sending)."""
+    """Store the provider's outcome on the draft this call claimed (same attempt, still sending).
+    `audit` replaces the usual audit action and adds refs, for an outcome of our own making."""
     extra: dict[str, Any] = {"send_error": error}
     if outcome == SENT:
         extra |= {"provider_message_id": provider_id, "sent_at": now}
@@ -478,7 +540,9 @@ def _finish(
         extra=extra,
         extra_where=[DraftRecord.send_attempts == attempt],
     )
+    action, more = audit or (_OUTCOME_AUDIT[outcome], {})
     refs = {
+        **more,
         **transition_refs(draft, DraftStatus.SENDING, DraftStatus(outcome), draft.version + 1),
         "attempt": attempt,
         "outcome_stored": updated is not None,
@@ -508,7 +572,7 @@ def _finish(
     record(
         session,
         actor=SYSTEM_SEND,
-        action=_OUTCOME_AUDIT[outcome],
+        action=action,
         entity=_entity(draft),
         payload=payload or None,
         refs=refs,

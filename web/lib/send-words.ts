@@ -4,6 +4,7 @@ const REASONS: Record<string, string> = {
   "no_consent:email": "this contact has not agreed to email",
   opted_out: "this contact has opted out",
   no_contact: "this sender is not a known contact",
+  invalid_timezone: "this contact's time zone is not valid, so quiet hours cannot be checked",
   quiet_hours: "it is the contact's quiet hours",
   frequency_limit: "this contact has had as many messages as is allowed for now",
 };
