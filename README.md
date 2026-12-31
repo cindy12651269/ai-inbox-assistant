@@ -128,7 +128,8 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 **What the send endpoint returns:**
 - 200: sent.
 - 202: deferred (quiet hours or frequency limit; send again after `retry_at`).
-- 409: blocked (no contact, no consent or opted out), or the draft changed.
+- 409: blocked (no contact, no consent, opted out or an unknown time zone), or the draft changed.
+  Consent is read again right before the provider call ([ADR 0035](docs/decisions/0035-consent-and-send-rules.md)).
 - 502: the provider refused (`send_failed`, retryable), or the outcome is unknown (`send_unknown`). An unknown outcome is settled by `POST /drafts/{id}/reconcile` (or `python -m app.cli.reconcile_sends`), or by a human with `POST /drafts/{id}/resolve-send`. Nothing is ever resent blindly.
 
 `seed_demo` creates one contact per demo sender with email consent, except
