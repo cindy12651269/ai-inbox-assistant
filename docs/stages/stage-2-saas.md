@@ -29,7 +29,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
-| 2.18 AWS Terraform template in infra/ (not applied) | #33 | | Todo |
+| 2.18 AWS Terraform template in infra/ (not applied) | #33 | this PR | Done (validated, not applied) |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | #181, this PR | In progress: see below |
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
 | 2.20 README case study and demo walkthrough | #73 | #103 | Done |
@@ -290,3 +290,7 @@ Consent and opt-out are read again after the claim, right before the provider ca
 ### 2026-12-31 — 2.9 part 2: queued sends
 
 A send pressed in quiet hours or at the frequency limit is queued and leaves later without a second press, through every check again ([ADR 0035](../decisions/0035-consent-and-send-rules.md)). `python -m app.cli.worker --send-queued` sends it, off by default; reviewers can cancel it, and it expires 24 hours after it was due. Migration `0016` adds six nullable columns to `drafts`; grants and policies are unchanged. The page says before the confirmation that the reply may leave later, and after it whether a worker seems to be missing. Tests: `test_send_queue.py` (SQLite, and Postgres as `inbox_app`), the races in `test_postgres_concurrency.py`, `test_send_properties.py`, `test_migrations.py`, `test_api.py` and the browser test in `web/e2e/send.spec.ts`. Not tried with a real mailbox.
+
+### 2026-12-31 — 2.18: AWS template
+
+`infra/aws/` (Terraform, [ADR 0038](../decisions/0038-aws-template.md)): the API on ECS Fargate behind an HTTPS load balancer, RDS PostgreSQL 16 in private subnets, and a one-off migration task. CI's `terraform` job now checks both folders; nothing is applied and no AWS account exists. Costs and deployment notes are in `infra/README.md`. No application code and no migration.
