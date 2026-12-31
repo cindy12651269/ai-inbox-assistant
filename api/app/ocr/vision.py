@@ -113,7 +113,14 @@ class VisionBackend:
             response = self._llm.complete(request)
         except BaseException as exc:  # Ctrl-C too: the call was made
             on_call(
-                ModelCall(self._llm.model[:_NAME_MAX], number, _ms(started), False, error=error_detail(exc))
+                ModelCall(
+                    self._llm.model[:_NAME_MAX],
+                    number,
+                    _ms(started),
+                    False,
+                    error=error_detail(exc),
+                    provider=self._llm.identity.get("provider"),
+                )
             )
             if (known := _known_error(exc)) is not None:
                 raise known from exc
@@ -133,6 +140,7 @@ class VisionBackend:
                 response.output_tokens,
                 response.cost_usd,
                 None if transcript is not None else Unreadable.INVALID_MODEL_OUTPUT.value,
+                self._llm.identity.get("provider"),
             )
         )
         if transcript is None:

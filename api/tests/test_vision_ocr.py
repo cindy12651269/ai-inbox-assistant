@@ -40,6 +40,7 @@ def transcript(*lines, uncertain=()):
 class FakeVisionLLM:
     """Answers one scripted reply per page; an exception is raised instead."""
 
+    identity = {"provider": "scripted"}
     model, is_baseline = "fake-vl", False
 
     def __init__(self, *replies):
@@ -197,6 +198,7 @@ def test_audit_has_the_call_but_no_document_text(session):
     assert row.latency_ms is not None and row.entity == f"document:{doc}"
     assert row.payload == {
         "org_id": "acme",
+        "provider": "scripted",
         "step": "vision_ocr",
         "page": 1,
         "valid": True,

@@ -32,7 +32,7 @@ def _flag(value: Any) -> bool:
 
 _KINDS: dict[Callable[[Any], bool], str] = {
     _word: "from_status to_status status draft_status category urgency outcome result step stage "
-    "dispatched_by",
+    "dispatched_by provider",
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
@@ -50,10 +50,10 @@ _TASK = "urgency"
 
 # action -> the payload keys that are shown
 _ALLOWED: dict[str, str] = {
-    "llm.call": "valid attempt of input_tokens output_tokens",
+    "llm.call": "provider valid attempt of input_tokens output_tokens",
     "embedding.call": "valid inputs",
     "triage.claim": "from_status to_status",
-    "triage.step_reused": "step",
+    "triage.step_reused": "step provider",
     "triage.skipped": "status",
     "triage.capped": "used cap",
     "triage.needs_human": "to_status failures",

@@ -15,9 +15,10 @@ from email.utils import parsedate_to_datetime
 import httpx
 from openai import APIConnectionError, APITimeoutError
 
-from app.llm.base import LLMRateLimited
+from app.llm.base import LLMRateLimited, LLMUnreachable
 
-TRANSIENT = (TimeoutError, httpx.TimeoutException, httpx.ConnectError, APIConnectionError)
+# `TimeoutError` covers `LLMTimeout`.
+TRANSIENT = (TimeoutError, httpx.TimeoutException, httpx.ConnectError, APIConnectionError, LLMUnreachable)
 
 
 def is_transient(exc: BaseException) -> bool:
@@ -25,7 +26,7 @@ def is_transient(exc: BaseException) -> bool:
     return isinstance(exc, TRANSIENT)
 
 
-_UNAVAILABLE = frozenset({429, 502, 503, 504})
+_UNAVAILABLE = frozenset({429, 502, 503, 504, 529})  # 529: the Claude API is overloaded
 
 
 def _response(exc: BaseException):
@@ -35,7 +36,7 @@ def _response(exc: BaseException):
 def is_provider_wide(exc: BaseException) -> bool:
     """True if no message can be at fault: a rate limit, no connection, or a gateway that says the
     service is unavailable. A timeout on a request already sent is not: one long email can cause it."""
-    if isinstance(exc, LLMRateLimited | httpx.ConnectError | httpx.ConnectTimeout):
+    if isinstance(exc, LLMRateLimited | LLMUnreachable | httpx.ConnectError | httpx.ConnectTimeout):
         return True
     if isinstance(exc, APIConnectionError) and not isinstance(exc, APITimeoutError):
         return True
