@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Contact
-from app.domain.consent import Channel
+from app.domain.consent import Channel, zone
 from app.domain.ids import is_valid_org_id
 
 
@@ -29,6 +29,8 @@ def upsert_contact(
     audited: only the contact id). Does not commit."""
     if not is_valid_org_id(org_id):
         raise ValueError("org_id must be a lowercase slug or a UUID")
+    if zone(timezone) is None:  # the send layer would block every message to this contact
+        raise ValueError("timezone must be a known IANA time zone name")
     now = now or datetime.now(UTC)
     address = email.strip().lower()
     contact = session.scalar(select(Contact).where(Contact.org_id == org_id, Contact.email == address))
