@@ -338,7 +338,9 @@ def test_ollama_from_settings():
         {"llm_provider": "openai", "openai_model": "gpt-test"},  # no key
         {"llm_provider": "openai", "openai_api_key": "sk-secret-value"},  # no model
         {"llm_provider": "ollama"},  # no model
-        {"llm_provider": "claude"},  # not offered yet (2.12)
+        {"llm_provider": "claude"},  # the name is "anthropic"
+        {"llm_provider": "anthropic", "anthropic_model": "claude-test"},  # no key
+        {"llm_provider": "anthropic", "anthropic_api_key": "sk-secret-value"},  # no model
     ],
 )
 def test_misconfigured_provider_is_an_error_not_a_silent_baseline(env):
@@ -374,6 +376,7 @@ def test_settings_repr_never_shows_the_api_key():
     ("env", "named"),
     [
         ({"openai_model": "gpt-secret-model"}, ["OPENAI_MODEL"]),
+        ({"anthropic_model": "claude-secret-model"}, ["ANTHROPIC_MODEL"]),
         ({"ollama_model": "llama-secret-model"}, ["OLLAMA_MODEL"]),
         (
             {"openai_model": "gpt-secret-model", "ollama_model": "llama-secret-model"},

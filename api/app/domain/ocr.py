@@ -71,6 +71,7 @@ class ModelCall:
     error: str | None = (
         None  # a type or reason code; for an HTTP error also the status and 200 masked characters
     )
+    provider: str | None = None  # None for a backend that is not an LLM provider
 
     @property
     def total_tokens(self) -> int | None:

@@ -23,7 +23,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
-| 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | | Todo |
+| 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
@@ -290,3 +290,7 @@ Consent and opt-out are read again after the claim, right before the provider ca
 ### 2026-12-31 — 2.9 part 2: queued sends
 
 A send pressed in quiet hours or at the frequency limit is queued and leaves later without a second press, through every check again ([ADR 0035](../decisions/0035-consent-and-send-rules.md)). `python -m app.cli.worker --send-queued` sends it, off by default; reviewers can cancel it, and it expires 24 hours after it was due. Migration `0016` adds six nullable columns to `drafts`; grants and policies are unchanged. The page says before the confirmation that the reply may leave later, and after it whether a worker seems to be missing. Tests: `test_send_queue.py` (SQLite, and Postgres as `inbox_app`), the races in `test_postgres_concurrency.py`, `test_send_properties.py`, `test_migrations.py`, `test_api.py` and the browser test in `web/e2e/send.spec.ts`. Not tried with a real mailbox.
+
+### 2026-12-31 — 2.12: Claude provider
+
+`LLM_PROVIDER=anthropic` joins `openai`, `ollama` and `baseline`, with the same interface and schema validation; `llm.call` rows now record the provider ([ADR 0037](../decisions/0037-llm-provider-switch.md); README has the switch and the self-hosted setup). No migration. Tests: `test_llm_contract.py` (every provider, mocked transports), `test_llm_providers.py`, `test_architecture.py`. Never run against the Claude API.
