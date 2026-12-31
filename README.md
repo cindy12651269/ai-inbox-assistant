@@ -296,18 +296,46 @@ the code never reads `.env` itself). Each CLI prints the LLM it uses before tria
 |---|---|---|
 | `baseline`, or unset with no model setting | nothing | **Offline keyword baseline, not a model.** Keyword rules that answer in the same JSON, for the demo, tests and as the eval baseline. Its drafts and categories are not model results. |
 | `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` | Chat Completions with strict JSON-schema structured outputs. Optional `OPENAI_BASE_URL`. Set `OPENAI_INPUT_USD_PER_MTOK` and `OPENAI_OUTPUT_USD_PER_MTOK` (USD per million tokens) to record cost; without them cost is stored as unknown (null), not zero. |
+| `anthropic` | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Claude Messages API with a JSON-schema structured output; needs a model that supports it. Optional `ANTHROPIC_BASE_URL`, and `ANTHROPIC_INPUT_USD_PER_MTOK` and `ANTHROPIC_OUTPUT_USD_PER_MTOK` to record cost. Not for vision OCR. **Tested with mocked transports only: never run against the Claude API** ([ADR 0037](docs/decisions/0037-llm-provider-switch.md)). |
 | `ollama` | `OLLAMA_MODEL` (triage), `OLLAMA_VISION_MODEL` (vision OCR; no default) | `/api/chat` with a JSON-schema `format`. `OLLAMA_BASE_URL` defaults to `http://localhost:11434`. Cost is recorded as 0 (local hardware). |
 | (any) | `TESSERACT_PSM` | Tesseract page segmentation mode: 3, 4 (default), 6 or 11 ([ADR 0021](docs/decisions/0021-tesseract-psm-4.md)). |
 
-`LLM_TIMEOUT_SECONDS` (default 60) applies to both providers. A provider that is selected but
-missing settings is an error; it never falls back to the baseline silently. So is `OPENAI_MODEL` or
-`OLLAMA_MODEL` set without `LLM_PROVIDER`. Empty or whitespace-only values count as unset, so the
+`LLM_TIMEOUT_SECONDS` (default 60) applies to every provider, and `LLM_REASONING_EFFORT` to `openai` and `anthropic`. A provider that is selected but
+missing settings is an error; it never falls back to the baseline silently. So is `OPENAI_MODEL`,
+`ANTHROPIC_MODEL` or `OLLAMA_MODEL` set without `LLM_PROVIDER`. Empty or whitespace-only values count as unset, so the
 blank keys in `.env.example` give the baseline. When the provider does not report token usage, it
 is stored as unknown (null), never 0. Every call writes an
-`llm.call` audit row with the model the provider reports, its token counts, cost and latency. A call that times out,
+`llm.call` audit row with the provider, the model it reports, its token counts, cost and latency. A call that times out,
 cannot connect or returns invalid JSON is tried up to 3 times ([ADR 0019](docs/decisions/0019-retries-and-human-fallback.md);
 the background worker waits instead on a timeout or connection failure), and every attempt has its own audit row.
 Tests mock all HTTP and block real network access.
+
+To switch, change `LLM_PROVIDER` and that provider's settings, then restart the API and the worker. A
+reply stored for another provider or model is not reused.
+
+#### Running everything self-hosted
+
+No part of triage needs a paid or hosted model:
+
+| Part | Self-hosted choice |
+|---|---|
+| Database | Postgres with pgvector, the `db` service of `docker compose up` |
+| Triage model | `LLM_PROVIDER=ollama`, `OLLAMA_MODEL` |
+| Embeddings | `EMBEDDING_PROVIDER=ollama`, `OLLAMA_EMBEDDING_MODEL` |
+| Documents | Tesseract, or an Ollama vision model (`OLLAMA_VISION_MODEL`) |
+| Mail | `MAIL_PROVIDER=imap` with your own IMAP and SMTP server |
+
+```bash
+ollama pull qwen3-vl:8b && ollama pull nomic-embed-text
+export LLM_PROVIDER=ollama OLLAMA_MODEL=qwen3-vl:8b LLM_TIMEOUT_SECONDS=300
+export EMBEDDING_PROVIDER=ollama OLLAMA_EMBEDDING_MODEL=nomic-embed-text
+```
+
+From the API container, Ollama on the host is not `localhost`: with Docker Desktop set
+`OLLAMA_BASE_URL=http://host.docker.internal:11434` (not tried here).
+
+One part is not covered: **sign-in** for the review API and the web app needs a Supabase project
+(`SUPABASE_URL`, https only). Supabase can be self-hosted, but that has not been tried with this app.
 
 ### Gmail (OAuth test mode)
 

@@ -49,8 +49,8 @@ class Settings:
     google_client_secret: str | None
     gmail_token_path: Path
     default_org_id: str
-    # LLM: LLM_PROVIDER=openai|ollama|baseline. Unset means the offline keyword baseline, unless
-    # OPENAI_MODEL or OLLAMA_MODEL is set (then it is an error: see llm.factory.make_llm).
+    # LLM: LLM_PROVIDER=openai|anthropic|ollama|baseline. Unset means the offline keyword baseline,
+    # unless a provider's model is set (then it is an error: see llm.factory.make_llm).
     llm_provider: str | None = None
     llm_timeout_s: float = 60.0
     openai_api_key: str | None = None
@@ -58,6 +58,11 @@ class Settings:
     openai_base_url: str | None = None
     openai_input_usd_per_mtok: Decimal | None = None
     openai_output_usd_per_mtok: Decimal | None = None
+    anthropic_api_key: str | None = None
+    anthropic_model: str | None = None
+    anthropic_base_url: str | None = None
+    anthropic_input_usd_per_mtok: Decimal | None = None
+    anthropic_output_usd_per_mtok: Decimal | None = None
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str | None = None
     ollama_vision_model: str | None = None  # for app.ocr.vision; no default
@@ -133,6 +138,11 @@ class Settings:
             openai_base_url=_env(env, "OPENAI_BASE_URL"),
             openai_input_usd_per_mtok=_price(env, "OPENAI_INPUT_USD_PER_MTOK"),
             openai_output_usd_per_mtok=_price(env, "OPENAI_OUTPUT_USD_PER_MTOK"),
+            anthropic_api_key=_env(env, "ANTHROPIC_API_KEY"),
+            anthropic_model=_env(env, "ANTHROPIC_MODEL"),
+            anthropic_base_url=_env(env, "ANTHROPIC_BASE_URL"),
+            anthropic_input_usd_per_mtok=_price(env, "ANTHROPIC_INPUT_USD_PER_MTOK"),
+            anthropic_output_usd_per_mtok=_price(env, "ANTHROPIC_OUTPUT_USD_PER_MTOK"),
             ollama_base_url=_env(env, "OLLAMA_BASE_URL") or "http://localhost:11434",
             ollama_model=_env(env, "OLLAMA_MODEL"),
             ollama_vision_model=_env(env, "OLLAMA_VISION_MODEL"),
@@ -174,8 +184,12 @@ class Settings:
     def __repr__(self) -> str:
         # Never print the API key, e.g. in a traceback or a log line.
         # DEMO_SECRET is left out altogether.
-        key = "set" if self.openai_api_key else None
-        return f"Settings(llm_provider={self.llm_provider!r}, openai_api_key={key!r}, ...)"
+        openai_key = "set" if self.openai_api_key else None
+        anthropic_key = "set" if self.anthropic_api_key else None
+        return (
+            f"Settings(llm_provider={self.llm_provider!r}, openai_api_key={openai_key!r}, "
+            f"anthropic_api_key={anthropic_key!r}, ...)"
+        )
 
     def require_database_url(self) -> str:
         if not self.database_url:

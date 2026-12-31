@@ -115,6 +115,7 @@ def record_model_call(session: Session, call: ModelCall, *, entity: str, org_id:
         refs={
             "org_id": org_id,
             "step": "vision_ocr",
+            **({"provider": call.provider} if call.provider else {}),
             "page": call.page,
             "valid": call.valid,
             "input_tokens": call.input_tokens,

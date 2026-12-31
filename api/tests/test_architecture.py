@@ -46,6 +46,7 @@ NETWORK = {
         "ocr/errors.py",
         "ocr/vision.py",
     },
+    "anthropic": {"llm/anthropic_provider.py"},
     "openai": {"llm/openai_provider.py", "llm/transient.py", "ocr/errors.py", "ocr/vision.py"},
     "stripe": {"payments/stripe_gateway.py"},
     "urllib.request": {"auth/tokens.py", "scripts/check_sign_in.py", "scripts/smoke_demo.py"},
