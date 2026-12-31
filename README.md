@@ -144,6 +144,13 @@ environment in `api/.venv` and a Supabase project with a test user. [web/README.
 The browser never calls the API: the Next.js server does, with the reviewer's token
 ([ADR 0026](docs/decisions/0026-server-side-access.md)).
 
+### Contact import (task 2.8)
+
+`/contacts` lets an owner import a CSV file: check which column is which, see a preview with every error, confirm
+that these people agreed to be contacted, import. An import never clears an opt-out, invalid rows are not
+imported, and it stores only what the preview showed ([ADR 0036](docs/decisions/0036-csv-contact-import.md)).
+[`testdata/contacts.csv`](testdata/contacts.csv) is a made-up file to try it with. Not in the public demo.
+
 ### Billing (task 2.3)
 
 A new user signs up, creates an organization and starts on **Free: 50 messages a month**. An owner upgrades to
