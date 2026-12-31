@@ -364,6 +364,43 @@ A group that is only half set stops the start, naming the missing settings. Cert
 
 The registration must accept personal Microsoft accounts, allow public client flows, and have the delegated permissions `Mail.ReadWrite`, `Mail.Send`, `User.Read` and `offline_access`. Then run `python -m app.cli.outlook_auth` once and type the code it shows.
 
+### Live check of the Outlook provider (by hand; needs the app registration)
+
+Not run yet. It checks what [ADR 0032](decisions/0032-mailbox-identity.md) left open. Use a new free Outlook.com account as the mailbox and your own test address as the only other party. **Delete the welcome mails from the Outlook inbox first**, so that only your test message is fetched.
+
+1. From your test address, send the Outlook account a made-up question, e.g. "What are your opening hours?".
+2. In `api/`, type the two values first. Paste each `read` on its own:
+   ```bash
+   read -r "OUTLOOK_CLIENT_ID?client id: " && export OUTLOOK_CLIENT_ID
+   ```
+   ```bash
+   read -r "TEST_ADDRESS?your test address: "
+   ```
+   Then a database of its own, with a test user's UID:
+   ```bash
+   docker compose up -d --wait db
+   docker compose exec db createdb -U inbox inbox_outlook
+   export APP_ENV=development MAIL_PROVIDER=outlook LLM_PROVIDER=baseline EMBEDDING_PROVIDER=baseline
+   export DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_outlook MIGRATION_DATABASE_URL=postgresql://inbox:inbox@localhost:5432/inbox_outlook
+   export SUPABASE_URL=https://<project-ref>.supabase.co
+   alembic upgrade head
+   python -m app.cli.outlook_auth
+   python -m app.cli.create_org --org outlook-check --user-id <UID> --role owner
+   python -m app.cli.outlook_check prepare --org outlook-check --to "$TEST_ADDRESS"
+   python -m app.cli.fetch --org outlook-check
+   uvicorn app.main:app
+   ```
+3. Start the web app (`npm run dev` in `web/`), sign in as that user, approve the draft and send it. Quiet hours defer a send between 21:00 and 08:00 UTC.
+4. In a second terminal in `api/`, with the same two `read` lines and the `export` lines:
+   ```bash
+   python -m app.cli.outlook_check verify --org outlook-check --to "$TEST_ADDRESS"
+   ```
+   Every line should say `PASS`. The Sent copy can take a moment: if the two lines about Sent Items fail, or the first one does, run it again.
+5. In your test mailbox, check by eye that the reply is in the same conversation as your question.
+6. In Outlook, move the sent reply from Sent Items to another folder (not the archive mailbox), then run step 4 again with `--moved`.
+
+The script only reads from Microsoft. It never sends or approves, and prints no address, token or mail text.
+
 ### Web form (`POST /intake/form`)
 
 | Setting | Needed | Meaning |

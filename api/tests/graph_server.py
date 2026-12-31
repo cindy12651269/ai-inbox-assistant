@@ -111,8 +111,20 @@ class Graph:
             files = self.files[unquote(match.group(1))]
             content = next(c for m, c in files if m["id"] == unquote(match.group(2)))
             return httpx.Response(200, content=content)
-        folder = re.fullmatch(r"/me/mailFolders/(inbox|sentitems)/messages", path).group(1)
-        items = list(self.folders[folder].values())
+        if match := re.fullmatch(r"/me/mailFolders/(\w+)", path):
+            return httpx.Response(200, json={"id": f"folder-{match.group(1)}"})
+        if match := re.fullmatch(r"/me/messages/([^/]+)", path):
+            wanted_id = unquote(match.group(1))
+            for name, messages in self.folders.items():
+                if wanted_id in messages:
+                    found = messages[wanted_id] | {"parentFolderId": f"folder-{name}"}
+                    return httpx.Response(200, json=found)
+            return httpx.Response(404)
+        if path == "/me/messages":
+            items = [m for messages in self.folders.values() for m in messages.values()]
+        else:
+            folder = re.fullmatch(r"/me/mailFolders/(inbox|sentitems)/messages", path).group(1)
+            items = list(self.folders[folder].values())
         query = request.url.params
         wanted = query.get("$filter", "")
         if match := re.fullmatch(r"(receivedDateTime|sentDateTime) ge (\S+)", wanted):

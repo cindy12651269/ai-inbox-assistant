@@ -192,12 +192,34 @@ class OutlookProvider:
         return out
 
     def find_sent(self, message_id: str) -> str | None:
+        found = self._with_message_id("/me/mailFolders/sentitems/messages", message_id)
+        return found[0]["id"] if found else None
+
+    def _with_message_id(self, path: str, message_id: str) -> list[dict[str, Any]]:
         matches = (
             f"singleValueExtendedProperties/Any(ep: ep/id eq {_literal(MESSAGE_ID_PROPERTY)} "
             f"and ep/value eq {_literal(message_id)})"
         )
-        found = self._pages("/me/mailFolders/sentitems/messages", {"$filter": matches, "$select": "id"})
-        return found[0]["id"] if found else None
+        return self._pages(path, {"$filter": matches, "$select": "id"})
+
+    # --- reads for the live check (app.cli.outlook_check) ----------------------------------------
+
+    def find_anywhere(self, message_id: str) -> list[str]:
+        """The ids of every message in the mailbox that carries our Message-ID."""
+        return [item["id"] for item in self._with_message_id("/me/messages", message_id)]
+
+    def read_message(self, provider_id: str) -> dict[str, Any] | None:
+        """One message's folder, conversation and recipients; None when the id finds nothing."""
+        fields = "id,parentFolderId,conversationId,toRecipients,ccRecipients,bccRecipients"
+        try:
+            return self._get(f"{GRAPH}{_path(provider_id)}", params={"$select": fields}).json()
+        except GraphError as exc:
+            if exc.status == 404:
+                return None
+            raise
+
+    def sent_folder_id(self) -> str:
+        return self._get(f"{GRAPH}/me/mailFolders/sentitems", params={"$select": "id"}).json()["id"]
 
     def list_sent_in_thread(self, thread_id: str, after: datetime) -> list[SentCandidate]:
         # Filtered by time only: the docs do not promise a filter on conversationId.
