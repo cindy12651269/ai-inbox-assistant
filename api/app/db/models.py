@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -161,13 +162,17 @@ class DraftRecord(Base):
 
 
 class Contact(Base):
-    """Who may be contacted on which channel. The send layer's consent source until 2.8 / 2.9.
+    """Who may be contacted on which channel: the send layer's consent source.
 
-    No row for a recipient means no consent: sending to them is blocked.
+    No row for a recipient means no consent: sending to them is blocked. Email, name, phone and last
+    interaction are personal data. The last three come from the CSV import only (ADR 0036).
     """
 
     __tablename__ = "contacts"
-    __table_args__ = (UniqueConstraint("org_id", "email", name="uq_contacts_org_email"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "email", name="uq_contacts_org_email"),
+        CheckConstraint("substr(phone, 1, 1) = '+' AND length(phone) BETWEEN 9 AND 16", name="phone_e164"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[str] = mapped_column(String(64), index=True)
@@ -175,6 +180,9 @@ class Contact(Base):
     timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
     consents: Mapped[list[str]] = mapped_column(JSONType, default=list)  # domain.consent.Channel values
     opted_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    name: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(16))  # E.164
+    last_interaction_on: Mapped[date | None] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

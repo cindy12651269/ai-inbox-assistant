@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from enum import StrEnum
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from functools import lru_cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 
 class Channel(StrEnum):
@@ -48,6 +49,14 @@ def zone(name: str) -> ZoneInfo | None:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a directory, or a name too long
         return None
+
+
+@lru_cache(maxsize=1)
+def zone_names() -> frozenset[str]:
+    """Every exact IANA name. `zone` opens a file by name, so where file names ignore case it takes
+    "asia/taipei", which then fails on Linux: names from people are checked against this list. The two
+    left out are not places: "localtime" is whatever this machine is set to."""
+    return frozenset(available_timezones() - {"localtime", "Factory"})
 
 
 def _in_quiet_hours(local: time, start: time, end: time) -> bool:

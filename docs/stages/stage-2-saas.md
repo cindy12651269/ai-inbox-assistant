@@ -19,7 +19,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
 | 2.6 Cache step results in Postgres; the review pause stays the pending draft | #21 | #171, #172, this PR | Done |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | Done |
-| 2.8 CSV contact import with column mapping and preview | #23 | | Todo |
+| 2.8 CSV contact import with column mapping and preview | #23 | this PR | In progress |
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
@@ -302,3 +302,7 @@ A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a
 ### 2026-12-31 — 2.18: AWS template
 
 `infra/aws/` (Terraform, [ADR 0038](../decisions/0038-aws-template.md)): the API on ECS Fargate behind an HTTPS load balancer, RDS PostgreSQL 16 in private subnets, and a one-off migration task. CI's `terraform` job now checks both folders; nothing is applied and no AWS account exists. Costs and deployment notes are in `infra/README.md`. No application code and no migration.
+
+### 2026-12-31 — 2.8 part 1: rules, migration and API of the contact import
+
+`POST /contacts/import/columns`, `/preview` and `/contacts/import` read a CSV, show what it would do and do exactly that ([ADR 0036](../decisions/0036-csv-contact-import.md)). Owner only; not in the demo. Migration `0017` adds name, phone and last interaction to `contacts`; grants and policies are unchanged, and the downgrade refuses while they hold data. 2,000 rows hold the contact locks for about 0.3 s locally. Tests: `test_contact_import.py` (rules, and any input at all), `test_contact_import_api.py` (SQLite, and Postgres as `inbox_app`), `test_postgres_contact_import.py` (locks and races) and `test_migrations.py`. No page yet. Part of #23.

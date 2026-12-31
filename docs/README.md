@@ -36,6 +36,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0033](decisions/0033-microsoft-sign-in.md) | Sign in with Microsoft |
 | [0034](decisions/0034-azure-template.md) | The Azure template |
 | [0035](decisions/0035-consent-and-send-rules.md) | Consent checked twice; held-back sends are queued; nothing goes out past the send layer |
+| [0036](decisions/0036-csv-contact-import.md) | A CSV import never clears an opt-out, and does only what its preview showed |
 
 ## How tracking works
 

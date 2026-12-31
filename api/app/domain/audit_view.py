@@ -37,7 +37,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
-        "updated "
+        "updated created unchanged invalid kept_opted_out "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied request_cleared",
@@ -97,6 +97,7 @@ _ALLOWED: dict[str, str] = {
     "kb.ingest": "outcome chunks replaced_chunks",
     "kb.delete": "chunks",
     "kb.upload_refused": "size_bytes",
+    "contact.import": "created updated unchanged invalid kept_opted_out",
     "memory.create": _MEMORY,
     "memory.update": "old_length new_length version",
     "memory.delete": "version",

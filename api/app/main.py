@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.audit import router as audit_router
 from app.api.billing import router as billing_router
+from app.api.contacts import router as contacts_router
 from app.api.demo import add_demo
 from app.api.drafts import router as drafts_router
 from app.api.extractions import router as extractions_router
@@ -68,6 +69,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(messages_router)
         app.include_router(audit_router)
         app.include_router(billing_router)
+        app.include_router(contacts_router)
         app.include_router(drafts_router)
         app.include_router(extractions_router)
         app.include_router(intake_router)

@@ -1,4 +1,5 @@
-"""Contacts and their consent: the send layer's consent source until 2.8 (import) and 2.9 (rules)."""
+"""Set one contact's consent, for the seeds and command line tools. It overwrites what is stored, an
+opt-out included, so the CSV import does not use it (`services.contact_import`)."""
 
 from __future__ import annotations
 
