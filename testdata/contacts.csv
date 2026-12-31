@@ -1,0 +1,11 @@
+Email,Full name,Mobile,Last contact,Time zone,Email consent,SMS consent,WhatsApp consent,Voice consent,Opt-out,Internal notes
+ana.silva@example.com,Ana Silva,+1 415-555-0101,2026-11-03,America/Los_Angeles,yes,yes,,no,,Met at a fair
+ben.otieno@example.com,"Otieno, Ben",+254 700 000 102,2026/10/21,Africa/Nairobi,yes,,yes,,,
+carla.rossi@example.com,=Carla Rossi,,,,no,,,,,
+dai.nguyen@example.com,Dai Nguyen,,2026-09-30,,yes,,,,yes,Asked us to stop
+emi.sato@example.com,佐藤 恵美,+81 3-5550-0105,,asia/tokyo,yes,,,,,
+not-an-address,Finn Berg,,,,yes,,,,,
+gina.lopez@example.com,Gina Lopez,,03/04/2026,,yes,,,,,
+hugo.klein@example.com,Hugo Klein,,,,yes,,,,,
+hugo.klein@example.com,Hugo Klein,,,,no,,,,,Repeated on purpose
+iris.wong@example.com,Iris Wong,0912 345 678,,,maybe,,,,,
