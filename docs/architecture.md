@@ -95,6 +95,7 @@ ai-inbox-assistant/
 |---|---|---|
 | `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`), `triage_status` (`new` / `processing` / `drafted` / `needs_human`) and `triage_claimed_at` (when a run claimed it; [ADR 0006](decisions/0006-triage-hardening.md)). Unique per `(org_id, provider, provider_id)` | Implemented (1.3, 1.4) |
 | `audit_log` | Actor, action, entity, model, tokens, cost, latency, payload (masked) + refs, timestamp | Implemented (1.3) |
+| `contacts` | Who may be contacted: email, time zone, consent per channel, opt-out, and from a CSV import name, phone and last interaction ([ADR 0036](decisions/0036-csv-contact-import.md)). Unique per `(org_id, email)` | Implemented (1.5, 2.8) |
 | `orgs` / `members` | Tenants and members; every table carries `org_id` with RLS | Planned (2.2) |
 | `drafts` | AI drafts (one per message): status, body, category, urgency, cited passages, guardrail flags and reasons, auto-send eligibility, model, reviewer | Created in 1.4; review in 1.5 |
 | `documents` | Stored PDF, PNG and JPEG files. Unique per `(org_id, sha256)` ([ADR 0008](decisions/0008-document-storage-and-ocr.md)) | Implemented (1.6a) |

@@ -162,3 +162,62 @@ export type Usage = {
   by_day: (UsageTotals & { day: string })[];
   evals: EvalNumber[];
 };
+
+/** What a contact file says about itself (POST /contacts/import/columns). */
+export type ImportColumns = {
+  columns: string[];
+  /** Field to column position: a suggestion, by name. */
+  mapping: Record<string, number>;
+  rows: number;
+  empty_rows: number;
+  timezones: string[];
+};
+
+export type ImportCounts = {
+  new: number;
+  updated: number;
+  unchanged: number;
+  invalid: number;
+  /** Rows with errors that hold a "no" or an opt-out. */
+  invalid_asking_to_stop: number;
+  gain_consent: number;
+  gain_consent_existing: number;
+  lose_consent: number;
+  lose_consent_new_phone: number;
+  newly_opted_out: number;
+  kept_opted_out: number;
+  yes_ignored: number;
+};
+
+export type ImportRow = {
+  row: number;
+  outcome: "new" | "updated" | "unchanged";
+  email: string;
+  name: string | null;
+  phone: string | null;
+  last_interaction_on: string | null;
+  timezone: string;
+  consents: string[];
+  opted_out: boolean;
+  gained: string[];
+  lost: string[];
+};
+
+export type ImportRowError = {
+  row: number;
+  /** null: the whole row. */
+  column: number | null;
+  reason: string;
+  asks_to_stop: boolean;
+  suggestion: string | null;
+};
+
+export type ImportPreview = {
+  digest: string;
+  counts: ImportCounts;
+  empty_rows: number;
+  ignored_columns: number[];
+  /** The first valid rows, as they would be stored. */
+  rows: ImportRow[];
+  errors: ImportRowError[];
+};

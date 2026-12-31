@@ -19,7 +19,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.5 Background queue: intake survives LLM outage, backlog processed on recovery | #20 | #169, this PR | Done |
 | 2.6 Cache step results in Postgres; the review pause stays the pending draft | #21 | #171, #172, this PR | Done |
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | Done |
-| 2.8 CSV contact import with column mapping and preview | #23 | this PR | In progress |
+| 2.8 CSV contact import with column mapping and preview | #23 | #187, this PR | Done |
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
@@ -306,3 +306,7 @@ A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a
 ### 2026-12-31 — 2.8 part 1: rules, migration and API of the contact import
 
 `POST /contacts/import/columns`, `/preview` and `/contacts/import` read a CSV, show what it would do and do exactly that ([ADR 0036](../decisions/0036-csv-contact-import.md)). Owner only; not in the demo. Migration `0017` adds name, phone and last interaction to `contacts`; grants and policies are unchanged, and the downgrade refuses while they hold data. 2,000 rows hold the contact locks for about 0.3 s locally. Tests: `test_contact_import.py` (rules, and any input at all), `test_contact_import_api.py` (SQLite, and Postgres as `inbox_app`), `test_postgres_contact_import.py` (locks and races) and `test_migrations.py`. No page yet. Part of #23.
+
+### 2026-12-31 — 2.8 part 2: the Contacts page
+
+`/contacts` takes an owner through the import: file, columns, preview, confirmation, result ([ADR 0036](../decisions/0036-csv-contact-import.md)). Consent gained and lost is counted in the preview and repeated next to the box to tick; rows with errors that hold a "no" or an opt-out are marked. If the contacts changed since the preview, nothing is stored and a new preview is shown. `next dev` no longer prints the arguments of Server Functions, which held passwords and would now hold contacts. No migration. Tests: `web/tests/contact-import.test.ts` and `web/e2e/contacts.spec.ts` (the flow, a changed contact, keyboard only), and the axe checks at both widths. To try it, run the web app locally and import `testdata/contacts.csv`.
