@@ -86,7 +86,7 @@ def llm_step[S: BaseModel](
     has taken the message over by then.
     """
     message = state["message"]
-    refs = {"org_id": message.org_id, "step": step}
+    refs = {"org_id": message.org_id, "step": step, "provider": deps.llm.identity.get("provider")}
     store = deps.steps if claimed_at is not None else None
     if store is not None:
         key = step_key(

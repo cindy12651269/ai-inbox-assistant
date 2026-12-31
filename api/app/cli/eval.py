@@ -155,6 +155,7 @@ class Runner:
                 refs={
                     "org_id": ORG_ID,
                     "step": request.task,
+                    "provider": self.llm.identity.get("provider"),
                     "valid": False,
                     "error": LLMRateLimited.__name__,
                 },

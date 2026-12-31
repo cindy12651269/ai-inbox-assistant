@@ -161,3 +161,10 @@ def test_pii_guard_only_inspects_plain_strings(session):
         record(
             session, actor="system", action="x", entity="y", refs={"s": "2026-11-26T09:25:31.385874+00:00"}
         )
+
+
+def test_a_reviewer_ref_with_a_digits_only_uuid_is_stored_as_it_is(session):
+    reviewer = "reviewer:12345678-1234-1234-1234-123456789012"
+    record(session, actor="system", action="x", entity="y", refs={"reviewer": reviewer})
+    session.commit()
+    assert session.scalars(select(AuditLog)).one().payload == {"reviewer": reviewer}
