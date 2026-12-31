@@ -25,7 +25,6 @@ Settings go in `web/.env.local` (never committed):
 | `API_URL` | The review API: `http://127.0.0.1:8000` |
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`. Never a secret or `service_role` key. |
-
 | `MICROSOFT_SIGN_IN` | `true` shows "Sign in with Microsoft". Unset: no button, and its routes answer 404 |
 | `APP_ORIGIN` | This site's address as you open it, e.g. `http://localhost:3000`. Needed with the button; https except for localhost |
 

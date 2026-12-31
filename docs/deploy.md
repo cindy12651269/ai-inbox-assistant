@@ -332,9 +332,10 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 ### 8. Turn Supabase sign-ups off again
 
 1. Supabase → Authentication → Sign In / Providers: turn **Allow new users to sign up** off and save.
-2. <http://localhost:3000/sign-up> now says that sign-up is turned off.
-3. If the Azure provider is set up: turn **Confirm email on first, then the provider**.
-4. Optional: delete the two test users under Authentication → Users. Stop terminals 1 to 3 with Ctrl+C and close them, which forgets the keys.
+2. Under the Email provider, turn **Confirm email** back on and save.
+3. If the Azure provider is set up: now, and only after step 2, turn the provider back on.
+4. <http://localhost:3000/sign-up> now says that sign-up is turned off.
+5. Optional: delete the two test users under Authentication → Users. Stop terminals 1 to 3 with Ctrl+C and close them, which forgets the keys.
 
 ## Mailboxes (local only)
 
