@@ -43,6 +43,7 @@ def result(backend="m", case_id="q-1", category="quote", tokens=(100, 50), **kwa
 class Fake:
     """A stand-in for a rate-limited model: answers like the baseline, then refuses."""
 
+    identity = {"provider": "scripted"}
     model = "openai/gpt-oss-20b"
     is_baseline = False
 

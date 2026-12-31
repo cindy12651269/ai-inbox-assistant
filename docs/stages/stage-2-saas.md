@@ -23,7 +23,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
-| 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | | Todo |
+| 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
@@ -294,3 +294,7 @@ A send pressed in quiet hours or at the frequency limit is queued and leaves lat
 ### 2026-12-31 — 2.1 follow-up: reviewer refs with digit-only ids (#154)
 
 A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a–f; before, it was refused as PII and that reviewer could not approve a flagged draft. Only the prefix `reviewer:` with a full canonical UUID is accepted. Tests in `test_ids.py` and `test_audit.py`.
+
+### 2026-12-31 — 2.12: Claude provider
+
+`LLM_PROVIDER=anthropic` joins `openai`, `ollama` and `baseline`, with the same interface and schema validation; `llm.call` rows now record the provider ([ADR 0037](../decisions/0037-llm-provider-switch.md); README has the switch and the self-hosted setup). No migration. Tests: `test_llm_contract.py` (every provider, mocked transports), `test_llm_providers.py`, `test_architecture.py`. Never run against the Claude API.

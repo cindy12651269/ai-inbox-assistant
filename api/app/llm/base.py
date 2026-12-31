@@ -60,5 +60,13 @@ class LLMRateLimited(RuntimeError):
     """The provider refused the call for being over its rate or daily limit."""
 
 
+class LLMUnreachable(ConnectionError):
+    """No connection to the provider. For an SDK whose errors only its own provider file may know."""
+
+
+class LLMTimeout(TimeoutError):
+    """The provider did not answer in time. As above."""
+
+
 class LLMConfigError(ValueError):
     """The LLM settings are missing or inconsistent. The message names settings, never values."""
