@@ -35,7 +35,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0015](decisions/0015-public-demo.md) | Public demo: limits, and expiry that deletes audit rows |
 | [0033](decisions/0033-microsoft-sign-in.md) | Sign in with Microsoft |
 | [0034](decisions/0034-azure-template.md) | The Azure template |
-| [0035](decisions/0035-consent-and-send-rules.md) | Consent checked twice; nothing goes out past the send layer |
+| [0035](decisions/0035-consent-and-send-rules.md) | Consent checked twice; held-back sends are queued; nothing goes out past the send layer |
 
 ## How tracking works
 

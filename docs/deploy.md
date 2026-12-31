@@ -339,7 +339,11 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 
 ## Mailboxes (local only)
 
-`MAIL_PROVIDER` picks the one mailbox of a process: `fake` (default), `gmail`, `imap` or `outlook`. `fetch`, `worker --fetch`, the send layer and `reconcile_sends` all use it. A reply only leaves through the mailbox that received the message ([ADR 0032](decisions/0032-mailbox-identity.md)). Type secrets into your shell; never commit them.
+`MAIL_PROVIDER` picks the one mailbox of a process: `fake` (default), `gmail`, `imap` or `outlook`. `fetch`, `worker --fetch`, `worker --send-queued`, the send layer and `reconcile_sends` all use it. A reply only leaves through the mailbox that received the message ([ADR 0032](decisions/0032-mailbox-identity.md)). Type secrets into your shell; never commit them.
+
+### Queued replies
+
+`python -m app.cli.worker --org ORG --send-queued` sends the replies that reviewers sent in quiet hours or at the frequency limit, when they are due ([ADR 0035](decisions/0035-consent-and-send-rules.md)). It is off by default and **sends real mail** with a real `MAIL_PROVIDER`. It stops at the start if the token may not send. Without it, queued replies expire 24 hours after they were due. To go back below migration `0016`, stop the worker and cancel the queued replies first: the downgrade refuses while there are any.
 
 ### IMAP and SMTP
 

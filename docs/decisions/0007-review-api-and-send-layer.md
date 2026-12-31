@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-09, task 1.5 (#9)
-- **Amended by:** [ADR 0035](0035-consent-and-send-rules.md) (a second consent check, the rules' edge cases, the architecture test)
+- **Amended by:** [ADR 0035](0035-consent-and-send-rules.md) (a second consent check, queued sends, the rules' edge cases, the architecture test)
 - **Amends:** [ADR 0001](0001-mail-provider-interface.md) (`MailProvider` gains `find_sent` and threading fields), [ADR 0006](0006-triage-hardening.md) (bounded `pii.mask` input)
 
 ## Context

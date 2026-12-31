@@ -53,7 +53,7 @@ Status: the domain core, Gmail and fake mail providers, ingestion, the audit wri
 
 ## Rules the architecture enforces
 
-- **One send path.** Only the send layer may call a provider's `send()`. It checks draft approval and consent first. `api/tests/test_architecture.py` fails if anything outside `app/mail`, `app/cli` or `app/send` imports the providers, or if an API module calls `.send(`.
+- **One send path.** Only the send layer may call a provider's `send()`. It checks draft approval and consent first, and consent again right before the call. In quiet hours or at the frequency limit it queues the reviewer's request, which the worker sends later through the same path ([ADR 0035](decisions/0035-consent-and-send-rules.md)). `api/tests/test_architecture.py` fails on any other way out: an alias of `.send`, a network library or SDK in the wrong file, an adapter used directly.
 - **Pure domain.** Business rules live in `api/app/domain/` with no I/O and are unit-tested in isolation.
 - **Audit everything.** Every LLM call and state change writes an `audit_log` row. Free-text payloads are PII-masked; internal ids go in typed refs ([ADR 0002](decisions/0002-typed-audit-refs-and-pii-masking.md)).
 - **Validated model output.** Every LLM response is parsed into a Pydantic schema before the flow uses it; invalid output ends the run at `needs_human`, before the draft step. The guardrail stores flags on each draft, and any flag rules out auto-send ([ADR 0005](decisions/0005-triage-flow.md)).

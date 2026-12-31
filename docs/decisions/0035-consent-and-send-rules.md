@@ -1,8 +1,8 @@
-# ADR 0035: Consent is checked twice, and nothing goes out past the send layer
+# ADR 0035: Consent is checked twice, a held-back send is queued, and nothing goes out past the send layer
 
 Date: 2026-12-31 · Status: accepted (task 2.9, #24)
 
-- **Amends:** [ADR 0007](0007-review-api-and-send-layer.md) (the consent check, the rules and the architecture test)
+- **Amends:** [ADR 0007](0007-review-api-and-send-layer.md) (the consent check, the rules, the deferral and the architecture test), [ADR 0029](0029-background-worker.md) (the worker may now send)
 
 ## Context
 
@@ -20,6 +20,30 @@ The send layer already checked consent, opt-out, quiet hours and frequency under
 - **What remains:** a revocation committed after this read. The window lasts until the provider accepts the message: usually well under a second, but seconds when a token is refreshed or for Outlook's three calls. Closing it would need a row lock held during the provider call (up to `SEND_DEADLINE_S`), which ADR 0007 rules out.
 - **If the check itself fails** (the database is gone), the draft stays `sending`, as after a crash, and reconcile settles it.
 
+### A send held back by quiet hours or the frequency limit is queued
+
+ADR 0007 left the draft `approved` and asked the reviewer to press Send again. Now that press is kept and leaves later.
+
+- **Only a reviewer's press of Send makes a request.** An approval does not, and neither does a `send_not_before` from before the queue. The request is six columns on `drafts` (migration `0016`, all set or none): its id, who asked and when, the approved body hash and draft version it is for, and when it expires. No personal data: the reviewer is an internal id.
+- **Any change to the draft ends it.** Every transition clears the columns. Code from before `0016` does not, but it changes the version: selection and claim both compare status, version, hash and expiry, and the worker clears what is left over (`send.request_void`).
+- **When due, it goes through `send_draft`** with every check again. The domain still lets only a reviewer claim, so the claim names the reviewer who asked; its audit row adds `dispatched_by: worker` and the request id. The other rows name `system:dispatch`, with `requested_by`.
+- **What happens then:** sent; deferred again (it waits for the new time, or ends if that is past its expiry); blocked (it leaves the queue). A claim ends the request, so `send_failed`, `send_unknown` and a crash are never retried by the worker.
+- **The reviewer must still be a member of the org,** or the request ends. There is no exception on a local machine: a sign-in is the only identity there too (ADR 0025).
+- **Whoever commits first wins.** Every write of the dispatcher names the request id, the version and a sendable status. If a cancel, a new press or a claim came first, it writes nothing. Any member may cancel; the draft stays approved.
+- **Send pressed again** runs every check now. Queued again: the new request replaces the old. Blocked: the old one ends too. No decision (the mailbox does not answer): the old one stays.
+- **It expires 24 hours after it was first due,** never extended, so a worker that was off for weeks sends nothing stale. A request that is due and then deferred by days, because another reply took the last place, therefore goes back to the reviewer.
+- **One bad draft does not stop the others.** Before each dispatch the worker looks for an id no message has; if the mailbox does not answer, the whole queue waits and nothing is claimed. A draft that fails on its own backs off alone.
+- **`python -m app.cli.worker --send-queued`,** off by default, one org, one reply per tick, before triage, with its own pauses. It stops at the start without the send permission, and refuses `DEMO_MODE=true`. The demo has no send route, so it queues nothing either.
+
+**Limits:**
+
+- Nothing leaves while no worker with the flag runs, and the API cannot tell. The page says "if the send worker is running", and 15 minutes after the due time that it may not be.
+- An expired request is shown as expired at once, but its audit row is written when a worker next runs.
+- A slow mail call holds up triage, by `SEND_DEADLINE_S` at most for the send itself.
+- The mailbox is asked just before the claim. If it goes away in between, the send ends as `send_failed` or `send_unknown`, as when a reviewer presses the button.
+- A reply to mail of another mailbox than the configured one waits, and expires.
+- The backoff of a draft is in memory. A restart tries it at once.
+
 ### Rules at the edges
 
 - **An unknown, empty or malformed time zone blocks** (`invalid_timezone`). Taking UTC instead could send at night. `upsert_contact` refuses such a zone. `tzdata` is a declared dependency, so a machine without zone files does not block every contact.
@@ -27,7 +51,7 @@ The send layer already checked consent, opt-out, quiet hours and frequency under
 - **With more sends in the window than the limit,** the retry time is when enough of them have left, not when the oldest has.
 - **A frequency retry that falls in quiet hours** moves to their end.
 - **Daylight saving:** quiet hours end at the contact's local time on both sides of a clock change.
-- **A deferral is written only if the draft is still as it was read** (version and status).
+- **A held-back send is written only if the draft is still as it was read** (version and status).
 - The rules take any channel. Only email has a provider.
 
 ### What the architecture test refuses
