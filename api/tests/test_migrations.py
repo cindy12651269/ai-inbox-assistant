@@ -413,3 +413,55 @@ def test_0016_downgrade_refuses_while_a_send_is_queued(tmp_path):
     command.downgrade(cfg, "0015")
     assert "send_request_id" not in _schema(engine)["drafts"]
     engine.dispose()
+
+
+def _at_0017(tmp_path):
+    """A contact written before 0017, then the upgrade."""
+    cfg = _config(f"sqlite:///{tmp_path / 'c.db'}")
+    command.upgrade(cfg, "0016")
+    engine = create_engine(f"sqlite:///{tmp_path / 'c.db'}")
+    with engine.begin() as conn:
+        conn.execute(text(OLD_CONTACT), {"i": uuid.uuid4().hex, "e": "ana@example.com"})
+    command.upgrade(cfg, "0017")
+    return cfg, engine
+
+
+# What the code before 0017 writes.
+OLD_CONTACT = (
+    "INSERT INTO contacts (id, org_id, email, timezone, consents, opted_out, updated_at)"
+    " VALUES (:i, 'acme', :e, 'UTC', '[\"email\"]', true, '2026-12-01 00:00:00')"
+)
+
+
+def test_0017_keeps_contacts_and_old_code_can_still_write(tmp_path):
+    _, engine = _at_0017(tmp_path)
+    with engine.begin() as conn:
+        conn.execute(text(OLD_CONTACT), {"i": uuid.uuid4().hex, "e": "ben@example.com"})
+        rows = conn.execute(text("SELECT * FROM contacts")).mappings().all()
+    assert [(r["opted_out"], r["name"], r["phone"], r["last_interaction_on"]) for r in rows] == [
+        (1, None, None, None)
+    ] * 2
+    for phone in ("886912345678", "+1234567", "+1234567890123456"):
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text("UPDATE contacts SET phone = :p"), {"p": phone})
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "value", ["name = 'Ana'", "phone = '+886912345678'", "last_interaction_on = '2026-12-01'"]
+)
+def test_0017_downgrade_refuses_while_details_exist(tmp_path, value):
+    cfg, engine = _at_0017(tmp_path)
+    before = _schema(engine)
+    with engine.begin() as conn:
+        conn.execute(text(f"UPDATE contacts SET {value}"))
+    with pytest.raises(RuntimeError, match="0017: 1 contacts have"):
+        command.downgrade(cfg, "0016")
+    assert _schema(engine) == before
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE contacts SET name = NULL, phone = NULL, last_interaction_on = NULL"))
+    command.downgrade(cfg, "0016")
+    assert "phone" not in _schema(engine)["contacts"]
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM contacts")).scalar_one() == 1
+    engine.dispose()
