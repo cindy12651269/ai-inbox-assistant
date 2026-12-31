@@ -24,7 +24,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import DraftRecord, Message
+from app.db.models import SEND_REQUEST_COLUMNS, DraftRecord, Message
 from app.domain.drafts import (
     Action,
     Draft,
@@ -131,6 +131,8 @@ def apply(
         "approved_body_hash": updated.approved_body_hash,
         "rejection_reason": updated.rejection_reason,
         "version": DraftRecord.version + 1,
+        # A queued send was for the draft as it was: any transition ends it.
+        **dict.fromkeys(SEND_REQUEST_COLUMNS),
         **(extra or {}),
     }
     result = session.execute(

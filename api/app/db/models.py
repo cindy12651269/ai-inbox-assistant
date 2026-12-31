@@ -22,6 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,6 +38,21 @@ EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in Extr
 TASK_KIND_CHECK = "kind IN (" + ", ".join(f"'{k.value}'" for k in TaskKind) + ")"
 TASK_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in TaskStatus) + ")"
 TASK_URGENCY_CHECK = "urgency IN (" + ", ".join(f"'{u.value}'" for u in UrgencyLevel) + ")"
+
+
+# A queued send is whole or absent (migration 0016).
+SEND_REQUEST_COLUMNS = (
+    "send_request_id",
+    "send_requested_by",
+    "send_requested_at",
+    "send_request_hash",
+    "send_request_version",
+    "send_expires_at",
+)
+SEND_REQUEST_CHECK = " OR ".join(
+    "(" + " AND ".join(f"{c} IS {null}" for c in SEND_REQUEST_COLUMNS) + ")" for null in ("NULL", "NOT NULL")
+)
+_QUEUED = text("send_request_id IS NOT NULL")
 
 
 def _now() -> datetime:
@@ -79,6 +95,14 @@ class DraftRecord(Base):
     __tablename__ = "drafts"
     __table_args__ = (
         CheckConstraint(DRAFT_STATUS_CHECK, name="status_valid"),
+        CheckConstraint(SEND_REQUEST_CHECK, name="send_request_complete"),
+        Index(
+            "ix_drafts_org_send_queue",
+            "org_id",
+            "send_not_before",
+            postgresql_where=_QUEUED,
+            sqlite_where=_QUEUED,
+        ),
         Index("ix_drafts_org_status_created", "org_id", "status", "created_at", "id"),
         ForeignKeyConstraint(
             ["message_id", "org_id"], ["messages.id", "messages.org_id"], name="fk_drafts_message_org"
@@ -125,6 +149,15 @@ class DraftRecord(Base):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     provider_message_id: Mapped[str | None] = mapped_column(String(255))
     send_error: Mapped[str | None] = mapped_column(String(512))
+
+    # The queued send, if any (domain.send_queue, ADR 0035); it is due at `send_not_before`. Without
+    # a request, `send_not_before` alone never sends anything. Every transition clears these.
+    send_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    send_requested_by: Mapped[str | None] = mapped_column(String(255))
+    send_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    send_request_hash: Mapped[str | None] = mapped_column(String(64))
+    send_request_version: Mapped[int | None] = mapped_column(Integer)
+    send_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Contact(Base):
