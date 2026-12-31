@@ -5,7 +5,7 @@ import { type ApiResult, callApi, problemMessage } from "@/lib/api";
 import { isUuid } from "@/lib/format";
 import type { DraftDetail } from "@/lib/types";
 
-/** Send, reconcile and resolve. Each call to the API is made once: nothing here retries. */
+/** Send, cancel, reconcile and resolve. Each call to the API is made once: nothing here retries. */
 
 export type SendResult =
   | {
@@ -25,6 +25,11 @@ type SendOut = { outcome: string; reason: string | null; retry_at: string | null
 
 export async function sendDraft(draftId: string, version: number): Promise<SendResult> {
   return post(draftId, "send", { expected_version: version });
+}
+
+/** Takes back the queued send that the reviewer saw, and no newer one. */
+export async function cancelSend(draftId: string, requestId: string): Promise<SendResult> {
+  return post(draftId, "cancel-send", { request_id: requestId });
 }
 
 /** Looks the message up in the mailbox. Never sends. */

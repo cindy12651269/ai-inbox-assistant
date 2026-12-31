@@ -451,6 +451,15 @@ def test_a_request_left_on_a_draft_that_moved_on_is_cleared_and_never_sent(box, 
     assert row.payload["reason"] == "draft_changed"
 
 
+@pytest.mark.parametrize("name", [*LEFTOVERS, "expired"])
+def test_the_selection_itself_checks_the_request(box, name):
+    """Without the clean-up that runs before it."""
+    draft_id = box.queued()
+    box.set(of(draft_id).values(**LEFTOVERS.get(name, {"send_expires_at": MORNING})))
+    with box.session() as s:
+        assert send_queue.due_requests(s, ORG, MORNING) == []
+
+
 @pytest.mark.parametrize(
     "change",
     [{"send_expires_at": MORNING}, {"send_request_version": 99}, {"send_request_hash": "0" * 64}],

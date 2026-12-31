@@ -1,4 +1,5 @@
 import { formatTime, words } from "@/lib/format";
+import type { DraftDetail } from "@/lib/types";
 
 const REASONS: Record<string, string> = {
   "no_consent:email": "this contact has not agreed to email",
@@ -9,7 +10,7 @@ const REASONS: Record<string, string> = {
   frequency_limit: "this contact has had as many messages as is allowed for now",
 };
 
-export type Action = "send" | "reconcile" | "resolve";
+export type Action = "send" | "cancel" | "reconcile" | "resolve";
 
 /** What to tell the reviewer about an outcome of the send layer. */
 export function outcomeText(
@@ -26,8 +27,10 @@ export function outcomeText(
       return realMail ? "Sent." : "Sent with fake mail: nothing left this computer.";
     case "already_sent":
       return "It had already been sent. Nothing was sent again.";
-    case "deferred":
-      return `Not sent: ${why}. You can try again after ${retryAt ? formatTime(retryAt) : "a while"}.`;
+    case "queued":
+      return `Not sent now: ${why}. The reply is queued${retryAt ? ` until ${formatTime(retryAt)}` : ""}.`;
+    case "cancelled":
+      return "Cancelled. Nothing was sent, and the reply stays approved.";
     case "blocked":
       return `Blocked, nothing was sent: ${why}.`;
     case "send_failed":
@@ -40,5 +43,32 @@ export function outcomeText(
         : "It is not known whether the message left. Check the mailbox, then reconcile or resolve.";
     default:
       return `Outcome: ${words(outcome)}.`;
+  }
+}
+
+/** Said before the reviewer confirms: pressing Send may also mean "later". */
+export const MAY_LEAVE_LATER =
+  "In this contact's quiet hours, or at their message limit, it is queued instead and leaves later " +
+  "without asking you again. You can cancel it until then.";
+
+/** What a queued send is waiting for. It never promises that the reply will leave. */
+export function queuedText(queued: NonNullable<DraftDetail["queued_send"]>): string {
+  const due = formatTime(queued.due_at);
+  switch (queued.state) {
+    case "queued":
+      return (
+        `Queued, will be sent after ${due}, if the send worker is running and the contact may ` +
+        `still be written to. If it cannot leave by ${formatTime(queued.expires_at)}, it is not sent.`
+      );
+    case "overdue":
+      return (
+        `Not sent yet: it was due after ${due}. The send worker may not be running. ` +
+        "You can send it now, or cancel it."
+      );
+    case "expired":
+      return (
+        `Not sent: it was due after ${due} and could not leave in time. ` +
+        "Read it again, and send it if it is still right."
+      );
   }
 }
