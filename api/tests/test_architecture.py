@@ -1,22 +1,88 @@
-"""Send isolation: only the send layer may reach a MailProvider's `send()` (ADR 0001, ADR 0007).
+"""Send isolation: only the send layer may reach a MailProvider's `send()` (ADR 0001, 0007, 0035).
 
-- No `.send(` call anywhere in `app/` outside the providers (`app/mail/`) and the send layer
-  (`app/send/`).
-- Only `mail`, `send` and `cli` may import `app.mail`; the API reaches providers through `app.send`.
+`outbound_problems` reads one file's syntax tree and lists every way in which it could put a message
+on the network past the send layer. The real files must have none; each known bypass is a snippet
+that must have one. This stops mistakes and shortcuts, not someone who hides the call on purpose
+(a string built at run time and passed to an allowed `getattr`, say): that is for review.
 """
 
 import ast
+import sys
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent.parent / "app"
-ALLOWED_MAIL_IMPORTERS = ("mail", "cli", "send")  # top-level packages under app/
-ALLOWED_SEND_CALLERS = ("mail", "send")
+import pytest
+
+API = Path(__file__).resolve().parent.parent
+APP = API / "app"
+SCRIPTS = API.parent / "scripts"
+
+# Who may hold the adapters. Everyone else gets a provider from `app.send.providers`, or none.
+MAIL_IMPORTERS = {
+    "send/providers.py",
+    "cli/backfill_rfc_ids.py",
+    "cli/gmail_auth.py",
+    "cli/measure_demo.py",
+    "cli/outlook_auth.py",
+    "cli/outlook_check.py",
+    "cli/real_send_setup.py",
+    "cli/seed_demo.py",
+}
+# Every library that can open a connection or run a program, and the only files that may import it.
+NETWORK = {
+    "smtplib": {"mail/imap_smtp.py"},
+    "imaplib": {"mail/imap_smtp.py"},
+    "googleapiclient": {"mail/gmail.py"},
+    "google": {"mail/gmail.py"},
+    "google_auth_httplib2": {"mail/gmail.py"},
+    "google_auth_oauthlib": {"mail/gmail.py"},
+    "httplib2": {"mail/gmail.py"},
+    "httpx": {
+        "llm/embeddings.py",
+        "llm/ollama_provider.py",
+        "llm/transient.py",
+        "mail/outlook.py",
+        "mail/outlook_auth.py",
+        "notify/slack.py",  # to our own team, never to a contact
+        "ocr/errors.py",
+        "ocr/vision.py",
+    },
+    "openai": {"llm/openai_provider.py", "llm/transient.py", "ocr/errors.py", "ocr/vision.py"},
+    "stripe": {"payments/stripe_gateway.py"},
+    "urllib.request": {"auth/tokens.py", "scripts/check_sign_in.py", "scripts/smoke_demo.py"},
+    "socket": {"scripts/check_sign_in.py"},
+    "subprocess": {"cli/eval.py", "cli/local_web.py", "ocr/images.py", "scripts/check_sign_in.py"},
+    "http.client": set(),
+    "http.server": set(),
+    "ftplib": set(),
+    "asyncio": set(),
+    "multiprocessing": set(),
+    "importlib": set(),  # importlib.resources is fine, see _forbidden_import
+    "runpy": set(),
+    "ctypes": set(),
+}
+# Third-party packages that cannot send. Any other one (twilio, resend, boto3...) is a problem until
+# it is added here or above, so a new SDK is always a decision.
+HARMLESS = {
+    *("PIL", "alembic", "app", "fastapi", "jwt", "langgraph", "pdf2image", "pgvector", "psycopg"),
+    *("pydantic", "pytesseract", "reportlab", "sqlalchemy", "starlette"),
+}
+SENDING_NAMES = {"send", "sendmail", "send_message", "sendall", "sendto"}
+# The steps of a send inside the adapters.
+ADAPTER_STEPS = SENDING_NAMES | {"_call", "_envelope", "_data", "_open_smtp", "docmd", "rcpt"}
+ADAPTER_SENDERS = {"send", "_envelope", "_data", "_discard"}  # the functions they may be used in
+DYNAMIC_GETATTR = {"services/ingest.py"}
+PLAIN_DUNDERS = {"__cause__", "__init__", "__name__", "__table__", "__tablename__"}
+PRIVATE_OK = {("api/demo.py", "_detail"), ("send/service.py", "_value2member_map_")}
 
 
 def _modules():
     for path in APP.rglob("*.py"):
-        rel = path.relative_to(APP)
-        yield rel, ast.parse(path.read_text(), filename=str(path))
+        yield path.relative_to(APP).as_posix(), ast.parse(path.read_text(), filename=str(path))
+
+
+def _scripts():
+    for path in SCRIPTS.glob("*.py"):
+        yield f"scripts/{path.name}", ast.parse(path.read_text(), filename=str(path))
 
 
 def _imports(tree: ast.AST):
@@ -27,50 +93,162 @@ def _imports(tree: ast.AST):
             yield node.module
 
 
-def _send_calls(tree: ast.AST):
+def _imported_names(tree: ast.AST):
+    """Dotted names, with what is taken from a module: `from urllib import request` too."""
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "send":
-            yield node.lineno
-        # getattr(provider, "send") would dodge the attribute check
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "getattr"
-            and any(isinstance(a, ast.Constant) and a.value == "send" for a in node.args)
-        ):
-            yield node.lineno
+        if isinstance(node, ast.Import):
+            yield from ((a.name, node.lineno) for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield from ((f"{node.module}.{a.name}", node.lineno) for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            yield "a relative import", node.lineno  # would hide where a name comes from
 
 
-def test_only_allowed_packages_import_mail_providers():
-    offenders = [
-        str(rel)
-        for rel, tree in _modules()
-        if rel.parts[0] not in ALLOWED_MAIL_IMPORTERS
-        and any(m == "app.mail" or m.startswith("app.mail.") for m in _imports(tree))
+def _within(name: str, module: str) -> bool:
+    return name == module or name.startswith(module + ".")
+
+
+def _forbidden_import(rel: str, name: str) -> bool:
+    if _within(name, "app.mail"):
+        return rel not in MAIL_IMPORTERS and not rel.startswith("mail/")
+    if _within(name, "importlib.resources"):
+        return False
+    for module, files in NETWORK.items():
+        if _within(name, module):
+            return rel not in files
+    top = name.split(".")[0]
+    return top not in sys.stdlib_module_names and top not in HARMLESS
+
+
+def _nodes(tree: ast.AST, function: str | None = None):
+    """Every node, with the name of the innermost function it is in."""
+    for child in ast.iter_child_nodes(tree):
+        inner = child.name if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) else function
+        yield child, inner
+        yield from _nodes(child, inner)
+
+
+def _is_self(node: ast.AST) -> bool:
+    return isinstance(node, ast.Name) and node.id in ("self", "cls")
+
+
+def outbound_problems(rel: str, tree: ast.AST) -> list[str]:
+    found = [f"{rel}:{line}: imports {n}" for n, line in _imported_names(tree) if _forbidden_import(rel, n)]
+
+    def problem(node: ast.AST, what: str) -> None:
+        found.append(f"{rel}:{node.lineno}: {what}")
+
+    in_mail = rel.startswith("mail/")
+    for node, function in _nodes(tree):
+        if isinstance(node, ast.Attribute):
+            # Any mention counts, not only a call: `f = provider.send` is how an alias starts.
+            if in_mail and node.attr in ADAPTER_STEPS:
+                setting = isinstance(node.ctx, ast.Store) and function == "__init__"
+                if function not in ADAPTER_SENDERS and not setting:
+                    problem(node, f".{node.attr} outside send()")
+            elif not in_mail and node.attr in SENDING_NAMES:
+                problem(node, f".{node.attr}")
+            elif (
+                node.attr.startswith("_")
+                and not _is_self(node.value)
+                and (rel, node.attr) not in PRIVATE_OK
+                and node.attr not in PLAIN_DUNDERS
+            ):
+                problem(node, f"private .{node.attr}")
+        elif isinstance(node, ast.Constant) and node.value in SENDING_NAMES:
+            problem(node, f"the name {node.value!r} as a string")  # getattr, methodcaller, attrgetter
+        elif isinstance(node, ast.Name) and node.id in ("eval", "exec", "__import__", "vars", "globals"):
+            problem(node, node.id)
+        elif isinstance(node, ast.Name) and node.id == "getattr" and rel not in DYNAMIC_GETATTR:
+            if not any(c.func is node and _constant_name(c) for c in ast.walk(tree) if _is_call(c)):
+                problem(node, "getattr without a constant name")
+    return found
+
+
+def _is_call(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call)
+
+
+def _constant_name(call: ast.Call) -> bool:
+    return len(call.args) > 1 and isinstance(call.args[1], ast.Constant)
+
+
+def test_nothing_goes_out_past_the_send_layer():
+    problems = [p for rel, tree in (*_modules(), *_scripts()) for p in outbound_problems(rel, tree)]
+    [only] = problems  # one mention of provider.send in the whole program
+    assert only.startswith("send/service.py:") and only.endswith(": .send")
+
+
+def test_the_allow_lists_name_only_files_that_need_them():
+    """An entry whose file is gone or no longer imports the library is a hole nobody looks at."""
+    names = {rel: {n for n, _ in _imported_names(tree)} for rel, tree in (*_modules(), *_scripts())}
+    unused = [
+        (module, rel)
+        for module, files in {**NETWORK, "app.mail": MAIL_IMPORTERS}.items()
+        for rel in files
+        if not any(_within(n, module) for n in names.get(rel, ()))
     ]
-    assert offenders == []
+    assert unused == []
 
 
-def test_only_the_send_layer_calls_provider_send():
-    calls = [
-        f"{rel}:{line}"
-        for rel, tree in _modules()
-        if rel.parts[0] not in ALLOWED_SEND_CALLERS
-        for line in _send_calls(tree)
-    ]
-    assert calls == []
+BYPASSES = {
+    "a direct call": ("services/x.py", "def f(p, m):\n    p.send(m)"),
+    "an alias": ("services/x.py", "def f(p, m):\n    go = p.send\n    go(m)"),
+    "a partial": ("cli/x.py", "from functools import partial\ndef f(p, m):\n    partial(p.send, m)()"),
+    "a lambda passed on": ("api/x.py", "def f(run, p, m):\n    run(lambda: p.send(m))"),
+    "getattr": ("cli/x.py", "def f(p, m):\n    getattr(p, 'send')(m)"),
+    "getattr with a built name": ("cli/x.py", "def f(p, m, n):\n    getattr(p, n)(m)"),
+    "getattr under another name": ("cli/x.py", "def f(p, m, n):\n    g = getattr\n    g(p, n)(m)"),
+    "methodcaller": (
+        "services/x.py",
+        "from operator import methodcaller\ndef f(p, m):\n    methodcaller('send', m)(p)",
+    ),
+    "the class's method": ("services/x.py", "def f(p, m):\n    type(p).__dict__['send'](p, m)"),
+    "__getattribute__": ("services/x.py", "def f(p, n, m):\n    p.__getattribute__(n)(m)"),
+    "vars": ("services/x.py", "def f(p, n, m):\n    vars(type(p))[n](p, m)"),
+    "a second call in the send layer": ("send/x.py", "def f(p, m):\n    p.send(m)"),
+    "the provider's Gmail client": ("cli/real_send_setup.py", "def f(gmail):\n    gmail._service.users()"),
+    "the provider's Graph call": ("cli/outlook_check.py", "def f(p):\n    p._call('POST', '/sendMail', {})"),
+    "SMTP in a command": ("cli/x.py", "import smtplib"),
+    "SMTP through the adapter": ("services/x.py", "from app.mail.imap_smtp import open_smtp"),
+    "an adapter in the API": ("api/x.py", "from app.mail.gmail import GmailProvider"),
+    "an adapter module": ("services/x.py", "from app import mail"),
+    "HTTP in a service": ("services/x.py", "import httpx"),
+    "HTTP in the notifier's package": ("notify/x.py", "from httpx import post"),
+    "urllib": ("cli/x.py", "from urllib import request"),
+    "http.client": ("services/x.py", "from http.client import HTTPSConnection"),
+    "a socket": ("services/x.py", "import socket"),
+    "a program": ("services/x.py", "import subprocess"),
+    "a new SDK": ("services/x.py", "import twilio.rest"),
+    "another SDK": ("notify/x.py", "from sendgrid import SendGridAPIClient"),
+    "importlib": ("services/x.py", "import importlib"),
+    "__import__": ("services/x.py", "def f():\n    return __import__('smtp' + 'lib')"),
+    "a relative import": ("services/x.py", "from . import y"),
+    "a second sender in the Gmail adapter": (
+        "mail/gmail.py",
+        "class G:\n    def forward(self, b):\n        self._service.users().messages().send(body=b)",
+    ),
+    "a second sender in the Outlook adapter": (
+        "mail/outlook.py",
+        "class O:\n    def forward(self, i):\n        self._call('POST', f'/{i}/forward', {})",
+    ),
+    "a second sender in the SMTP adapter": (
+        "mail/imap_smtp.py",
+        "class I:\n    def forward(self, s, raw):\n        self._data(s, raw)",
+    ),
+    "a script": ("scripts/x.py", "import httpx"),
+}
 
 
-def test_send_layer_calls_send_in_exactly_one_place():
-    calls = [
-        f"{rel}:{line}" for rel, tree in _modules() if rel.parts[0] == "send" for line in _send_calls(tree)
-    ]
-    assert len(calls) == 1 and calls[0].startswith("send/service.py:")
+@pytest.mark.parametrize("name", BYPASSES)
+def test_each_bypass_is_caught(name):
+    rel, source = BYPASSES[name]
+    assert outbound_problems(rel, ast.parse(source)) != []
 
 
-def test_architecture_check_catches_a_send_call():
-    tree = ast.parse("def f(p, m):\n    p.send(m)\n    getattr(p, 'send')(m)\n")
-    assert len(list(_send_calls(tree))) == 2
+def test_ordinary_code_is_not_a_problem():
+    source = "import json\nfrom app.send import service\ndef f(x):\n    return getattr(x, 'status', None)"
+    assert outbound_problems("services/x.py", ast.parse(source)) == []
 
 
 OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")
@@ -80,7 +258,7 @@ def test_only_the_ocr_backends_and_the_generator_import_ocr_libraries():
     offenders = [
         f"{rel}: {m}"
         for rel, tree in _modules()
-        if rel.parts[0] != "ocr" and str(rel) != "cli/make_documents.py"
+        if not rel.startswith("ocr/") and rel != "cli/make_documents.py"
         for m in _imports(tree)
         if m.split(".")[0] in OCR_LIBRARIES
     ]
@@ -96,7 +274,7 @@ def test_flow_and_domain_never_import_network_sdks():
     offenders = [
         f"{rel}: {m}"
         for rel, tree in _modules()
-        if rel.parts[0] in SDK_FREE_PACKAGES
+        if rel.split("/")[0] in SDK_FREE_PACKAGES
         for m in _imports(tree)
         if m.split(".")[0] in NETWORK_SDKS
     ]
