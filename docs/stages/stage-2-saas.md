@@ -290,3 +290,7 @@ Consent and opt-out are read again after the claim, right before the provider ca
 ### 2026-12-31 — 2.9 part 2: queued sends
 
 A send pressed in quiet hours or at the frequency limit is queued and leaves later without a second press, through every check again ([ADR 0035](../decisions/0035-consent-and-send-rules.md)). `python -m app.cli.worker --send-queued` sends it, off by default; reviewers can cancel it, and it expires 24 hours after it was due. Migration `0016` adds six nullable columns to `drafts`; grants and policies are unchanged. The page says before the confirmation that the reply may leave later, and after it whether a worker seems to be missing. Tests: `test_send_queue.py` (SQLite, and Postgres as `inbox_app`), the races in `test_postgres_concurrency.py`, `test_send_properties.py`, `test_migrations.py`, `test_api.py` and the browser test in `web/e2e/send.spec.ts`. Not tried with a real mailbox.
+
+### 2026-12-31 — 2.1 follow-up: reviewer refs with digit-only ids (#154)
+
+A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a–f; before, it was refused as PII and that reviewer could not approve a flagged draft. Only the prefix `reviewer:` with a full canonical UUID is accepted. Tests in `test_ids.py` and `test_audit.py`.
