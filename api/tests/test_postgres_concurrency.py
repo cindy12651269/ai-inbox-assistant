@@ -103,7 +103,7 @@ def test_concurrent_approve_and_reject_on_postgres(pg_engine, round_):
 @pytest.mark.parametrize("round_", range(10))
 def test_concurrent_sends_of_two_drafts_respect_the_frequency_limit(pg_engine, round_):
     """Two different drafts to the same recipient, max one send per window: the contact row lock
-    serialises them, so exactly one is sent and the other deferred."""
+    serialises them, so exactly one is sent and the other queued."""
     from app.domain.consent import SendPolicy
     from app.send import service as send
 
@@ -147,7 +147,7 @@ def test_concurrent_sends_of_two_drafts_respect_the_frequency_limit(pg_engine, r
     finally:
         send.load_message = original
     assert errors == []
-    assert sorted(outcomes) == ["deferred", "sent"] and len(provider.sent) == 1
+    assert sorted(outcomes) == ["queued", "sent"] and len(provider.sent) == 1
 
 
 @pytest.mark.parametrize("round_", range(10))

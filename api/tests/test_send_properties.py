@@ -199,8 +199,8 @@ class SendMachine(RuleBasedStateMachine):
                 now=self.clock.now,
                 policy=POLICY,
             )
-            if result.outcome in (send.DEFERRED, send.BLOCKED):
-                # Blocked or deferred: nothing sent, status untouched (so never newly send_failed).
+            if result.outcome in (send.QUEUED, send.BLOCKED):
+                # Blocked or queued: nothing sent, status untouched (so never newly send_failed).
                 assert self._draft(s, i).status == status_before
                 assert len(self.captures) == before
             assert not (stale and len(self.captures) > before)

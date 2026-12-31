@@ -417,14 +417,14 @@ def test_consent_revoked_after_approval_blocks_at_send_time(session, provider):
     assert provider.sent == []
 
 
-def test_quiet_hours_defer_and_never_fail(session, provider):
+def test_quiet_hours_queue_the_send_and_never_fail(session, provider):
     draft = approved(session)
     night = NOW.replace(hour=22)
     result = do_send(session, provider, draft, now=night)
-    assert result.outcome == "deferred" and result.retry_at == (night + timedelta(days=1)).replace(hour=8)
+    assert result.outcome == "queued" and result.retry_at == (night + timedelta(days=1)).replace(hour=8)
     d = reload(session, draft.id)
     assert d.status == "approved" and d.send_not_before is not None and provider.sent == []
-    assert audit_rows(session, "send.deferred")[0].payload["reason"] == "quiet_hours"
+    assert audit_rows(session, "send.queued")[0].payload["reason"] == "quiet_hours"
     # Later, outside quiet hours, the reviewer sends again with the same version.
     assert do_send(session, provider, draft, now=result.retry_at).outcome == "sent"
 
@@ -432,15 +432,15 @@ def test_quiet_hours_defer_and_never_fail(session, provider):
 def test_quiet_hours_use_the_contact_timezone(session, provider):
     draft = approved(session)
     add_contact(session, timezone="Asia/Tokyo")  # 10:00 UTC is 19:00 in Tokyo: fine; 13:00 UTC is 22:00
-    assert do_send(session, provider, draft, now=NOW.replace(hour=13)).outcome == "deferred"
+    assert do_send(session, provider, draft, now=NOW.replace(hour=13)).outcome == "queued"
 
 
-def test_frequency_limit_defers(session, provider):
+def test_frequency_limit_queues(session, provider):
     policy = SendPolicy(max_sends=1)
     first, second = approved(session), approved(session)
     assert do_send(session, provider, first, policy=policy).outcome == "sent"
     result = do_send(session, provider, second, policy=policy, now=NOW + timedelta(hours=1))
-    assert result.outcome == "deferred" and result.reason == "frequency_limit"
+    assert result.outcome == "queued" and result.reason == "frequency_limit"
     assert reload(session, second.id).status == "approved" and len(provider.sent) == 1
 
 
@@ -550,4 +550,4 @@ def test_a_deferral_does_not_write_to_a_draft_claimed_meanwhile(file_engine, mon
         monkeypatch.setattr(send, "check_consent", claimed_first)
         with pytest.raises(review.Conflict):
             do_send(s, provider, draft, now=NOW.replace(hour=22))
-        assert reload(s, draft.id).send_not_before is None and audit_rows(s, "send.deferred") == []
+        assert reload(s, draft.id).send_not_before is None and audit_rows(s, "send.queued") == []
