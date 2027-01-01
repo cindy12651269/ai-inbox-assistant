@@ -11,6 +11,8 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from app.domain.send_reasons import SEND_REASONS
+
 _WORD = re.compile(r"[a-z][a-z0-9_]{0,39}")  # a status, category or flag, never free text
 
 
@@ -30,6 +32,10 @@ def _flag(value: Any) -> bool:
     return isinstance(value, bool)
 
 
+def _reason_code(value: Any) -> bool:
+    return isinstance(value, str) and value in SEND_REASONS
+
+
 _KINDS: dict[Callable[[Any], bool], str] = {
     _word: "from_status to_status status draft_status category urgency outcome result step stage "
     "dispatched_by provider",
@@ -41,6 +47,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact",
+    _reason_code: "reason_code",
 }
 _CHECKS = {key: check for check, keys in _KINDS.items() for key in keys.split()}
 
@@ -71,13 +78,13 @@ _ALLOWED: dict[str, str] = {
     "send.success": f"{_TRANSITION} attempt outcome_stored",
     "send.failed": f"{_TRANSITION} attempt outcome_stored",
     "send.unknown": f"{_TRANSITION} attempt outcome_stored",
-    "send.refused": _TRANSITION,
-    "send.blocked": f"{_TRANSITION} attempt outcome_stored stage request_cleared",
-    "send.queued": "status version",
-    "send.deferred": "status version",
+    "send.refused": f"{_TRANSITION} reason_code",
+    "send.blocked": f"{_TRANSITION} attempt outcome_stored stage request_cleared reason_code",
+    "send.queued": "status version reason_code",
+    "send.deferred": "status version reason_code",
     "send.cancelled": "version",
-    "send.expired": "status version",
-    "send.request_void": "version",
+    "send.expired": "status version reason_code",
+    "send.request_void": "version reason_code",
     "send.reconcile": f"{_TRANSITION} attempt result",
     "send.reconciled": f"{_TRANSITION} attempt",
     "send.reconcile_fallback": "result candidates similar",

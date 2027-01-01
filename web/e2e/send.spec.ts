@@ -88,14 +88,14 @@ test("quiet hours queue the send, which can be cancelled", async ({ page }) => {
     );
     await page.reload();
     await expect(sending(page)).toContainText(/Queued, will be sent after .* 08:00 UTC/);
-    await expect(sending(page)).toContainText("if the send worker is running");
+    // No worker runs here, and the page knows.
+    await expect(sending(page)).toContainText("No send worker has ever been seen.");
     await expectAccessible(page);
 
-    // No worker runs here: once it is late, the page says so.
     await advanceClock(11 * 3600);
     try {
       await page.reload();
-      await expect(sending(page)).toContainText("The send worker may not be running.");
+      await expect(sending(page)).toContainText("Not sent yet: it was due after");
     } finally {
       await advanceClock(-11 * 3600);
     }

@@ -36,3 +36,10 @@ def make_provider(settings: Settings, *, require_send: bool = True) -> MailProvi
             raise RuntimeError("The Outlook token may not send; run `python -m app.cli.outlook_auth` again")
         return OutlookProvider(tokens)
     return _fake()
+
+
+def check_send_login(settings: Settings, provider: MailProvider) -> None:
+    """For a process that sends by itself: fail at the start, not at the first send. Gmail and Outlook
+    tokens say what they may do, and `make_provider` has checked that; SMTP only says so at a login."""
+    if settings.mail_provider == "imap":
+        provider.check_send_login()

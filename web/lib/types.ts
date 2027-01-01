@@ -121,7 +121,7 @@ export type DraftDetail = {
   reply_subject: string;
   send_error: string | null;
   sent_at: string | null;
-  /** A send that waits for the worker. Whether one is running, nobody can tell from here. */
+  /** A send that waits for the worker. */
   queued_send: {
     request_id: string;
     due_at: string;
@@ -130,6 +130,8 @@ export type DraftDetail = {
   } | null;
   /** Why it could not leave now, even if Send were pressed; null: nothing known is in the way. */
   send_hold: string | null;
+  /** Whether a worker that sends queued replies was seen in the last minutes; null: not asked. */
+  send_worker: { running: boolean; seen_at: string | null } | null;
   message: {
     id: string;
     sender: string;

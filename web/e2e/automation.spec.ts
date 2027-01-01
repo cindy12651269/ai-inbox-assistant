@@ -165,4 +165,8 @@ test("a contact is paused, resumed and opted out on the draft page", async ({ pa
   await page.goto("/audit?action=contact.opt_out");
   const entry = page.getByRole("list", { name: "Audit entries" }).getByRole("listitem").first();
   await expect(entry).toContainText("queued ended: 1");
+  await page.goto("/audit?action=send.request_void");
+  await expect(
+    page.getByRole("list", { name: "Audit entries" }).getByRole("listitem").first(),
+  ).toContainText("reason code: opted out");
 });

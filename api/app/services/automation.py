@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Contact, DraftRecord, Message, OrgAutomation
+from app.domain.send_reasons import reason_refs
 from app.send.queue import clear_request, request_refs, stored_request
 from app.services.review import NotFound, utc
 
@@ -184,7 +185,7 @@ def _end_queued(session: Session, org_id: str, address: str, actor: str) -> int:
                 "message_id": draft.message_id,
                 "version": draft.version,
                 **request_refs(request),
-                "reason": OPTED_OUT,
+                **reason_refs(OPTED_OUT),
             },
         )
     return ended
