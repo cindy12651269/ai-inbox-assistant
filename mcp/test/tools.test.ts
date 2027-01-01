@@ -57,6 +57,7 @@ test("the source reaches only four endpoints, and no database, shell or file too
     "@modelcontextprotocol/server",
     "@modelcontextprotocol/server/stdio",
     "node:crypto",
+    "node:fs",
     "node:fs/promises",
     "node:os",
     "node:path",

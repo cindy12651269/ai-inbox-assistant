@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, readdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, rename, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
@@ -82,9 +82,13 @@ test("an ended session, no session and a service that is down are told apart", a
   await assert.rejects(new Session(nobody).token(), reason("login"));
 });
 
-test("a file that others can read is not used", async (t) => {
+test("a file that others can read, or a link, is not used", async (t) => {
   const { auth, config } = await signedIn(t);
   await chmod(config.sessionFile, 0o644);
+  await assert.rejects(new Session(config).token(), reason("unsafe"));
+  await chmod(config.sessionFile, 0o600);
+  await rename(config.sessionFile, `${config.sessionFile}-moved`);
+  await symlink(`${config.sessionFile}-moved`, config.sessionFile);
   await assert.rejects(new Session(config).token(), reason("unsafe"));
   assert.equal(auth.state.seen.length, 0);
 });
