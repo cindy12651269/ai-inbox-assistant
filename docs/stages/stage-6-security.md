@@ -12,7 +12,7 @@ Review and harden what the other stages built.
 |---|---|---|---|
 | 6.1 Threat model | #134 | | Todo |
 | 6.2 AI attack tests | #135 | | Todo |
-| 6.3 CI security scans: dependencies, secrets, static analysis | #136 | #PRNUM | Done |
+| 6.3 CI security scans: dependencies, secrets, static analysis | #136 | #192 | Done |
 | 6.4 Access control and API review | #137 | | Todo |
 | 6.5 Secrets management and rotation | #138 | | Todo |
 | 6.6 Detection and incident response | #139 | | Todo |
