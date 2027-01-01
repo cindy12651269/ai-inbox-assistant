@@ -40,6 +40,8 @@ def upsert_contact(
         contact = Contact(org_id=org_id, email=address)
         session.add(contact)
     contact.consents = sorted(c.value for c in consents)
+    # Granted by hand, which is the one way to lift a revocation.
+    contact.revoked = sorted(set(contact.revoked or ()) - set(contact.consents))
     contact.opted_out = opted_out
     contact.timezone = timezone
     contact.updated_at = now

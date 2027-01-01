@@ -37,10 +37,10 @@ _KINDS: dict[Callable[[Any], bool], str] = {
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
-        "updated created unchanged invalid kept_opted_out "
+        "updated created unchanged invalid kept_opted_out yes_revoked queued_ended "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
     ),
-    _flag: "valid auto_send_allowed outcome_stored applied request_cleared",
+    _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact",
 }
 _CHECKS = {key: check for check, keys in _KINDS.items() for key in keys.split()}
 
@@ -97,7 +97,12 @@ _ALLOWED: dict[str, str] = {
     "kb.ingest": "outcome chunks replaced_chunks",
     "kb.delete": "chunks",
     "kb.upload_refused": "size_bytes",
-    "contact.import": "created updated unchanged invalid kept_opted_out",
+    "contact.import": "created updated unchanged invalid kept_opted_out yes_revoked",
+    "contact.pause": "",
+    "contact.resume": "",
+    "contact.opt_out": "new_contact queued_ended",
+    "automation.pause": "version",
+    "automation.resume": "version",
     "memory.create": _MEMORY,
     "memory.update": "old_length new_length version",
     "memory.delete": "version",

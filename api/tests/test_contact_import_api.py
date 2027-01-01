@@ -101,7 +101,7 @@ def test_columns_preview_import(world):
     assert shown["rows"][0] == {
         **{"row": 2, "outcome": "new", "email": "ana@example.com", "name": "Ana", "phone": "+14155550101"},
         **{"last_interaction_on": None, "timezone": "Asia/Taipei", "consents": ["email", "sms"]},
-        **{"opted_out": False, "gained": ["email", "sms"], "lost": []},
+        **{"opted_out": False, "gained": ["email", "sms"], "lost": [], "revoked": []},
     }
     assert shown["errors"] == [
         {"row": 5, "column": 0, "reason": "bad_email", "asks_to_stop": True, "suggestion": None}
@@ -132,14 +132,15 @@ def test_the_audit_rows_say_who_confirmed_and_hold_no_value(world):
     assert summary.actor == f"reviewer:{ANA}" and summary.entity == f"contact_import:{import_id}"
     assert summary.payload["consent_statement"] == "import-v1"
     assert details("contact.import", summary.payload) == {
-        **{"created": 2, "updated": 1, "unchanged": 0, "invalid": 1, "kept_opted_out": 0}
+        **{"created": 2, "updated": 1, "unchanged": 0, "invalid": 1, "kept_opted_out": 0},
+        "yes_revoked": 0,
     }
     changed = rows(owner, "contact.create") + rows(owner, "contact.update")
     ids = {str(c.id) for c in contacts(owner).values()}
     assert {r.payload["contact_id"] for r in changed} == ids and len(changed) == 3
     assert {r.payload["import_id"] for r in changed} == {import_id}
     [update] = rows(owner, "contact.update")
-    assert update.payload["fields"] == ["name", "consents"] and update.payload["consents"] == []
+    assert update.payload["fields"] == ["name", "consents", "revoked"] and update.payload["consents"] == []
     assert details("contact.update", update.payload) == {}
 
     written = json.dumps([[r.actor, r.entity, r.payload] for r in rows(owner)])
@@ -311,3 +312,32 @@ def test_the_sample_file_imports(world):
     assert stored["ben.otieno@example.com"].last_interaction_on == date(2026, 10, 21)
     assert stored["carla.rossi@example.com"].name == "=Carla Rossi"
     assert stored["dai.nguyen@example.com"].opted_out and stored["dai.nguyen@example.com"].consents == []
+
+
+def test_a_revocation_outlives_the_next_file(world):
+    client, owner = world
+    no = b"email,email consent\nana@example.com,no\n"
+    yes = no.replace(b"no", b"yes")
+    two = {"email": 0, "consent_email": 1}
+    run(client, preview(client, content=no, columns=two)["digest"], content=no, columns=two)
+    assert contacts(owner)["ana@example.com"].revoked == ["email"]
+    assert rows(owner, "contact.create")[0].payload["revoked"] == ["email"]
+
+    shown = preview(client, content=yes, columns=two)
+    assert shown["counts"]["yes_revoked"] == 1 and shown["counts"]["unchanged"] == 1
+    assert shown["rows"][0]["revoked"] == ["email"] and shown["rows"][0]["consents"] == []
+    assert run(client, shown["digest"], content=yes, columns=two).status_code == 422
+    assert contacts(owner)["ana@example.com"].consents == []
+
+
+def test_a_revocation_since_the_preview_ends_the_import(world):
+    client, owner = world
+    seed(owner, email="ana@example.com", consents=())
+    content, two = b"email,email consent\nana@example.com,yes\n", {"email": 0, "consent_email": 1}
+    digest = preview(client, content=content, columns=two)["digest"]
+    with owner() as s:
+        bind_org(s, "acme")
+        s.scalar(select(Contact)).revoked = ["email"]
+        s.commit()
+    assert run(client, digest, content=content, columns=two).status_code == 409
+    assert contacts(owner)["ana@example.com"].consents == []

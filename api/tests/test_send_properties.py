@@ -1,8 +1,9 @@
 """Property-based test of the review and send layer (ADR 0007).
 
 Hypothesis runs random sequences of approve / edit / reject / send (and retry) / reconcile /
-resolve / cancel / dispatch of queued sends / consent changes / clock moves / provider failures and
-crashes / body tampering against one org with two drafts to the same contact. After every step it checks:
+resolve / cancel / dispatch of queued sends / consent changes / pauses, resumes and opt-outs / clock
+moves / provider failures and crashes / body tampering against one org with two drafts to the same
+contact. After every step it checks:
 
 (A) Every message the provider accepted belongs to a draft a reviewer approved (or edited), was
     claimed by a reviewer, and its body hashes to the approved hash.
@@ -11,6 +12,7 @@ crashes / body tampering against one org with two drafts to the same contact. Af
     over the frequency limit. A deferral never sends and never yields `send_failed`.
 (E) The dispatcher sends only what a reviewer's press queued, that was not cancelled or replaced, and
     before it expired. No request survives a change of the draft for long enough to be sent.
+(F) Nothing leaves while the org or the contact is paused, and no press of Send is queued then.
 
 The fake provider's search index lags by a random amount below the send lease: the assumption
 under which `resolve-send(not_sent)` is safe (ADR 0007).
@@ -41,7 +43,7 @@ from app.mail.fake import FAILURE_MODES, FakeMailProvider, SimulatedCrash
 from app.send import queue as send_queue
 from app.send import service as send
 from app.send.dispatch import Dispatcher
-from app.services import review
+from app.services import automation, review
 from tests.conftest import _sqlite_engine, new_session
 from tests.factories import ORG, SENDER, add_draft
 
@@ -65,6 +67,7 @@ class Capture:
     at: datetime
     consent: bool
     opted_out: bool
+    paused: bool
 
 
 class Clock:
@@ -89,6 +92,7 @@ class SendMachine(RuleBasedStateMachine):
         self.provider = FakeMailProvider(messages=[], clock=self.clock)
         self.provider.on_send = self._capture
         self.consent, self.opted_out = True, False
+        self.org_paused = self.contact_paused = False
         self.other_mailbox_sends = 0
         self.captures: list[Capture] = []
         self.wanted: dict = {}  # draft id -> expiry of the request that counts
@@ -126,7 +130,8 @@ class SendMachine(RuleBasedStateMachine):
         if self.dispatching:
             wanted = self.wanted.pop(self._draft_of(message), None)
             self.unasked += wanted is None or self.clock.now >= wanted
-        self.captures.append(Capture(message, self.clock.now, self.consent, self.opted_out))
+        paused = self.org_paused or self.contact_paused
+        self.captures.append(Capture(message, self.clock.now, self.consent, self.opted_out, paused))
 
     def _draft(self, s, i: int) -> DraftRecord:
         return s.scalar(
@@ -226,7 +231,12 @@ class SendMachine(RuleBasedStateMachine):
                 now=self.clock.now,
                 policy=POLICY,
             )
+            if result.outcome == send.PAUSED:
+                # A request that waited before still does; this press made none.
+                assert self.org_paused or self.contact_paused
+                assert self._draft(s, i).status == status_before and len(self.captures) == before
             if result.outcome in (send.QUEUED, send.BLOCKED):
+                assert not (self.org_paused or self.contact_paused)
                 # Blocked or queued: nothing sent, status untouched (so never newly send_failed).
                 assert self._draft(s, i).status == status_before
                 assert len(self.captures) == before
@@ -354,6 +364,56 @@ class SendMachine(RuleBasedStateMachine):
             )
             s.commit()
 
+    @rule(paused=st.sampled_from([True, False, False]))
+    def pause_or_resume_the_org(self, paused: bool) -> None:
+        with new_session(self.engine) as s:
+            automation.set_org_pause(
+                s,
+                org_id=ORG,
+                paused=paused,
+                expected_version=automation.org_pause(s, ORG).version,
+                actor=REVIEWER,
+                now=self.clock.now,
+            )
+        self.org_paused = paused
+
+    @rule(paused=st.sampled_from([True, False, False]), i=st.integers(0, 1))
+    def pause_or_resume_the_contact(self, paused: bool, i: int) -> None:
+        with new_session(self.engine) as s:
+            message_id = self._draft(s, i).message_id
+            automation.set_contact_pause(
+                s, org_id=ORG, message_id=message_id, paused=paused, actor=REVIEWER, now=self.clock.now
+            )
+        self.contact_paused = paused
+
+    @rule(i=st.integers(0, 1))
+    def opt_out(self, i: int) -> None:
+        """As a reviewer does it. Only `set_consent`, behind the app's back, takes it back here."""
+        with new_session(self.engine) as s:
+            message_id = self._draft(s, i).message_id
+            automation.opt_out(s, org_id=ORG, message_id=message_id, actor=REVIEWER, now=self.clock.now)
+            assert all(self._draft(s, n).send_request_id is None for n in (0, 1)) or self.opted_out
+        if not self.opted_out:
+            self.wanted.clear()
+        self.opted_out = True
+
+    @rule(i=st.integers(0, 1))
+    def queued_then_paused(self, i: int) -> None:
+        """Queued at night, paused in the morning, resumed an hour later: a run reaches it often."""
+        self.pause_or_resume_the_org(False)
+        self.overnight_queue(i)
+        self.pause_or_resume_the_org(True)
+        self.dispatch()
+        self.advance_clock(60)
+        self.pause_or_resume_the_org(False)
+        self.dispatch()
+
+    def overnight_queue(self, i: int) -> None:
+        self.approve(i, True)
+        self.advance_clock((22 - self.clock.now.hour) % 24 * 60)
+        self._send(i, False)
+        self.advance_clock(11 * 60)
+
     @rule(other=st.booleans())
     def switch_mailbox(self, other: bool) -> None:
         """The operator points the app at another account, or back (the drafts came from `fake`)."""
@@ -403,6 +463,10 @@ class SendMachine(RuleBasedStateMachine):
     @invariant()
     def e_the_dispatcher_sends_only_what_was_asked_for(self) -> None:
         assert self.unasked == 0
+
+    @invariant()
+    def f_nothing_leaves_while_paused(self) -> None:
+        assert not any(c.paused for c in self.captures)
 
     @invariant()
     def b_at_most_one_send_per_draft(self) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -271,6 +272,33 @@ def test_a_clear_yes_grants(word):
 def test_a_clear_no_revokes(word):
     change = one("email consent", word, STORED)
     assert change.after.consents == {"sms"} and change.lost == ["email"]
+    assert change.after.revoked == {"email"}
+    assert one("email consent", word).after.revoked == {"email"}  # also for a new contact
+
+
+def test_a_yes_never_grants_a_revoked_channel_again_and_is_counted():
+    stored = replace(STORED, consents=frozenset({"email"}), revoked=frozenset({"sms"}))
+    result = plan("email,email consent,sms consent\nana@example.com,yes,yes\n", stored)
+    [change] = result.changes
+    assert change.outcome == "unchanged" and change.yes_revoked and change.after == stored
+    assert result.counts()["yes_revoked"] == 1 and result.counts()["gain_consent"] == 0
+    # A new number does not lift it either, and an opted-out contact is counted as that.
+    assert one("phone,sms consent", "+14155550199,yes", stored).after.revoked == {"sms"}
+    out = one("sms consent,opt out", "yes,yes", stored)
+    assert out.yes_ignored and not out.yes_revoked
+
+
+def test_a_yes_for_a_revoked_phone_channel_needs_no_number():
+    stored = Details(None, None, None, "UTC", frozenset(), False, frozenset({"voice"}))
+    assert one("voice consent", "yes", stored).yes_revoked
+
+
+def test_silence_and_a_new_number_revoke_nothing():
+    for header, row in (("email consent", ""), ("phone", "+14155550199")):
+        assert one(header, row, STORED).after.revoked == frozenset()
+    dropped = one("phone", "+14155550199", STORED)
+    assert dropped.phone_dropped
+    assert one("sms consent", "yes", dropped.after).after.consents == {"email", "sms"}  # may come back
 
 
 @pytest.mark.parametrize("word", ["maybe", "x", "ok", "是", "2"])
@@ -285,8 +313,6 @@ def test_silence_is_no_consent_for_a_new_contact():
 
 @pytest.mark.parametrize("opt_out", ["", "no"])
 def test_an_import_never_clears_an_opt_out_and_does_not_store_its_yes(opt_out):
-    from dataclasses import replace
-
     stored = replace(STORED, consents=frozenset({"sms"}), opted_out=True)
     change = one("email consent,sms consent,opt out", f"yes,no,{opt_out}", stored)
     assert change.after.opted_out and change.yes_ignored
@@ -346,7 +372,7 @@ def test_gains_losses_and_new_opt_outs_are_counted_apart():
     assert counts == {
         **{"new": 1, "updated": 5, "unchanged": 0, "invalid": 1, "invalid_asking_to_stop": 1},
         **{"gain_consent": 3, "gain_consent_existing": 2, "lose_consent": 3, "lose_consent_new_phone": 1},
-        **{"newly_opted_out": 1, "kept_opted_out": 0, "yes_ignored": 0},
+        **{"newly_opted_out": 1, "kept_opted_out": 0, "yes_ignored": 0, "yes_revoked": 0},
     }
 
 
@@ -384,8 +410,9 @@ def test_the_digest_follows_everything_that_decides_the_result():
         of(read(text, zone="UTC")),
         of(read(text, mapping={"email": 0, "name": 2})),
         of(reading, {"ana@example.com": STORED}),
+        of(reading, {"ana@example.com": replace(STORED, revoked=frozenset({"voice"}))}),
     ]
-    assert len({same, *others}) == 5
+    assert len({same, *others}) == 6
 
 
 def test_the_sample_file():
@@ -408,13 +435,15 @@ CELLS = st.sampled_from(
 TEXTS = st.lists(st.lists(CELLS, max_size=6), max_size=8).map(
     lambda rows: "email,phone,email consent,sms consent,opt out\n" + "\n".join(map(",".join, rows))
 )
+CHANNELS = st.frozensets(st.sampled_from([c.value for c in Channel]))
 DETAILS = st.builds(
-    Details,
+    lambda consents, revoked, **kw: Details(consents=consents - revoked, revoked=revoked, **kw),
     name=st.none(),
     phone=st.sampled_from([None, "+14155550101"]),
     last_interaction_on=st.none(),
     timezone=st.just("UTC"),
-    consents=st.frozensets(st.sampled_from([c.value for c in Channel])),
+    consents=CHANNELS,
+    revoked=CHANNELS,
     opted_out=st.booleans(),
 )
 
@@ -437,4 +466,6 @@ def test_any_bytes_give_a_result_or_a_known_refusal_and_never_undo_an_opt_out(co
     for c in result.changes:
         assert c.after.opted_out or not (c.before and c.before.opted_out)
         assert not (c.after.opted_out and c.gained)
+        assert not c.after.consents & c.after.revoked
+        assert c.after.revoked >= (c.before.revoked if c.before else frozenset())
         assert c.after.phone or c.after.opted_out or not set(c.gained) & rules.PHONE_CHANNELS
