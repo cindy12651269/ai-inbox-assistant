@@ -28,7 +28,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
-| 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | #PRNUM | Done |
+| 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | #195 | Done |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | this PR | Done (validated, not applied) |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | #181, this PR | In progress: see below |
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
