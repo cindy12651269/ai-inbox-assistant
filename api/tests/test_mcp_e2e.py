@@ -24,11 +24,13 @@ import uvicorn
 from sqlalchemy import select
 
 from app.api import deps
+from app.db.base import Base
 from app.db.models import AuditLog, DraftRecord, Message
 from app.db.org import bind_org
 from app.llm.embeddings import HashingEmbedder
 from app.retrieval.postgres import PgKnowledgeBase
 from app.services import kb, orgs
+from tests.conftest import _sqlite_engine
 from tests.e2e_server import PASSWORD, REVIEWER, Auth
 from tests.factories import NOW, add_draft
 from tests.signin import Keys, client_for
@@ -52,6 +54,16 @@ def _no_network(monkeypatch):
 
     monkeypatch.undo()
     monkeypatch.setattr(socket.socket, "connect", loopback_only)
+
+
+@pytest.fixture
+def engine(tmp_path_factory):
+    """A file, in place of the suite's single connection in memory: here the API answers in threads
+    of its own, and may still be closing a session when the test opens one."""
+    engine = _sqlite_engine(f"sqlite+pysqlite:///{tmp_path_factory.mktemp('db') / 'test.db'}")
+    Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
 
 
 def _built() -> str:
