@@ -32,7 +32,7 @@ def _flag(value: Any) -> bool:
 
 _KINDS: dict[Callable[[Any], bool], str] = {
     _word: "from_status to_status status draft_status category urgency outcome result step stage "
-    "dispatched_by provider",
+    "dispatched_by provider via",
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
@@ -64,7 +64,7 @@ _ALLOWED: dict[str, str] = {
     "draft.create": "to_status draft_status category urgency auto_send_allowed guardrail_flags",
     "draft.guardrail": "flags auto_send_allowed",
     "draft.flags_acknowledged": "flags",
-    "draft.approve": f"{_TRANSITION} guardrail_flags",
+    "draft.approve": f"{_TRANSITION} guardrail_flags via",
     "draft.edit": f"{_TRANSITION} guardrail_flags new_flags",
     "draft.reject": _TRANSITION,
     "send.claim": f"{_TRANSITION} attempt dispatched_by",

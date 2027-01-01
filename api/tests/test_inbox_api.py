@@ -125,3 +125,60 @@ def test_another_orgs_message_is_not_found(inbox):
         assert client.get(f"/messages/{message_id}", headers=bearer()).status_code == 404
     listed = client.get("/messages", headers=bearer(BEN)).json()["items"]
     assert [m["id"] for m in listed] == [ids["other"]]
+
+
+def _search(client, user=ANA, **params) -> list[str]:
+    response = client.get("/messages", params=params, headers=bearer(user))
+    assert response.status_code == 200
+    return [m["id"] for m in response.json()["items"]]
+
+
+def test_search_matches_sender_and_subject_in_the_callers_org_only(app_db):
+    app, owner = app_db
+    with owner() as s:
+        orgs.add_member(s, org_id="acme", name="Acme", user_id=ANA, role="reviewer")
+        orgs.add_member(s, org_id="globex", name="Globex", user_id=BEN, role="owner")
+        bind_org(s, "acme")
+        refund = str(_message(s, "acme", minutes=1, subject="Refund 100%", sender="jo@example.com").id)
+        quote = str(_message(s, "acme", minutes=2, subject="A quote", body="no Refund here").id)
+        plain = str(_message(s, "acme", minutes=3, subject="Refund 100 please").id)
+        bind_org(s, "globex")
+        other = str(_message(s, "globex", subject="Refund 100%").id)
+    client = client_for(app, Keys())
+    assert _search(client, q="rEFUND") == [plain, refund]  # not the body, and not another org
+    assert _search(client, q="JO@example") == [refund]
+    assert _search(client, q="  quote ") == [quote]
+    assert _search(client, q="100%") == [refund]  # a wildcard is an ordinary character
+    assert _search(client, q="_") == [] == _search(client, q="' OR 1=1 --")
+    assert _search(client, BEN, q="refund") == [other]
+    first = client.get("/messages", params={"q": "refund", "limit": 1}, headers=bearer()).json()
+    assert _search(client, q="refund", limit=1, cursor=first["next_cursor"]) == [refund]
+
+
+def test_a_search_text_has_limits(inbox):
+    client, _ = inbox
+    assert client.get("/messages", params={"q": "x" * 100}, headers=bearer()).status_code == 200
+    for bad in ("x" * 101, "", "   ", "a\x00b", "a\nb"):
+        response = client.get("/messages", params={"q": bad}, headers=bearer())
+        assert response.status_code == 422, repr(bad)
+    assert client.get("/messages", params={"q": "x"}).status_code == 401
+
+
+def test_the_access_log_holds_no_query(caplog):
+    import logging
+
+    from app.config import Settings
+    from app.main import create_app, without_query
+
+    create_app(Settings.from_env({}))
+    create_app(Settings.from_env({}))
+    log = logging.getLogger("uvicorn.access")
+    assert log.filters.count(without_query) == 1
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        log.propagate, before = True, log.propagate
+        try:
+            args = ("127.0.0.1:1", "GET", "/messages?q=jo%40example.com", "1.1", 200)
+            log.info('%s - "%s %s HTTP/%s" %d', *args)
+        finally:
+            log.propagate = before
+    assert "/messages HTTP/1.1" in caplog.text and "example.com" not in caplog.text

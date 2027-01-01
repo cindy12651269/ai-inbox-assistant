@@ -1,7 +1,7 @@
-"""The knowledge base (task 2.1): list the org's documents, and add or replace one. Not mounted in
-the public demo.
+"""The knowledge base (task 2.1): list the org's documents, search them (task 2.17), and add or
+replace one. Not mounted in the public demo.
 
-Any reviewer may list; only an owner may upload. The file is the raw request body and its name the
+Any reviewer may list and search; only an owner may upload. The file is the raw request body and its name the
 `X-File-Name` header, so that nothing is read before the caller is known. No answer and no audit row
 quotes the file or its name.
 """
@@ -13,20 +13,28 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.api.deps import EmbedderDep, Reviewer, ReviewerDep, SessionDep
+from app.api.deps import EmbedderDep, KnowledgeBaseDep, Reviewer, ReviewerDep, SessionDep, TokenFirstRoute
 from app.api.paging import MAX_PAGE, before, encode_cursor
 from app.db.audit import record
 from app.db.models import KbChunk, KbDocument
 from app.domain.kb import MAX_KB_DOCUMENTS, MAX_KB_FILE_BYTES, InvalidDocument, check_source
+from app.retrieval.base import ModelCall
+from app.retrieval.postgres import KnowledgeBaseError
 from app.services import kb
 from app.services.review import utc
+from app.services.triage import CITATION_TEXT_MAX
 
 router = APIRouter(prefix="/kb", tags=["knowledge base"])
+# Its own router, for the order of checks: the token first, then the body.
+query_router = APIRouter(prefix="/kb", tags=["knowledge base"], route_class=TokenFirstRoute)
+
+MAX_QUESTION = 500
+MAX_PASSAGES = 5
 
 
 class KbDocumentOut(BaseModel):
@@ -46,6 +54,78 @@ class KbUploadOut(BaseModel):
     name: str
     outcome: str  # "created", "replaced" or "unchanged"
     chunks: int
+
+
+class KbQueryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=MAX_QUESTION)
+    limit: int = Field(default=3, ge=1, le=MAX_PASSAGES)
+
+    @field_validator("query")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("the query is blank")
+        return value
+
+
+class PassageOut(BaseModel):
+    id: str
+    source: str
+    text: str
+
+
+class KbQueryOut(BaseModel):
+    passages: list[PassageOut]
+
+
+@query_router.post("/query", response_model=KbQueryOut)
+def query_knowledge_base(
+    req: KbQueryIn, session: SessionDep, reviewer: ReviewerDep, knowledge: KnowledgeBaseDep
+) -> KbQueryOut:
+    """The best passages for a question, by the same search as the drafts use. Nothing but the audit row
+    of the model call is written. A POST, so that the question stays out of addresses and their logs.
+
+    409 the knowledge base was embedded with another model, 502 the question could not be embedded."""
+    calls: list[ModelCall] = []
+    session.rollback()  # no transaction is open during the model call
+    try:
+        found = knowledge.search(reviewer.org_id, req.query, req.limit, on_call=calls.append)
+    except KnowledgeBaseError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except Exception:
+        if not calls or calls[-1].error is None:
+            raise  # not the model call
+        raise HTTPException(502, "the question could not be embedded") from None
+    finally:
+        for call in calls:
+            _audit_query(session, reviewer, call)
+    return KbQueryOut(
+        passages=[PassageOut(id=p.id, source=p.source, text=p.text[:CITATION_TEXT_MAX]) for p in found]
+    )
+
+
+def _audit_query(session: Session, reviewer: Reviewer, call: ModelCall) -> None:
+    """The same row as triage writes for its search, without the question."""
+    record(
+        session,
+        actor=reviewer.actor,
+        action="embedding.call",
+        entity=f"org:{reviewer.org_id}",
+        model=call.model,
+        tokens=call.tokens,
+        cost_usd=call.cost_usd,
+        latency_ms=call.latency_ms,
+        refs={
+            "org_id": reviewer.org_id,
+            "purpose": "query",
+            "inputs": 1,
+            "valid": call.error is None,
+            **({"error": call.error} if call.error else {}),
+        },
+    )
+    session.commit()
 
 
 @router.get("/documents", response_model=KbDocumentPage)

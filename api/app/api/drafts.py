@@ -39,6 +39,8 @@ class _In(BaseModel):
 class ApproveIn(_In):
     expected_version: int = Field(ge=1)
     acknowledged_flags: list[str] = Field(default_factory=list, max_length=20)
+    # What the client says about itself, for the audit row only. Nothing is decided by it.
+    via: Literal["mcp"] | None = None
 
 
 class EditIn(_In):
@@ -294,6 +296,7 @@ def approve(
             expected_version=req.expected_version,
             acknowledged_flags=req.acknowledged_flags,
             now=clock(),
+            via=req.via,
         )
         return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
 

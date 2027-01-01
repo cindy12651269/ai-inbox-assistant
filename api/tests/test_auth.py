@@ -257,6 +257,7 @@ def test_a_malformed_body_is_answered_only_after_the_token(engine, body):
     assert {url.split("/")[1] for _, url in operations} == {
         "drafts",
         "extractions",
+        "kb",
         "memories",
         "orgs",
         "tasks",

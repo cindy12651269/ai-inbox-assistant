@@ -25,6 +25,8 @@ from app.domain.mail import MailProvider
 from app.domain.notify import Notifier
 from app.llm.embeddings import Embedder, make_embedder
 from app.notify.factory import make_notifier
+from app.retrieval.base import KnowledgeBase
+from app.retrieval.postgres import PgKnowledgeBase
 from app.send.providers import make_provider
 from app.services.orgs import membership
 
@@ -59,6 +61,13 @@ def _embedder(settings: Settings) -> Embedder:
 
 def get_embedder(settings: Annotated[Settings, Depends(get_settings)]) -> Embedder:
     return _embedder(settings)
+
+
+def get_knowledge_base(
+    settings: Annotated[Settings, Depends(get_settings)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+) -> KnowledgeBase:
+    return PgKnowledgeBase(_factory(settings.require_database_url()), embedder)
 
 
 def get_clock():
@@ -166,4 +175,5 @@ ReviewerDep = Annotated[Reviewer, Depends(get_reviewer)]
 UserDep = Annotated[uuid.UUID, Depends(get_user_id)]
 NotifierDep = Annotated[Notifier | None, Depends(get_notifier)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+KnowledgeBaseDep = Annotated[KnowledgeBase, Depends(get_knowledge_base)]
 ClockDep = Annotated[object, Depends(get_clock)]
