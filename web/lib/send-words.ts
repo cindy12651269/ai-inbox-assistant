@@ -60,6 +60,15 @@ export const MAY_LEAVE_LATER =
   "In this contact's quiet hours, or at their message limit, it is queued instead and leaves later " +
   "without asking you again. You can cancel it until then.";
 
+/** Whether anything would send a queued reply. */
+export function workerText(worker: NonNullable<DraftDetail["send_worker"]>): string {
+  if (worker.running) return "A send worker is running.";
+  const since = worker.seen_at
+    ? `No send worker has been seen since ${formatTime(worker.seen_at)}.`
+    : "No send worker has ever been seen.";
+  return `${since} A queued reply leaves only while one is running.`;
+}
+
 /** What a queued send is waiting for. It never promises that the reply will leave. */
 export function queuedText(
   queued: NonNullable<DraftDetail["queued_send"]>,
@@ -75,12 +84,11 @@ export function queuedText(
   switch (queued.state) {
     case "queued":
       return (
-        `Queued, will be sent after ${due}, if the send worker is running and the contact may ` +
-        `still be written to. If it cannot leave by ${formatTime(queued.expires_at)}, it is not sent.`
+        `Queued, will be sent after ${due}, if the contact may still be written to. If it cannot leave by ${formatTime(queued.expires_at)}, it is not sent.`
       );
     case "overdue":
       return (
-        `Not sent yet: it was due after ${due}. The send worker may not be running. ` +
+        `Not sent yet: it was due after ${due}. ` +
         "You can send it now, or cancel it."
       );
     case "expired":

@@ -212,6 +212,15 @@ class OrgAutomation(Base):
     version: Mapped[int] = mapped_column(Integer)
 
 
+class SendWorker(Base):
+    """When a worker that sends queued replies was last seen (#186). No row: never."""
+
+    __tablename__ = "send_workers"
+
+    org_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ContactMemory(Base):
     """One short fact about a contact, with its source (task 1.8, ADR 0020).
 

@@ -19,6 +19,7 @@ from app.db.models import SEND_REQUEST_COLUMNS, Contact, DraftRecord, Message
 from app.domain.drafts import SENDABLE
 from app.domain.mailbox import stored_values
 from app.domain.send_queue import SendRequest, reviewer_uuid
+from app.domain.send_reasons import reason_refs
 from app.services.review import Conflict, load_draft, transition_refs, utc
 
 SYSTEM_DISPATCH = "system:dispatch"
@@ -144,7 +145,7 @@ def void(session: Session, draft: DraftRecord, request: SendRequest, reason: str
         refs={
             **transition_refs(draft, draft.status, draft.status, draft.version),
             **request_refs(request),
-            "reason": reason,
+            **reason_refs(reason),
         },
     )
     session.commit()

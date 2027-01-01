@@ -16,8 +16,11 @@ from app.domain.drafts import REVIEWER_PREFIX, SENDABLE, DraftStatus
 # A request that could not leave within this long of its first due time goes back to the reviewer,
 # so that a worker that was off for weeks sends nothing stale. Never extended.
 EXPIRY = timedelta(hours=24)
-# Still queued this long after it was due: the page says that no worker seems to be running.
+# Still queued this long after it was due: the page says that it is late.
 OVERDUE = timedelta(minutes=15)
+
+# A send worker says once a minute that it is there. Seen within this long, it counts as running.
+WORKER_SEEN = timedelta(minutes=3)
 
 QUEUED_STATE, OVERDUE_STATE, EXPIRED_STATE = "queued", "overdue", "expired"
 
@@ -47,6 +50,11 @@ def queue_state(due: datetime, expires_at: datetime, now: datetime) -> str:
     if now >= expires_at:
         return EXPIRED_STATE
     return OVERDUE_STATE if now >= due + OVERDUE else QUEUED_STATE
+
+
+def worker_running(seen_at: datetime | None, now: datetime) -> bool:
+    """`seen_at` may be a little ahead of `now`: the worker may run on another computer."""
+    return seen_at is not None and abs(now - seen_at) <= WORKER_SEEN
 
 
 def reviewer_uuid(actor: str) -> uuid.UUID | None:

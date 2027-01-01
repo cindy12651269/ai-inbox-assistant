@@ -54,6 +54,7 @@ from app.domain.mail import MailProvider, OutboundMessage, SendRejected
 from app.domain.mailbox import require_mailbox, same_mailbox
 from app.domain.pii import mask_for_log
 from app.domain.send_queue import SendRequest, new_request
+from app.domain.send_reasons import reason_refs
 from app.domain.sending import (
     DEFAULT_SEND_LEASE,
     FOUND,
@@ -167,7 +168,7 @@ def _require_mailbox(
         actor=actor,
         action="send.refused",
         entity=_entity(draft),
-        refs={**transition_refs(draft, draft.status, draft.status, draft.version), "reason": reason},
+        refs={**transition_refs(draft, draft.status, draft.status, draft.version), **reason_refs(reason)},
     )
     session.commit()
     raise SendRefused(_REFUSALS[reason], reason)
@@ -265,7 +266,7 @@ def _consent_refs(draft: DraftRecord, contact: Contact | None, decision: Decisio
         "message_id": draft.message_id,
         "contact_id": contact.id if contact else None,
         "channel": Channel.EMAIL.value,
-        "reason": decision.reason.replace(":", "_"),
+        **reason_refs(decision.reason),
         "status": draft.status,
     }
 
@@ -401,7 +402,7 @@ def send_draft(
             entity=_entity(draft),
             refs={
                 **transition_refs(draft, draft.status, draft.status, draft.version),
-                "reason": "hash_mismatch",
+                **reason_refs("hash_mismatch"),
                 **asked,
             },
         )

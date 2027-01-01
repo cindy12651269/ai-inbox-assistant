@@ -130,6 +130,27 @@ def test_a_value_of_another_shape_is_not_shown(key, value):
     assert details("draft.approve", {key: value}) == {}
 
 
+REASONED = [f"send.{a}" for a in ("refused", "blocked", "queued", "deferred", "expired", "request_void")]
+
+
+@pytest.mark.parametrize("action", REASONED)
+def test_a_send_shows_its_reason_code_and_only_one_from_the_list(action):
+    from app.domain.send_reasons import SEND_REASONS
+
+    for code in SEND_REASONS:
+        assert details(action, {"reason_code": code}) == {"reason_code": code}
+    for other in ("made_up_code", "Call 555-0134", ["quiet_hours"], None, 1):
+        assert details(action, {"reason_code": other}) == {}
+    assert details(action, {"reason": "quiet_hours"}) == {}  # rows from before have only this
+
+
+def test_no_other_action_shows_a_reason_code():
+    from app.domain import audit_view
+
+    shown = {a for a in audit_view._ALLOWED if details(a, {"reason_code": "quiet_hours"})}
+    assert shown == set(REASONED)
+
+
 def test_every_allow_listed_key_has_a_shape_and_none_is_free_text():
     from app.domain import audit_view
 

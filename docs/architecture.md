@@ -96,6 +96,7 @@ ai-inbox-assistant/
 | `messages` | Emails and call summaries: org, provider, provider id, thread, sender, subject, body, received time, source (`email` / `voice`), `triage_status` (`new` / `processing` / `drafted` / `needs_human`) and `triage_claimed_at` (when a run claimed it; [ADR 0006](decisions/0006-triage-hardening.md)). Unique per `(org_id, provider, provider_id)` | Implemented (1.3, 1.4) |
 | `audit_log` | Actor, action, entity, model, tokens, cost, latency, payload (masked) + refs, timestamp | Implemented (1.3) |
 | `contacts` | Who may be contacted: email, time zone, consent per channel, what was taken back, opt-out, a pause, and from a CSV import name, phone and last interaction ([ADR 0036](decisions/0036-csv-contact-import.md)). Unique per `(org_id, email)` | Implemented (1.5, 2.8, 2.11) |
+| `send_workers` | When a worker that sends queued replies was last seen, one row per org ([ADR 0035](decisions/0035-consent-and-send-rules.md)) | Implemented (#186) |
 | `org_automation` | Whether an org has paused all sending, by whom, when, and a version. No row: never paused ([ADR 0039](decisions/0039-automation-controls.md)) | Implemented (2.11) |
 | `orgs` / `members` | Tenants and members; every table carries `org_id` with RLS | Planned (2.2) |
 | `drafts` | AI drafts (one per message): status, body, category, urgency, cited passages, guardrail flags and reasons, auto-send eligibility, model, reviewer | Created in 1.4; review in 1.5 |

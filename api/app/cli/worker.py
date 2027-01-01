@@ -26,7 +26,7 @@ from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.llm.factory import describe
 from app.send.dispatch import Dispatcher
-from app.send.providers import make_provider
+from app.send.providers import check_send_login, make_provider
 from app.services.ingest import IngestResult, fetch_and_store
 from app.services.worker import FETCH_EVERY_S, POLL_S, Fetch, Worker
 
@@ -79,7 +79,8 @@ def _dispatcher(settings: Settings, sessions: sessionmaker[Session], org_id: str
         raise SystemExit("error: --send-queued is refused with DEMO_MODE=true: the demo sends nothing")
     try:
         provider = make_provider(settings, require_send=True)
-    except RuntimeError as exc:  # our own words: no token, or one without the send permission
+        check_send_login(settings, provider)
+    except RuntimeError as exc:  # our own words: no token, no send permission, no login
         raise SystemExit(f"error: --send-queued cannot send: {exc}") from None
     except Exception as exc:  # a library's: it could name the account
         raise SystemExit(

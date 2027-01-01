@@ -42,6 +42,7 @@ TABLES = {
     "members",
     "triage_steps",
     "org_automation",
+    "send_workers",
 }
 
 

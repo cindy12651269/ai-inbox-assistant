@@ -38,12 +38,19 @@ ADR 0007 left the draft `approved` and asked the reviewer to press Send again. N
 
 **Limits:**
 
-- Nothing leaves while no worker with the flag runs, and the API cannot tell. The page says "if the send worker is running", and 15 minutes after the due time that it may not be.
+- Nothing leaves while no worker with the flag runs. The page says whether one was seen in the last 3 minutes (below), and 15 minutes after the due time that the reply is late.
 - An expired request is shown as expired at once, but its audit row is written when a worker next runs.
 - A slow mail call holds up triage, by `SEND_DEADLINE_S` at most for the send itself.
 - The mailbox is asked just before the claim. If it goes away in between, the send ends as `send_failed` or `send_unknown`, as when a reviewer presses the button.
 - A reply to mail of another mailbox than the configured one waits, and expires.
 - The backoff of a draft is in memory. A restart tries it at once.
+
+### Is a send worker running? (#186)
+
+- **The worker writes one row per org in `send_workers`,** at most once a minute, also while sending is paused or the mailbox is down. It rests no longer than until the next write. A write that fails stops no reply. There is no audit row: nothing about the product changed.
+- **Seen in the last 3 minutes counts as running.** Otherwise the page says since when none was seen, or that none ever was. One message or mail call that takes longer than that makes a running worker look absent until it is done.
+- **With `MAIL_PROVIDER=imap` the worker logs in to SMTP at its start** and sends nothing. A refused login or an unreachable server stops it, in words that name neither the account nor the server's reply. The architecture test lets that one function open the connection, and no more.
+- **Audit rows of a send carry `reason_code`,** a code from a fixed list (`domain.send_reasons`), and the audit page shows it. The key `reason` also holds what reviewers type, so it stays hidden. Rows from before show no reason.
 
 ### Rules at the edges
 
