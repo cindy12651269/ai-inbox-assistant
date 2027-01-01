@@ -282,6 +282,7 @@ def edit_and_approve(
     acknowledged_flags: Iterable[str],
     now: datetime,
     remember: str | None = None,
+    via: str | None = None,
 ) -> ReviewResult:
     """Replace the body and approve it. The guardrail runs again on the new text; every flag on
     it (including new ones the edit introduced) must be acknowledged. The original is kept.
@@ -290,7 +291,7 @@ def edit_and_approve(
     `review_edit`, ADR 0020). Nothing is remembered unless it is given. It is checked before the
     edit changes anything, so a note that is refused (empty, too long, no consent) refuses the
     whole request, and it is written in the same transaction as the edit. A repeated edit
-    remembers nothing a second time.
+    remembers nothing a second time. `via` is as in `approve`.
     """
     if not body or not body.strip():
         raise InvalidInput("the edited body must not be empty")
@@ -358,6 +359,7 @@ def edit_and_approve(
             "original_body_hash": body_hash(draft.original_body),
             "guardrail_flags": flags,
             "new_flags": new_flags,
+            **({"via": via} if via else {}),
         },
     )
     _record_acks(session, draft, reviewer, flags, hash_)

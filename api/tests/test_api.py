@@ -198,6 +198,37 @@ def test_via_mcp_is_a_word_in_the_audit_row_and_changes_nothing_else(client, ses
     assert details("draft.approve", second.payload)["via"] == "mcp"
 
 
+def test_via_extension_is_allowed_on_approve_and_edit_and_gives_no_permission(client, session):
+    from app.domain.audit_view import details
+
+    approved, edited, plain, flagged = (add_draft(session, flags=f).id for f in ((), (), (), ("price",)))
+    session.rollback()
+
+    def post(draft_id, action, **extra) -> int:
+        body = {"expected_version": 1, **({"body": "Hello again."} if action == "edit" else {}), **extra}
+        return client.post(f"/drafts/{draft_id}/{action}", json=body, headers=H).status_code
+
+    assert post(approved, "approve", via="extension") == 200 == post(edited, "edit", via="extension")
+    assert post(plain, "edit") == 200
+    assert post(flagged, "approve", via="extension") == 422
+    assert post(flagged, "edit", via="extension", body="We refund you $900.") == 422
+    for other in ("web", "", "Extension", "extension "):
+        assert post(flagged, "edit", via=other, body="Hello.") == 422, other
+    assert (
+        client.post(
+            f"/drafts/{flagged}/reject",
+            headers=H,
+            json={"expected_version": 1, "reason": "no", "via": "extension"},
+        ).status_code
+        == 422
+    )
+    assert reload(session, flagged).status == "pending"
+    edits = {r.entity: r for r in audit_rows(session, "draft.edit")}
+    assert "via" not in edits[f"draft:{plain}"].payload
+    for row in (edits[f"draft:{edited}"], *audit_rows(session, "draft.approve")):
+        assert row.payload["via"] == "extension" == details(row.action, row.payload)["via"]
+
+
 def test_repeated_approve_and_stale_version(client, session):
     draft = add_draft(session)
     url = f"/drafts/{draft.id}/approve"

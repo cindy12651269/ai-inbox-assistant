@@ -72,7 +72,7 @@ _ALLOWED: dict[str, str] = {
     "draft.guardrail": "flags auto_send_allowed",
     "draft.flags_acknowledged": "flags",
     "draft.approve": f"{_TRANSITION} guardrail_flags via",
-    "draft.edit": f"{_TRANSITION} guardrail_flags new_flags",
+    "draft.edit": f"{_TRANSITION} guardrail_flags new_flags via",
     "draft.reject": _TRANSITION,
     "send.claim": f"{_TRANSITION} attempt dispatched_by",
     "send.success": f"{_TRANSITION} attempt outcome_stored",
