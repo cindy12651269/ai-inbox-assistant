@@ -19,6 +19,8 @@ Invariants:
     worker comes back here with it when it is due, and every check runs again. Consent and opt-out
     are read again after the claim, right before the provider call: revoked by then is `send_failed`,
     because nothing left. A revocation after that read is not seen.
+    A pause of the org or of the contact (ADR 0039) is checked with both: nothing leaves and nothing
+    is queued, and a request that was queued before stays as it is.
 (D) A reply leaves, or is looked up, only through the mailbox that received the message
     (`domain.mailbox`, ADR 0032). This is checked before consent, a claim or a lookup.
 
@@ -37,13 +39,22 @@ from sqlalchemy.orm import Session
 
 from app.db.audit import record
 from app.db.models import Contact, DraftRecord, Message
-from app.domain.consent import Channel, Decision, SendPolicy, decide, may_contact
+from app.domain.consent import (
+    PAUSES,
+    Channel,
+    Decision,
+    SendPolicy,
+    decide,
+    may_contact,
+    pause_of,
+)
 from app.domain.consent import Contact as ConsentContact
 from app.domain.drafts import SENDABLE, Action, DraftStatus, InvalidTransition, body_hash
 from app.domain.mail import MailProvider, OutboundMessage, SendRejected
 from app.domain.mailbox import require_mailbox, same_mailbox
 from app.domain.pii import mask_for_log
 from app.domain.send_queue import SendRequest, new_request
+from app.domain.send_reasons import reason_refs
 from app.domain.sending import (
     DEFAULT_SEND_LEASE,
     FOUND,
@@ -63,6 +74,7 @@ from app.send.queue import (
     request_values,
     update_draft,
 )
+from app.services.automation import hold_org_pause, org_pause
 from app.services.review import (
     Conflict,
     InvalidInput,
@@ -83,6 +95,7 @@ SENT, BLOCKED, FAILED, UNKNOWN = "sent", "blocked", "send_failed", "send_unknown
 # dispatched and still may not leave.
 QUEUED, DEFERRED = "queued", "deferred"
 ALREADY_SENT = "already_sent"
+PAUSED = "paused"  # someone stopped the org or this contact; the reason says which
 
 
 NOT_SENT_UNPROVABLE = (
@@ -101,7 +114,7 @@ class SendRefused(Conflict):
 
 @dataclass(frozen=True)
 class SendResult:
-    outcome: str  # sent, already_sent, blocked, queued, deferred, expired, send_failed, send_unknown
+    outcome: str  # sent, already_sent, blocked, paused, queued, deferred, expired, send_failed, send_unknown
     draft: DraftRecord
     reason: str | None = None
     retry_at: datetime | None = None
@@ -155,7 +168,7 @@ def _require_mailbox(
         actor=actor,
         action="send.refused",
         entity=_entity(draft),
-        refs={**transition_refs(draft, draft.status, draft.status, draft.version), "reason": reason},
+        refs={**transition_refs(draft, draft.status, draft.status, draft.version), **reason_refs(reason)},
     )
     session.commit()
     raise SendRefused(_REFUSALS[reason], reason)
@@ -191,43 +204,59 @@ def _recent_sends(session: Session, org_id: str, address: str, since: datetime) 
     return [t for t in times if t is not None and t >= since]
 
 
-def _to_domain(contact_id: uuid.UUID, timezone: str, consents: list[str], opted_out: bool) -> ConsentContact:
+def _to_domain(
+    contact_id: uuid.UUID, timezone: str, consents: list[str], opted_out: bool, paused: bool
+) -> ConsentContact:
     return ConsentContact(
         id=str(contact_id),
         timezone=timezone,
         consents=frozenset(Channel(c) for c in consents if c in Channel._value2member_map_),
         opted_out=opted_out,
+        paused=paused,
     )
 
 
 def check_consent(
     session: Session, org_id: str, address: str, now: datetime, policy: SendPolicy, channel: Channel
 ) -> tuple[Decision, Contact | None]:
+    """The first check, with the contact's row and the org's pause locked until the claim commits, in
+    that order (`services.automation`). Whoever pauses or opts out comes before it or waits for it."""
     contact = _contact(session, org_id, address)
+    domain_contact = contact and _to_domain(
+        contact.id, contact.timezone, contact.consents, contact.opted_out, contact.paused
+    )
+    hold_org_pause(session, org_id)
+    pause = pause_of(org_pause(session, org_id).paused, domain_contact)
+    if pause is not None:
+        return pause, contact
     if contact is None:
         return Decision(False, "no_contact"), None
-    domain_contact = _to_domain(contact.id, contact.timezone, contact.consents, contact.opted_out)
     recent = _recent_sends(session, org_id, address, now - policy.window)
     return decide(domain_contact, channel, now, recent, policy), contact
 
 
-def _still_permitted(session: Session, org_id: str, address: str, channel: Channel) -> Decision:
-    """Consent and opt-out as they are now, for the check right before the provider call (ADR 0035).
-
-    Reads columns, not the entity: the session still holds the contact it loaded before the claim,
-    and would hand that back unchanged. The read has a transaction of its own, ended here, so none
-    is open during the provider call. A contact deleted meanwhile has not agreed to anything.
-    """
-    session.commit()
+def permission_now(session: Session, org_id: str, address: str, channel: Channel) -> Decision:
+    """The pauses, consent and opt-out as they are now, with no lock. Reads columns, not entities: the
+    session may still hold a contact it loaded before, and would hand that back unchanged."""
     row = session.execute(
-        select(Contact.id, Contact.timezone, Contact.consents, Contact.opted_out).where(
+        select(Contact.id, Contact.timezone, Contact.consents, Contact.opted_out, Contact.paused).where(
             Contact.org_id == org_id, Contact.email == address.strip().lower()
         )
     ).first()
+    contact = row and _to_domain(*row)
+    if pause := pause_of(org_pause(session, org_id).paused, contact):
+        return pause
+    return may_contact(contact, channel) if contact else Decision(False, "no_contact")
+
+
+def _still_permitted(session: Session, org_id: str, address: str, channel: Channel) -> Decision:
+    """The check right before the provider call (ADR 0035). The read has a transaction of its own,
+    ended here, so none is open during the call. A contact deleted meanwhile has not agreed to
+    anything. If this cannot be read, it raises, and nothing is sent."""
     session.commit()
-    if row is None:
-        return Decision(False, "no_contact")
-    return may_contact(_to_domain(*row), channel)
+    decision = permission_now(session, org_id, address, channel)
+    session.commit()
+    return decision
 
 
 def _consent_refs(draft: DraftRecord, contact: Contact | None, decision: Decision) -> dict[str, Any]:
@@ -237,7 +266,7 @@ def _consent_refs(draft: DraftRecord, contact: Contact | None, decision: Decisio
         "message_id": draft.message_id,
         "contact_id": contact.id if contact else None,
         "channel": Channel.EMAIL.value,
-        "reason": decision.reason.replace(":", "_"),
+        **reason_refs(decision.reason),
         "status": draft.status,
     }
 
@@ -373,7 +402,7 @@ def send_draft(
             entity=_entity(draft),
             refs={
                 **transition_refs(draft, draft.status, draft.status, draft.version),
-                "reason": "hash_mismatch",
+                **reason_refs("hash_mismatch"),
                 **asked,
             },
         )
@@ -399,6 +428,8 @@ def send_draft(
     decision, contact = check_consent(session, org_id, message.sender, now, policy, SEND_CHANNEL)
     if not decision.allowed:
         refs = {**_consent_refs(draft, contact, decision), **asked}
+        if decision.reason in PAUSES:
+            return _paused(session, draft, decision, refs, actor=None if request else reviewer)
         if decision.retry_at is not None:
             if request is None:
                 return _queue(session, draft, reviewer, expected_version, decision, now, refs)
@@ -468,7 +499,7 @@ def send_draft(
     # call, so reconcile can act on this draft if the call outlives the lease.
     permission = _still_permitted(session, org_id, message.sender, SEND_CHANNEL)
     if not permission.allowed:
-        return _revoked_after_claim(session, draft, contact, permission, now, attempt)
+        return _stopped_after_claim(session, draft, contact, permission, now, attempt)
 
     outbound = OutboundMessage(
         to=message.sender,
@@ -591,7 +622,25 @@ def _defer_again(
     return SendResult(EXPIRED if expires else DEFERRED, fresh, decision.reason, decision.retry_at)
 
 
-def _revoked_after_claim(
+def _paused(
+    session: Session, draft: DraftRecord, decision: Decision, refs: dict[str, Any], *, actor: str | None
+) -> SendResult:
+    """Nothing leaves and nothing changes: the draft stays approved, and a request that was queued
+    before stays queued with its expiry. Only a reviewer's press is audited (`actor`). The worker does
+    not pick a paused draft, so it comes here only if the pause came right after it had."""
+    if actor is not None:
+        record(
+            session,
+            actor=actor,
+            action="send.blocked",
+            entity=_entity(draft),
+            refs={**refs, "request_cleared": False},
+        )
+    session.commit()
+    return SendResult(PAUSED, load_draft(session, draft.org_id, draft.id), decision.reason)
+
+
+def _stopped_after_claim(
     session: Session,
     draft: DraftRecord,
     contact: Contact | None,
@@ -599,8 +648,9 @@ def _revoked_after_claim(
     now: datetime,
     attempt: int,
 ) -> SendResult:
-    """Consent went between the claim and the provider call. The provider was never asked, so this is
-    `send_failed` (definitely not sent): a reviewer may send again, with every check."""
+    """Consent went, or someone paused, between the claim and the provider call. The provider was never
+    asked, so this is `send_failed` (definitely not sent): a reviewer may send again, with every check."""
+    pause = permission.reason in PAUSES
     refs = _consent_refs(draft, contact, permission)
     done = _finish(
         session,
@@ -608,10 +658,10 @@ def _revoked_after_claim(
         FAILED,
         now,
         attempt,
-        error=f"consent_revoked: {permission.reason}",
+        error=f"{'paused' if pause else 'consent_revoked'}: {permission.reason}",
         audit=("send.blocked", {**refs, "stage": "after_claim"}),
     )
-    return SendResult(BLOCKED, done.draft, permission.reason)
+    return SendResult(PAUSED if pause else BLOCKED, done.draft, permission.reason)
 
 
 _OUTCOME_ACTION = {SENT: Action.CONFIRM_SENT, FAILED: Action.FAIL_SEND, UNKNOWN: Action.MARK_UNKNOWN}

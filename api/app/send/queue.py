@@ -11,14 +11,15 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.audit import record
-from app.db.models import SEND_REQUEST_COLUMNS, DraftRecord, Message
+from app.db.models import SEND_REQUEST_COLUMNS, Contact, DraftRecord, Message
 from app.domain.drafts import SENDABLE
 from app.domain.mailbox import stored_values
 from app.domain.send_queue import SendRequest, reviewer_uuid
+from app.domain.send_reasons import reason_refs
 from app.services.review import Conflict, load_draft, transition_refs, utc
 
 SYSTEM_DISPATCH = "system:dispatch"
@@ -144,7 +145,7 @@ def void(session: Session, draft: DraftRecord, request: SendRequest, reason: str
         refs={
             **transition_refs(draft, draft.status, draft.status, draft.version),
             **request_refs(request),
-            "reason": reason,
+            **reason_refs(reason),
         },
     )
     session.commit()
@@ -180,7 +181,11 @@ def due_requests(
     session: Session, org_id: str, now: datetime, mailbox: str | None = None
 ) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """(draft id, request id) of what may leave now, the longest due first. With `mailbox`, only
-    replies to mail that it received: the others wait for theirs, or expire."""
+    replies to mail that it received: the others wait for theirs, or expire. Replies to a paused
+    contact are left where they are (ADR 0039); the org's pause is the dispatcher's to check."""
+    paused = exists().where(
+        Contact.org_id == org_id, Contact.email == func.lower(func.trim(Message.sender)), Contact.paused
+    )
     query = (
         select(DraftRecord.id, DraftRecord.send_request_id)
         .join(Message, Message.id == DraftRecord.message_id)
@@ -194,6 +199,7 @@ def due_requests(
             DraftRecord.status.in_(SENDABLE),
             DraftRecord.version == DraftRecord.send_request_version,
             DraftRecord.approved_body_hash == DraftRecord.send_request_hash,
+            ~paused,
         )
         .order_by(DraftRecord.send_not_before, DraftRecord.send_requested_at, DraftRecord.id)
     )

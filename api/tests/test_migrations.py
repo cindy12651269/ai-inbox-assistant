@@ -41,6 +41,8 @@ TABLES = {
     "orgs",
     "members",
     "triage_steps",
+    "org_automation",
+    "send_workers",
 }
 
 
@@ -462,6 +464,65 @@ def test_0017_downgrade_refuses_while_details_exist(tmp_path, value):
         conn.execute(text("UPDATE contacts SET name = NULL, phone = NULL, last_interaction_on = NULL"))
     command.downgrade(cfg, "0016")
     assert "phone" not in _schema(engine)["contacts"]
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM contacts")).scalar_one() == 1
+    engine.dispose()
+
+
+def _at_0018(tmp_path):
+    """A contact written before 0018, then the upgrade."""
+    cfg, engine = _at_0017(tmp_path)
+    command.upgrade(cfg, "0018")
+    return cfg, engine
+
+
+def test_0018_keeps_contacts_backfills_nothing_and_old_code_can_still_write(tmp_path):
+    _, engine = _at_0018(tmp_path)
+    with engine.begin() as conn:
+        conn.execute(text(OLD_CONTACT), {"i": uuid.uuid4().hex, "e": "ben@example.com"})
+        rows = conn.execute(text("SELECT * FROM contacts")).mappings().all()
+        assert conn.execute(text("SELECT count(*) FROM org_automation")).scalar_one() == 0
+    assert [(r["paused"], r["paused_by"], r["paused_at"], r["revoked"]) for r in rows] == [
+        (0, None, None, "[]")
+    ] * 2
+    for half in ("paused = true", "paused_by = 'r'", "paused_at = '2027-01-01'"):
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(f"UPDATE contacts SET {half}"))
+    engine.dispose()
+
+
+PAUSED_ORG = "INSERT INTO org_automation VALUES ('acme', true, 'r', '2027-01-01', 1)"
+
+
+@pytest.mark.parametrize(
+    ("change", "undo", "said"),
+    [
+        (PAUSED_ORG, "UPDATE org_automation SET paused = false", "1 orgs are paused, and 0 contacts"),
+        (
+            "UPDATE contacts SET paused = true, paused_by = 'r', paused_at = '2027-01-01'",
+            "UPDATE contacts SET paused = false, paused_by = NULL, paused_at = NULL",
+            "0 orgs are paused, and 1 contacts",
+        ),
+        (
+            "UPDATE contacts SET revoked = '[\"sms\"]'",
+            "UPDATE contacts SET revoked = '[]'",
+            "0 orgs are paused, and 1 contacts",
+        ),
+    ],
+    ids=["org", "contact", "revoked"],
+)
+def test_0018_downgrade_refuses_while_something_is_stopped(tmp_path, change, undo, said):
+    cfg, engine = _at_0018(tmp_path)
+    before = _schema(engine)
+    with engine.begin() as conn:
+        conn.execute(text(change))
+    with pytest.raises(RuntimeError, match=f"0018: {said}"):
+        command.downgrade(cfg, "0017")
+    assert _schema(engine) == before
+    with engine.begin() as conn:
+        conn.execute(text(undo))
+    command.downgrade(cfg, "0017")
+    assert "org_automation" not in _schema(engine) and "revoked" not in _schema(engine)["contacts"]
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM contacts")).scalar_one() == 1
     engine.dispose()

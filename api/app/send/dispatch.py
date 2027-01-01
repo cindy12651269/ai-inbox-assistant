@@ -38,8 +38,10 @@ from app.send.queue import (
     void,
 )
 from app.send.service import SendRefused, send_draft
+from app.services.automation import org_pause
 from app.services.orgs import membership
 from app.services.review import Conflict, NotFound, load_draft
+from app.services.send_worker import BEAT_EVERY, beat
 
 LOOK_EVERY_S = 5.0
 # No draft has this Message-ID: looking for it only shows whether the mailbox answers.
@@ -69,12 +71,37 @@ class Dispatcher:
         self._log = log
         self._failures = 0  # in a row, of the mailbox or the database
         self._resume_at = clock()
+        self._next_beat = clock()
+        self._beat_failed = False
         # request id -> (failures, not before). In memory: a restart tries them all again.
         self._waiting: dict[uuid.UUID, tuple[int, float]] = {}
 
     def tick(self) -> float:
         """One step. Returns the seconds until there may be something to do: 0 to go on at once.
-        Raises nothing but a crash (a BaseException)."""
+        Raises nothing but a crash (a BaseException).
+
+        It also says once a minute that this worker is there, whatever holds the replies back, and
+        never asks for a longer rest than until the next time."""
+        self._beat()
+        wait = self._work()
+        return min(wait, max(self._next_beat - self._clock(), 0.0))
+
+    def _beat(self) -> None:
+        if self._clock() < self._next_beat:
+            return
+        wait = LOOK_EVERY_S  # soon again, if it fails or another worker said so a moment ago
+        try:
+            with self._session() as session:
+                if beat(session, self._org, self._now()):
+                    wait = BEAT_EVERY.total_seconds()
+            self._beat_failed = False
+        except Exception as exc:  # the page is then wrong about this worker; the replies still leave
+            if not self._beat_failed:
+                self._log(f"send worker heartbeat failing error={type(exc).__name__}; retrying")
+            self._beat_failed = True
+        self._next_beat = self._clock() + wait
+
+    def _work(self) -> float:
         paused = self._resume_at - self._clock()
         if paused > 0:
             return paused
@@ -91,6 +118,9 @@ class Dispatcher:
     def _step(self) -> float:
         with self._session() as session:
             sweep(session, self._org, self._now())
+            # While the org is paused, requests stay where they are and only expire (ADR 0039).
+            if org_pause(session, self._org).paused:
+                return LOOK_EVERY_S
             due = due_requests(session, self._org, self._now())
         if not due:
             self._failures = 0

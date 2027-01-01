@@ -5,6 +5,31 @@ export type DraftRef = { id: string; status: string; urgency: string; guardrail_
 
 export type Me = { org: { id: string; name: string }; role: string; mail_provider: string };
 
+/** Whether an org has stopped all sending (GET /automation). Version 0: never paused. */
+export type Automation = {
+  paused: boolean;
+  /** A user id: the app stores no names. */
+  changed_by: string | null;
+  changed_by_you: boolean;
+  changed_at: string | null;
+  version: number;
+  may_resume: boolean;
+};
+
+/** The sender of a message, as a contact (GET /messages/{id}/contact). */
+export type ContactState = {
+  email: string;
+  known: boolean;
+  consents: string[];
+  /** Taken back. "Never asked" is in neither list. */
+  revoked: string[];
+  opted_out: boolean;
+  paused: boolean;
+  paused_by: string | null;
+  paused_by_you: boolean;
+  paused_at: string | null;
+};
+
 export type KbDocument = { id: string; name: string; created_at: string; chunks: number };
 
 export type KbDocumentPage = { items: KbDocument[]; next_cursor: string | null };
@@ -96,13 +121,17 @@ export type DraftDetail = {
   reply_subject: string;
   send_error: string | null;
   sent_at: string | null;
-  /** A send that waits for the worker. Whether one is running, nobody can tell from here. */
+  /** A send that waits for the worker. */
   queued_send: {
     request_id: string;
     due_at: string;
     expires_at: string;
     state: "queued" | "overdue" | "expired";
   } | null;
+  /** Why it could not leave now, even if Send were pressed; null: nothing known is in the way. */
+  send_hold: string | null;
+  /** Whether a worker that sends queued replies was seen in the last minutes; null: not asked. */
+  send_worker: { running: boolean; seen_at: string | null } | null;
   message: {
     id: string;
     sender: string;
@@ -187,6 +216,8 @@ export type ImportCounts = {
   newly_opted_out: number;
   kept_opted_out: number;
   yes_ignored: number;
+  /** Rows that say yes for a channel the contact took back before. */
+  yes_revoked: number;
 };
 
 export type ImportRow = {
@@ -201,6 +232,7 @@ export type ImportRow = {
   opted_out: boolean;
   gained: string[];
   lost: string[];
+  revoked: string[];
 };
 
 export type ImportRowError = {

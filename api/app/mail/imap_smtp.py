@@ -349,6 +349,30 @@ class ImapSmtpProvider:
 
     # --- SMTP ----------------------------------------------------------------------------------
 
+    def check_send_login(self) -> None:
+        """Log in to the SMTP server and leave: no sender, no recipient, no message. Raises a
+        RuntimeError in our own words, which name neither the account nor what the server said."""
+        config = self._config
+        try:
+            smtp = self._open_smtp(config.smtp_host, config.smtp_port)
+        except Exception as exc:
+            raise RuntimeError(
+                f"the SMTP server could not be reached safely ({type(exc).__name__}); check SMTP_HOST and"
+                " SMTP_PORT"
+            ) from None
+        try:
+            smtp.login(config.smtp_user, config.smtp_password)
+        except smtplib.SMTPAuthenticationError:
+            raise RuntimeError(
+                "the SMTP server refused the login; check SMTP_USER and SMTP_PASSWORD (or the IMAP ones,"
+                " if those are not set)"
+            ) from None
+        except Exception as exc:
+            raise RuntimeError(f"the SMTP login did not work ({type(exc).__name__})") from None
+        finally:
+            with suppress(Exception):
+                smtp.quit()
+
     def send(self, message: OutboundMessage) -> str:
         """Only the send layer may call this. SendRejected only when the server certainly did not
         accept the message; anything unclear propagates as another exception."""

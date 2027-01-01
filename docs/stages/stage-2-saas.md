@@ -22,7 +22,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.8 CSV contact import with column mapping and preview | #23 | #187, this PR | Done |
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
-| 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
+| 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | This PR | Done |
 | 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
@@ -314,3 +314,11 @@ A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a
 ### 2027-01-01 — 2.17: MCP server
 
 `mcp/` gives an MCP client four tools: `search_inbox`, `get_draft`, `approve_draft` and `query_knowledge_base` ([ADR 0041](../decisions/0041-mcp-server.md), setup and hand test in [mcp/README.md](../../mcp/README.md)). An approval needs the person's yes in a dialog that shows the recipient and the full text, and never sends. New in the API, and not in the demo: `GET /messages?q=`, `POST /kb/query`, and `via: mcp` in the approval's audit row; the access log no longer holds queries. No migration. Tests: `mcp/test/` (a fake backend, both protocol versions), `test_mcp_e2e.py` (the built server against the real API), `test_kb_query_api.py`, `test_inbox_api.py`. Not tried in Claude Desktop yet.
+
+### 2027-01-01 — 2.11: pause, opt-out, and remembered revocations
+
+Any member can pause all sending or one contact, and opt a contact out for good; only an owner resumes the org ([ADR 0039](../decisions/0039-automation-controls.md)). Nothing leaves while paused, queued replies wait and still expire, and a pause or opt-out is seen right up to the provider call. A "no" in a CSV import is now stored, and a later file cannot grant that channel again. Migration `0018` adds `org_automation` and four columns on `contacts`; restart the API and the workers after it, because the code before it ignores a pause. Tests: `test_automation.py` (SQLite, and Postgres as `inbox_app`), `test_postgres_automation.py` (locks and races), `test_send_properties.py`, `test_contact_import*.py`, `test_migrations.py`, `web/tests/automation.test.ts` and `web/e2e/automation.spec.ts`. Not in the demo.
+
+### 2027-01-01 — 2.9 follow-up: is a send worker running, and why did a reply not leave (#186)
+
+`worker --send-queued` leaves a sign of life once a minute, and the draft page says whether one is running or since when none was seen. It tries the SMTP login at its start, without sending anything. The audit page shows why a send was blocked, queued or ended, as a code from a fixed list ([ADR 0035](../decisions/0035-consent-and-send-rules.md)). Migration `0019` adds `send_workers`. Tests: `test_send_worker.py`, `test_audit_api.py`, `test_architecture.py`, `web/tests/send-actions.test.ts` and the browser tests. Not tried with a real mailbox.

@@ -19,15 +19,16 @@ from sqlalchemy import and_, select
 from app.api.deps import ClockDep, ProviderDep, ReviewerDep, SessionDep, SettingsDep, TokenFirstRoute
 from app.api.paging import MAX_PAGE, after, encode_cursor
 from app.db.models import DraftRecord, Message
-from app.domain.drafts import MAX_REJECTION_REASON, DraftStatus
+from app.domain.drafts import MAX_REJECTION_REASON, SENDABLE, DraftStatus
 from app.domain.guardrail import MAX_BODY_CHARS
 from app.domain.memory import MAX_TEXT as MAX_MEMORY_TEXT
-from app.domain.send_queue import queue_state
+from app.domain.send_queue import queue_state, worker_running
 from app.domain.sending import reply_subject
 from app.send import queue as send_queue
 from app.send import service as send_service
 from app.services import review
 from app.services.review import utc
+from app.services.send_worker import last_seen
 
 router = APIRouter(prefix="/drafts", tags=["drafts"], route_class=TokenFirstRoute)
 
@@ -102,6 +103,11 @@ class QueuedSend(BaseModel):
     state: Literal["queued", "overdue", "expired"]
 
 
+class SendWorkerOut(BaseModel):
+    running: bool
+    seen_at: datetime | None  # None: none was ever seen
+
+
 class DraftDetail(BaseModel):
     id: uuid.UUID
     status: str
@@ -125,6 +131,11 @@ class DraftDetail(BaseModel):
     send_claimed_at: datetime | None
     send_not_before: datetime | None
     queued_send: QueuedSend | None
+    # Why this draft could not leave now even if a reviewer pressed Send: a pause, an opt-out or no
+    # consent. None if nothing of that is in the way, or if the draft is not one to send.
+    send_hold: str | None
+    # Whether a worker that would send a queued reply is running; None if the draft is not one to send.
+    send_worker: SendWorkerOut | None
     sent_at: datetime | None
     provider_message_id: str | None
     send_error: str | None
@@ -164,8 +175,15 @@ def _queued(draft: DraftRecord, now: datetime | None) -> QueuedSend | None:
     )
 
 
-def _detail(draft: DraftRecord, message: Message, now: datetime | None = None) -> DraftDetail:
-    """`now` is for the state of a queued send. The demo gives none: it queues nothing."""
+def _detail(
+    draft: DraftRecord,
+    message: Message,
+    now: datetime | None = None,
+    send_hold: str | None = None,
+    send_worker: SendWorkerOut | None = None,
+) -> DraftDetail:
+    """`now` is for the state of a queued send. The demo gives none of the three: it
+    sends and queues nothing."""
     return DraftDetail(
         id=draft.id,
         status=draft.status,
@@ -191,6 +209,8 @@ def _detail(draft: DraftRecord, message: Message, now: datetime | None = None) -
         send_claimed_at=utc(draft.send_claimed_at),
         send_not_before=utc(draft.send_not_before),
         queued_send=_queued(draft, now),
+        send_hold=send_hold,
+        send_worker=send_worker,
         sent_at=utc(draft.sent_at),
         provider_message_id=draft.provider_message_id,
         send_error=draft.send_error,
@@ -209,7 +229,15 @@ def _detail(draft: DraftRecord, message: Message, now: datetime | None = None) -
 
 
 def _detail_for(session, draft: DraftRecord, now: datetime) -> DraftDetail:
-    return _detail(draft, review.load_message(session, draft), now)
+    message, hold, worker = review.load_message(session, draft), None, None
+    if DraftStatus(draft.status) in SENDABLE and message.source == "email":
+        permission = send_service.permission_now(
+            session, draft.org_id, message.sender, send_service.SEND_CHANNEL
+        )
+        hold = None if permission.allowed else permission.reason
+        seen_at = last_seen(session, draft.org_id)
+        worker = SendWorkerOut(running=worker_running(seen_at, now), seen_at=seen_at)
+    return _detail(draft, message, now, hold, worker)
 
 
 def _errors(fn):
@@ -348,6 +376,7 @@ _SEND_STATUS = {
     send_service.ALREADY_SENT: 200,
     send_service.QUEUED: 202,
     send_service.BLOCKED: 409,
+    send_service.PAUSED: 409,
     send_service.FAILED: 502,
     send_service.UNKNOWN: 502,
 }
@@ -377,7 +406,7 @@ def send(
     clock: ClockDep,
     settings: SettingsDep,
 ) -> JSONResponse:
-    """The only way to send. 200 sent, 202 queued (quiet hours / frequency), 409 blocked or a
+    """The only way to send. 200 sent, 202 queued (quiet hours / frequency), 409 blocked, paused or a
     conflict, 502 when the provider refused (send_failed) or the outcome is unknown."""
 
     def run() -> JSONResponse:

@@ -6,11 +6,11 @@ Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: t
 | Page | What a reviewer does there |
 |---|---|
 | `/sign-up` | A new user makes an account, then an organization of their own |
-| `/` | Inbox, then a message and its attachments |
+| `/` | Inbox, then a message, its attachments and its contact: consent, pause, opt-out |
 | `/drafts/{id}` | Approve, edit or reject a draft; send it after a confirmation |
 | `/extractions` | Check, correct, approve or reject extracted fields; download the file |
 | `/knowledge-base` | List the documents; an owner uploads `.md` or `.txt` (the same name replaces) |
-| `/contacts` | An owner imports contacts and their consent from a CSV file, after a preview |
+| `/contacts` | Pause all sending (an owner resumes it). An owner imports contacts and their consent from a CSV file, after a preview |
 | `/usage` | A month of messages, model calls, tokens and cost, and the eval results |
 | `/audit` | Read the audit log, filtered by action or entity; no message or model text |
 | `/billing` | Plan and this month's use; an owner upgrades or manages it on Stripe (test mode) |

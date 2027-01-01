@@ -155,6 +155,7 @@ def _plan(
             Contact.timezone,
             Contact.consents,
             Contact.opted_out,
+            Contact.revoked,
         )
         .where(Contact.org_id == org_id, Contact.email.in_([row.email for row in reading.rows]))
         .order_by(Contact.email)  # always the same order, so that two lockers cannot deadlock
@@ -172,6 +173,7 @@ def _details(row: DbRow) -> Details:
         timezone=row.timezone,
         consents=frozenset(row.consents),
         opted_out=row.opted_out,
+        revoked=frozenset(row.revoked),
     )
 
 
@@ -183,7 +185,11 @@ def _write(
     ids.update({c.email: uuid.uuid4() for c in new})
 
     def values(c: Change) -> dict[str, Any]:
-        after = {**asdict(c.after), "consents": sorted(c.after.consents)}
+        after = {
+            **asdict(c.after),
+            "consents": sorted(c.after.consents),
+            "revoked": sorted(c.after.revoked),
+        }
         return {"id": ids[c.email], **after, "updated_at": now}
 
     for start in range(0, len(new), INSERT_BATCH):
@@ -216,6 +222,7 @@ def _audit(
                 "import_id": import_id,
                 "consents": sorted(c.after.consents),
                 "opted_out": c.after.opted_out,
+                "revoked": sorted(c.after.revoked),
                 "fields": c.fields,
             },
         )

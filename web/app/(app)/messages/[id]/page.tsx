@@ -1,13 +1,15 @@
 import Link from "next/link";
+import { ContactPanel } from "@/app/(app)/automation/contact-panel";
 import { read } from "@/lib/api";
 import { formatTime, isUuid, words } from "@/lib/format";
-import type { MessageDetail } from "@/lib/types";
+import type { ContactState, MessageDetail } from "@/lib/types";
 
 export default async function MessagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const message = isUuid(id)
     ? await read<MessageDetail>(`/messages/${id}`)
     : ({ ok: false, message: "Not found." } as const);
+  const contact = message.ok && (await read<ContactState>(`/messages/${id}/contact`));
   return (
     <>
       <Link href="/" className="text-sm underline">
@@ -20,6 +22,14 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
       ) : (
         <Message {...message.data} />
       )}
+      {contact &&
+        (contact.ok ? (
+          <ContactPanel key={id} messageId={id} initial={contact.data} />
+        ) : (
+          <p role="alert" className="mt-4">
+            {contact.message}
+          </p>
+        ))}
     </>
   );
 }

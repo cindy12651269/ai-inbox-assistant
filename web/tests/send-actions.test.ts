@@ -13,7 +13,7 @@ import {
   resolveDraft,
   sendDraft,
 } from "@/app/(app)/drafts/[id]/send-actions";
-import { MAY_LEAVE_LATER, outcomeText, queuedText } from "@/lib/send-words";
+import { holdText, MAY_LEAVE_LATER, outcomeText, queuedText, workerText } from "@/lib/send-words";
 
 const ID = "0b4f1c1e-7d0a-4b2f-9a51-0c6f4f1e2a3b";
 const draft = { id: ID, status: "sending" };
@@ -47,6 +47,7 @@ describe("send, reconcile and resolve", () => {
   it.each([
     [202, "queued"],
     [409, "blocked"],
+    [409, "paused"],
     [502, "send_failed"],
     [502, "send_unknown"],
   ])("read the outcome of a %i (%s)", async (status, outcome) => {
@@ -105,9 +106,34 @@ describe("outcome words", () => {
   it("never promise that a queued reply will leave", () => {
     const at = { request_id: "r", due_at: "2026-12-26T08:00:00Z", expires_at: "2026-12-27T08:00:00Z" };
     const queued = queuedText({ ...at, state: "queued" });
-    expect(queued).toContain("Queued, will be sent after 2026-12-26 08:00 UTC, if the send worker");
+    expect(queued).toContain("Queued, will be sent after 2026-12-26 08:00 UTC, if the contact");
     expect(queued).toContain("by 2026-12-27 08:00 UTC, it is not sent");
-    expect(queuedText({ ...at, state: "overdue" })).toContain("may not be running");
+    expect(queuedText({ ...at, state: "overdue" })).toContain("it was due after");
     expect(queuedText({ ...at, state: "expired" })).toMatch(/^Not sent/);
+
+    // An opt-out is not a pause.
+    const held = queuedText({ ...at, state: "overdue" }, "org_paused");
+    expect(held).toContain("held back while the pause lasts");
+    expect(held).toContain("by 2026-12-27 08:00 UTC, it is not sent");
+    expect(queuedText({ ...at, state: "expired" }, "org_paused")).toMatch(/^Not sent/);
+    expect(queuedText({ ...at, state: "overdue" }, "opted_out")).toContain("it was due after");
+  });
+
+  it("say whether a send worker is running, and since when none was seen", () => {
+    expect(workerText({ running: true, seen_at: "2026-12-26T08:00:00Z" })).toBe(
+      "A send worker is running.",
+    );
+    expect(workerText({ running: false, seen_at: "2026-12-26T08:00:00Z" })).toContain(
+      "No send worker has been seen since 2026-12-26 08:00 UTC.",
+    );
+    expect(workerText({ running: false, seen_at: null })).toContain("has ever been seen");
+  });
+
+  it("say why a reply cannot leave, before and after the press", () => {
+    expect(holdText("contact_paused")).toBe("This reply cannot leave now: this contact is paused.");
+    expect(holdText("no_consent:email")).toContain("has not agreed to email");
+    expect(outcomeText("send", "paused", "org_paused", null, true)).toBe(
+      "Nothing was sent or queued: sending is paused for the whole organization.",
+    );
   });
 });

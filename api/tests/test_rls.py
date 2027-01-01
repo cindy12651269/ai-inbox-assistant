@@ -28,6 +28,8 @@ from app.db.models import (  # noqa: E402
     ContactMemory,
     Message,
     Org,
+    OrgAutomation,
+    SendWorker,
     StripeEvent,
     Subscription,
     Task,
@@ -38,6 +40,7 @@ from app.db.role_check import UnsafeRole, require_safe_role  # noqa: E402
 from app.db.session import make_sessionmaker  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.demo_factories import fill_org  # noqa: E402
+from tests.factories import NOW  # noqa: E402
 from tests.pg import URL, drop_everything, empty_database, needs_postgres  # noqa: E402
 from tests.test_migrations import _config  # noqa: E402
 
@@ -52,7 +55,7 @@ ORG_TABLES = sorted(
 A, B = "acme", "globex"
 # What inbox_app may not do at all, so the grant refuses before any policy is asked.
 NEVER_UPDATED = {"audit_log", "usage", "stripe_events"}
-NEVER_DELETED = {"usage", "stripe_events", "subscriptions"}
+NEVER_DELETED = {"usage", "stripe_events", "subscriptions", "org_automation", "send_workers"}
 
 
 def _url(username: str, password: str) -> str:
@@ -69,6 +72,8 @@ def _seed(owner) -> None:
                     ContactMemory(org_id=org, contact_key="k", text="t", source="manual", created_by="r"),
                     Task(org_id=org, kind="todo", title="t", created_by="r"),
                     Org(org_id=org, name=org),
+                    SendWorker(org_id=org, seen_at=NOW),
+                    OrgAutomation(org_id=org, paused=True, changed_by="r", changed_at=NOW, version=1),
                 ]
             )
             session.flush()
@@ -140,7 +145,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 15 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 17 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres

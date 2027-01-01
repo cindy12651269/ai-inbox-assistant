@@ -76,6 +76,8 @@ SENDING_NAMES = {"send", "sendmail", "send_message", "sendall", "sendto"}
 # The steps of a send inside the adapters.
 ADAPTER_STEPS = SENDING_NAMES | {"_call", "_envelope", "_data", "_open_smtp", "docmd", "rcpt"}
 ADAPTER_SENDERS = {"send", "_envelope", "_data", "_discard"}  # the functions they may be used in
+# The login that a send worker tries at its start (#186): it may connect, and nothing more.
+LOGIN_ONLY = ("mail/imap_smtp.py", "check_send_login", "_open_smtp")
 DYNAMIC_GETATTR = {"services/ingest.py"}
 PLAIN_DUNDERS = {"__cause__", "__init__", "__name__", "__table__", "__tablename__"}
 PRIVATE_OK = {("api/demo.py", "_detail"), ("send/service.py", "_value2member_map_")}
@@ -150,7 +152,8 @@ def outbound_problems(rel: str, tree: ast.AST) -> list[str]:
             # Any mention counts, not only a call: `f = provider.send` is how an alias starts.
             if in_mail and node.attr in ADAPTER_STEPS:
                 setting = isinstance(node.ctx, ast.Store) and function == "__init__"
-                if function not in ADAPTER_SENDERS and not setting:
+                login = (rel, function, node.attr) == LOGIN_ONLY
+                if function not in ADAPTER_SENDERS and not setting and not login:
                     problem(node, f".{node.attr} outside send()")
             elif not in_mail and node.attr in SENDING_NAMES:
                 problem(node, f".{node.attr}")
@@ -213,6 +216,22 @@ BYPASSES = {
     "__getattribute__": ("services/x.py", "def f(p, n, m):\n    p.__getattribute__(n)(m)"),
     "vars": ("services/x.py", "def f(p, n, m):\n    vars(type(p))[n](p, m)"),
     "a second call in the send layer": ("send/x.py", "def f(p, m):\n    p.send(m)"),
+    "a message in the login check": (
+        "mail/imap_smtp.py",
+        "def check_send_login(self, a, b):\n    self._open_smtp(a, b).sendmail(a, b, 'x')",
+    ),
+    "a recipient in the login check": (
+        "mail/imap_smtp.py",
+        "def check_send_login(self, smtp):\n    smtp.rcpt('a@example.com')",
+    ),
+    "a connection in another function": (
+        "mail/imap_smtp.py",
+        "def check(self, a, b):\n    return self._open_smtp(a, b)",
+    ),
+    "the login check's connection in another adapter": (
+        "mail/gmail.py",
+        "def check_send_login(self, a, b):\n    return self._open_smtp(a, b)",
+    ),
     "the provider's Gmail client": ("cli/real_send_setup.py", "def f(gmail):\n    gmail._service.users()"),
     "the provider's Graph call": ("cli/outlook_check.py", "def f(p):\n    p._call('POST', '/sendMail', {})"),
     "SMTP in a command": ("cli/x.py", "import smtplib"),
