@@ -143,7 +143,7 @@ def test_down_drops_only_the_steps_and_up_adds_only_their_grants(database):
     command.downgrade(cfg, "0014")  # with rows in the table: they are only model calls to repeat
     assert "triage_steps" not in inspect(owner).get_table_names()
     older = _grants(owner)
-    assert older == {g for g in grants if g[0] != "triage_steps"}
+    assert older == {g for g in grants if g[0] not in {"triage_steps", "org_automation"}}
     assert _message(owner, A) == message
     command.upgrade(cfg, "head")
     assert _grants(owner) == grants
