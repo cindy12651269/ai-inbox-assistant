@@ -3,9 +3,12 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.db.audit import record
+from app.db.audit import ACTOR_MAX, record
 from app.db.models import AuditLog
 from app.db.org import bind_org
+from app.domain.pii import mask_for_log
+
+DIGITS_UUID = "12345678-1234-1234-1234-123456789012"  # a real UUID may hold no letter a-f
 
 
 @pytest.fixture
@@ -168,3 +171,31 @@ def test_a_reviewer_ref_with_a_digits_only_uuid_is_stored_as_it_is(session):
     record(session, actor="system", action="x", entity="y", refs={"reviewer": reviewer})
     session.commit()
     assert session.scalars(select(AuditLog)).one().payload == {"reviewer": reviewer}
+
+
+@pytest.mark.parametrize("uuid", [DIGITS_UUID, "12345678-abcd-4def-8abc-def012345678"])
+def test_a_reviewer_actor_is_stored_as_it_is(session, uuid):
+    actor = f"reviewer:{uuid}"
+    record(session, actor=actor, action="x", entity="y")
+    session.commit()
+    assert session.scalars(select(AuditLog)).one().actor == actor
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        "jane@example.com",
+        "reviewer:jane@example.com",
+        "reviewer:0912345678",
+        f"customer:{DIGITS_UUID}",
+        f"xreviewer:{DIGITS_UUID}",
+        f"reviewer:{DIGITS_UUID}3",
+        f"reviewer:{DIGITS_UUID} 0912345678",
+        f"reviewer:{DIGITS_UUID}\n",
+    ],
+)
+def test_every_other_actor_is_still_masked(session, actor):
+    record(session, actor=actor, action="x", entity="y")
+    session.commit()
+    stored = session.scalars(select(AuditLog)).one().actor
+    assert stored == mask_for_log(actor, ACTOR_MAX) != actor

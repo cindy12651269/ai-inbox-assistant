@@ -107,7 +107,7 @@ Security review and hardening, the last stage, under its own milestone.
 
 - [ ] 6.1 Threat model: assets, actors, data flows, trust boundaries, accepted risks (#134)
 - [ ] 6.2 AI attack tests: prompt injection and data leakage, in CI without a paid model call (#135)
-- [ ] 6.3 CI security scans: dependencies, secrets, static analysis (#136)
+- [x] 6.3 CI security scans: dependencies, secrets, static analysis (#136)
 - [ ] 6.4 Access control and API review: who may call every endpoint and job, input and rate limits (#137)
 - [ ] 6.5 Secrets management and rotation: inventory, rotation steps, least access (#138)
 - [ ] 6.6 Detection and incident response: alerts, runbook, tabletop exercise (#139)

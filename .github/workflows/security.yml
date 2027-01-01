@@ -1,0 +1,108 @@
+name: Security
+
+# The scanners write reports; scripts/security_scan.py decides (ADR 0040).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"  # every Monday: new advisories appear without a change here
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version-file: web/.nvmrc
+      # As the Dockerfile installs it, then with the dev tools on top. pip-audit ends with 1 if it finds
+      # anything; if it crashed there is no report, and the script fails.
+      - name: api
+        run: |
+          python -m venv "$RUNNER_TEMP/audit" && "$RUNNER_TEMP/audit/bin/pip" install -q pip-audit==2.10.1
+          python -m venv --without-pip "$RUNNER_TEMP/api"  # or the audit would report pip itself
+          install() { "$RUNNER_TEMP/audit/bin/pip" --python "$RUNNER_TEMP/api/bin/python" install -q "$1"; }
+          audit() {
+            "$RUNNER_TEMP/audit/bin/pip-audit" --progress-spinner off -f json -o "$RUNNER_TEMP/$1.json" \
+              --path "$("$RUNNER_TEMP/api/bin/python" -c 'import site; print(site.getsitepackages()[0])')" || true
+          }
+          install ./api
+          audit shipped
+          install "./api[dev]"
+          audit all
+          python scripts/security_scan.py pip "$RUNNER_TEMP/shipped.json" "$RUNNER_TEMP/all.json"
+      - name: web and gateway
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for folder in web gateway; do
+            echo "== $folder"
+            npm --prefix "$folder" audit --package-lock-only --omit=dev --json > "$RUNNER_TEMP/shipped.json" || true
+            npm --prefix "$folder" audit --package-lock-only --json > "$RUNNER_TEMP/all.json" || true
+            python scripts/security_scan.py npm "$RUNNER_TEMP/shipped.json" "$RUNNER_TEMP/all.json" || failed=1
+          done
+          exit $failed
+
+  # The whole history of every branch, with what was typed while resolving a merge. On a pull request
+  # that includes its commits. Nothing is uploaded, and the values are cut out of the report.
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks.tar.gz" | sha256sum -c
+          tar xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --no-banner --redact=100 --ignore-gitleaks-allow --exit-code 0 \
+            --log-opts="--all --remerge-diff" -f json -r secrets.json "$GITHUB_WORKSPACE"
+          python3 "$GITHUB_WORKSPACE/scripts/security_scan.py" secrets secrets.json
+
+  # CodeQL is free for public repositories. Its alerts go to the Security tab, which only people with
+  # write access can read.
+  code:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - id: analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+      - run: python3 scripts/security_scan.py code "$SARIF"
+        env:
+          SARIF: ${{ steps.analyze.outputs.sarif-output }}
