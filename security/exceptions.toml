@@ -1,0 +1,19 @@
+# The only list of exceptions to the security scans. The rules are in docs/decisions/0040-ci-security-scans.md.
+# Each entry needs all five keys; an expired one fails the build. Never list a real secret: revoke it.
+#   scan     "dependencies", "secrets" or "code"
+#   id       what the scan printed in [brackets]
+#   expires  the last valid day, at most a year ahead
+
+[[exception]]
+scan = "secrets"
+id = "2935a4824703a1813b4b3afcbc00a142c4ba6768:gateway/test/providers.test.ts:generic-api-key:216"
+reason = "Not a secret of ours: the sample verifier token that Intuit publishes in its Java SDK's WebhooksServiceTest."
+owner = "cindy12651269"
+expires = 2027-12-31
+
+[[exception]]
+scan = "secrets"
+id = "0d56ccc740e847d669bc186aee0a5ccc4f20e1d1:api/app/payments/stripe_gateway.py:generic-api-key:23"
+reason = "Not a secret: a line of code that passes variables to a function."
+owner = "cindy12651269"
+expires = 2027-12-31

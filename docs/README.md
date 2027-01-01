@@ -12,6 +12,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [stages/stage-3-voice-messaging.md](stages/stage-3-voice-messaging.md) | Stage 3: voice, SMS, WhatsApp |
 | [stages/stage-4-mobile.md](stages/stage-4-mobile.md) | Stage 4: Expo app |
 | [stages/stage-5-extension-ml.md](stages/stage-5-extension-ml.md) | Stage 5: Chrome extension and fine-tuning |
+| [stages/stage-6-security.md](stages/stage-6-security.md) | Stage 6: security review and hardening |
 | [decisions/](decisions/) | Architecture decision records (ADRs) |
 
 ## Decisions
@@ -37,6 +38,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0034](decisions/0034-azure-template.md) | The Azure template |
 | [0035](decisions/0035-consent-and-send-rules.md) | Consent checked twice; held-back sends are queued; nothing goes out past the send layer |
 | [0036](decisions/0036-csv-contact-import.md) | A CSV import never clears an opt-out, and does only what its preview showed |
+| [0040](decisions/0040-ci-security-scans.md) | Security scans in CI, and one list of exceptions |
 
 ## How tracking works
 

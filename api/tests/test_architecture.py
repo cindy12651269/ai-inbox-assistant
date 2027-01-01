@@ -49,7 +49,12 @@ NETWORK = {
     "anthropic": {"llm/anthropic_provider.py"},
     "openai": {"llm/openai_provider.py", "llm/transient.py", "ocr/errors.py", "ocr/vision.py"},
     "stripe": {"payments/stripe_gateway.py"},
-    "urllib.request": {"auth/tokens.py", "scripts/check_sign_in.py", "scripts/smoke_demo.py"},
+    "urllib.request": {
+        "auth/tokens.py",
+        "scripts/check_sign_in.py",
+        "scripts/security_scan.py",
+        "scripts/smoke_demo.py",
+    },
     "socket": {"scripts/check_sign_in.py"},
     "subprocess": {"cli/eval.py", "cli/local_web.py", "ocr/images.py", "scripts/check_sign_in.py"},
     "http.client": set(),
