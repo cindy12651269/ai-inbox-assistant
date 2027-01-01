@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog
 from app.db.org import bound_org
-from app.domain.ids import is_safe_ref
+from app.domain.ids import is_actor_ref, is_safe_ref
 from app.domain.pii import LOG_TEXT_MAX, mask_for_log, mask_obj
 
 RefScalar = str | int | float | bool | datetime | uuid.UUID | None
@@ -74,7 +74,8 @@ def record(
       number). Only plain strings are PII-checked: one the masker would change is refused unless
       it is UUID-shaped. On a key clash, `refs` wins.
     - `entity` is an internal reference such as ``message:<uuid>`` and is stored as-is.
-    - `actor` is masked, because it can be a person's email address.
+    - `actor` is masked, because it can be a person's email address. Only exactly `reviewer:<uuid>` is
+      stored as it is: a UUID with no letter a-f looks like a phone number to the masker.
     - `row_id` sets the row's id, for a writer that must be able to tell whether it is stored.
     - Every free-text string (payload values and keys, actor) is cut to a bounded length before
       masking, so a huge input can neither slow `mask` down nor overflow a column (ADR 0007).
@@ -83,7 +84,7 @@ def record(
     org_id = _row_org(session, action, serialized_refs.get("org_id"), system)
     row = AuditLog(
         id=row_id or uuid.uuid4(),
-        actor=mask_for_log(actor, ACTOR_MAX),
+        actor=actor if is_actor_ref(actor) else mask_for_log(actor, ACTOR_MAX),
         action=action,
         entity=entity,
         payload={**mask_obj(payload or {}, LOG_TEXT_MAX), **serialized_refs},
