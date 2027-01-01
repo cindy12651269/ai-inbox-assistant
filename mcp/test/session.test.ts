@@ -106,6 +106,11 @@ test("a lock left by a crash is taken over, and a live one is waited for", async
   const again = Date.now();
   assert.equal(await store.locked(() => Promise.resolve("done")), "done");
   assert.ok(Date.now() - again < 150);
+  await store.locked(async () => {
+    await rename(lock, `${lock}-old`);
+    await writeFile(lock, "taken over");
+  });
+  assert.equal(await saved(lock), "taken over"); // not ours any more: left alone
 });
 
 test("if the lock was lost, the token the other process wrote is used", async (t) => {

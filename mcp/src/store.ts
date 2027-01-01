@@ -1,7 +1,7 @@
 // The refresh token on disk: one file, readable by its owner only, replaced in one step.
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
+import { type FileHandle, mkdir, open, rename, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -12,14 +12,13 @@ const STALE_MS = 30_000;
 
 const isCode = (error: unknown, code: string) => (error as { code?: unknown }).code === code;
 
-/** Milliseconds since the file was written; 0 if it has gone. */
-async function ageOf(file: string): Promise<number> {
+/** About the file that has this name now, or null if there is none. */
+async function infoOf(file: string) {
   const handle = await open(file, "r").catch(() => null);
-  if (handle === null) return 0;
   try {
-    return Date.now() - (await handle.stat()).mtimeMs;
+    return (await handle?.stat()) ?? null;
   } finally {
-    await handle.close();
+    await handle?.close();
   }
 }
 
@@ -74,28 +73,28 @@ export class TokenStore {
   /** Runs `work` while no other process using this file does. A lock left by a crash is taken over. */
   async locked<T>(work: () => Promise<T>): Promise<T> {
     const lock = `${this.#file}.lock`;
-    const mine = randomUUID();
+    let held: FileHandle; // open for as long as the lock is ours, so that no other file gets its number
     await mkdir(dirname(this.#file), { recursive: true, mode: 0o700 });
     const giveUp = Date.now() + 2 * this.#staleMs;
     for (;;) {
       try {
-        const handle = await open(lock, "wx", 0o600);
-        await handle.writeFile(mine);
-        await handle.close();
+        held = await open(lock, "wx", 0o600);
         break;
       } catch (error) {
         if (!isCode(error, "EEXIST")) throw error;
       }
       if (Date.now() > giveUp) throw new SessionError("busy");
-      const age = await ageOf(lock);
-      if (age > this.#staleMs) await unlink(lock).catch(() => undefined);
+      const found = await infoOf(lock);
+      if (found !== null && Date.now() - found.mtimeMs > this.#staleMs) await unlink(lock).catch(() => undefined);
       else await sleep(25 + Math.random() * 50);
     }
     try {
       return await work();
     } finally {
-      const holder = await readFile(lock, "utf8").catch(() => "");
-      if (holder === mine) await unlink(lock).catch(() => undefined);
+      // Another process may have taken it over meanwhile: then it is theirs to remove.
+      const [mine, now] = [await held.stat(), await infoOf(lock)];
+      if (now?.ino === mine.ino && now.dev === mine.dev) await unlink(lock).catch(() => undefined);
+      await held.close();
     }
   }
 }
