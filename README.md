@@ -222,6 +222,11 @@ until the API has endpoints for them. It runs locally and in CI, not in the publ
 draft, and approve one after a person says yes in a dialog. It never sends. It works against a local API with a test
 user, not against the public demo ([ADR 0041](docs/decisions/0041-mcp-server.md)).
 
+### Chrome extension (task 5.1)
+
+[`extension/`](extension/README.md) is a side panel with the pending drafts, to edit and approve them. It never sends. It is
+loaded unpacked and works against a local API, not against the public demo ([ADR 0043](docs/decisions/0043-chrome-extension.md)).
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,
@@ -376,7 +381,7 @@ Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service
 
 ## Roadmap (v2, deferred)
 
-Not built yet: deploying the web app (it runs locally), live payments, SMS, WhatsApp and voice, a mobile app, a Chrome extension, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+Not built yet: deploying the web app (it runs locally), live payments, SMS, WhatsApp and voice, a mobile app, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
 
 ## Project tracking
 

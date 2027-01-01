@@ -40,6 +40,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0036](decisions/0036-csv-contact-import.md) | A CSV import never clears an opt-out, and does only what its preview showed |
 | [0040](decisions/0040-ci-security-scans.md) | Security scans in CI, and one list of exceptions |
 | [0041](decisions/0041-mcp-server.md) | An MCP server that reads, and approves only with a person's yes |
+| [0043](decisions/0043-chrome-extension.md) | A Chrome side panel that approves and edits, with few permissions |
 
 ## How tracking works
 

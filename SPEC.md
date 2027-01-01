@@ -97,7 +97,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 
 ## Stage 5 — Chrome extension & fine-tuning
 
-- [ ] 5.1 Manifest V3 side panel: pending drafts, approve/edit (#45) · **v2**
+- [x] 5.1 Manifest V3 side panel: pending drafts, approve/edit (#45) · **v2**
 - [ ] 5.2 User-triggered `captureVisibleTab` → vision LLM summary → task (#46) · **v2**
 - [ ] 5.3 LoRA fine-tune of a small open model for classification (Colab), served via Ollama, compared in the eval report (#47) · **v2**
 
