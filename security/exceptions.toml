@@ -17,3 +17,10 @@ id = "0d56ccc740e847d669bc186aee0a5ccc4f20e1d1:api/app/payments/stripe_gateway.p
 reason = "Not a secret: a line of code that passes variables to a function."
 owner = "cindy12651269"
 expires = 2027-12-31
+
+[[exception]]
+scan = "code"
+id = "js/missing-rate-limiting:gateway/src/app.ts:e680e3ab28a2f884:1"
+reason = "False positive: `admit` on the same route limits each address to 300 requests a minute (test: app.test.ts). CodeQL knows only library limiters."
+owner = "cindy12651269"
+expires = 2027-12-31

@@ -115,7 +115,7 @@ def pip_found(report: Any, severity: Callable[[list[str]], str]) -> list[Found]:
     packages = report.get("dependencies") if isinstance(report, dict) else None
     if not packages:
         raise ScanError("the pip-audit report lists no packages")
-    out = []
+    out: dict[tuple[str, str], Found] = {}  # one advisory can come from two databases
     for package in packages:
         if "skip_reason" in package:
             if package["name"] != "ai-inbox-api":  # this project itself is not on PyPI
@@ -125,8 +125,11 @@ def pip_found(report: Any, severity: Callable[[list[str]], str]) -> list[Found]:
             names = [vuln["id"], *vuln.get("aliases", [])]
             best = next((n for n in names if n.startswith("GHSA-")), vuln["id"])
             where = f"{package['name']} {package['version']}"
-            out.append(Found("dependencies", best, where, severity(names), aliases=frozenset(names)))
-    return out
+            if (best, where) not in out:
+                out[best, where] = Found(
+                    "dependencies", best, where, severity(names), aliases=frozenset(names)
+                )
+    return list(out.values())
 
 
 def npm_found(report: Any) -> list[Found]:

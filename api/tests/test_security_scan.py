@@ -87,10 +87,11 @@ def test_pip_findings_are_known_by_every_alias():
     report = {
         "dependencies": [
             {"name": "ai-inbox-api", "skip_reason": "not on PyPI"},
-            {"name": "lib", "version": "1.0", "vulns": [vuln]},
+            {"name": "lib", "version": "1.0", "vulns": [vuln, vuln]},
         ]
     }
     found = scan.pip_found(report, lambda names: "high")
+    assert len(found) == 1  # once, though two databases list it
     assert (found[0].id, found[0].where, found[0].fails) == ("GHSA-aaaa-bbbb-cccc", "lib 1.0", True)
     by_cve = scan.load_exceptions(ENTRY.replace("GHSA-aaaa-bbbb-cccc", "CVE-2026-1"), TODAY)
     assert scan.split(found, by_cve)[0] == []
