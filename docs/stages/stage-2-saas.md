@@ -28,7 +28,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
-| 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | | Todo |
+| 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | #PRNUM | Done |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | this PR | Done (validated, not applied) |
 | 2.18b Azure: Entra ID app for Outlook, Sign in with Microsoft, Azure template (not applied) | #34 | #181, this PR | In progress: see below |
 | 2.19 Deploy the public demo on free hosting | #35 | #90, this PR | Done |
@@ -310,3 +310,7 @@ A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a
 ### 2026-12-31 — 2.8 part 2: the Contacts page
 
 `/contacts` takes an owner through the import: file, columns, preview, confirmation, result ([ADR 0036](../decisions/0036-csv-contact-import.md)). Consent gained and lost is counted in the preview and repeated next to the box to tick; rows with errors that hold a "no" or an opt-out are marked. If the contacts changed since the preview, nothing is stored and a new preview is shown. `next dev` no longer prints the arguments of Server Functions, which held passwords and would now hold contacts. No migration. Tests: `web/tests/contact-import.test.ts` and `web/e2e/contacts.spec.ts` (the flow, a changed contact, keyboard only), and the axe checks at both widths. To try it, run the web app locally and import `testdata/contacts.csv`.
+
+### 2027-01-01 — 2.17: MCP server
+
+`mcp/` gives an MCP client four tools: `search_inbox`, `get_draft`, `approve_draft` and `query_knowledge_base` ([ADR 0041](../decisions/0041-mcp-server.md), setup and hand test in [mcp/README.md](../../mcp/README.md)). An approval needs the person's yes in a dialog that shows the recipient and the full text, and never sends. New in the API, and not in the demo: `GET /messages?q=`, `POST /kb/query`, and `via: mcp` in the approval's audit row; the access log no longer holds queries. No migration. Tests: `mcp/test/` (a fake backend, both protocol versions), `test_mcp_e2e.py` (the built server against the real API), `test_kb_query_api.py`, `test_inbox_api.py`. Not tried in Claude Desktop yet.
