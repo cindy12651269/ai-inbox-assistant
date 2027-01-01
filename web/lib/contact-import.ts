@@ -82,7 +82,7 @@ export function consentChanges(counts: ImportCounts): string[] {
   const gain =
     `${contacts(counts.gain_consent)} ${counts.gain_consent === 1 ? "gains" : "gain"} consent` +
     (counts.gain_consent_existing
-      ? `, ${counts.gain_consent_existing.toLocaleString("en-US")} of them already in your contacts. If one of these took a consent back before, this gives it again.`
+      ? `, ${counts.gain_consent_existing.toLocaleString("en-US")} of them already in your contacts. Consent taken back before January 2027 was not recorded: if one of these did that, this gives it again.`
       : ".");
   const lose =
     `${contacts(counts.lose_consent)} ${counts.lose_consent === 1 ? "loses" : "lose"} consent` +
@@ -101,6 +101,8 @@ export function warnings(counts: ImportCounts): string[] {
       `${contacts(counts.kept_opted_out)} opted out before and will stay opted out.`,
     counts.yes_ignored > 0 &&
       `Rows that say yes for a contact who is opted out, in the file or before: ${counts.yes_ignored.toLocaleString("en-US")}. The opt-out wins, and no consent from these rows is stored.`,
+    counts.yes_revoked > 0 &&
+      `Rows that say yes for a channel the contact took back before: ${counts.yes_revoked.toLocaleString("en-US")}. It stays taken back; a file cannot give it again.`,
     counts.invalid_asking_to_stop > 0 &&
       `Rows with errors that hold a “no” or an opt-out: ${counts.invalid_asking_to_stop.toLocaleString("en-US")}. That request is not imported either. They are marked below: correct them first.`,
   ].filter((text) => text !== false);

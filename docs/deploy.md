@@ -347,6 +347,8 @@ A subscription cancelled **at the end of the billing period** stays Pro until St
 
 To go back below migration `0017`, export or clear the `name`, `phone` and `last_interaction_on` of all contacts first: the downgrade refuses while any is set ([ADR 0036](decisions/0036-csv-contact-import.md)). The code before `0017` runs on the new schema, so reverting the code alone needs no downgrade.
 
+After migration `0018`, **restart every API process and worker**: the code before it runs on the new schema but ignores a pause ([ADR 0039](decisions/0039-automation-controls.md)). For the same reason, do not revert the code alone while something is paused. The downgrade refuses while an org or a contact is paused or a channel is revoked.
+
 ### IMAP and SMTP
 
 | Setting | Needed | Meaning |

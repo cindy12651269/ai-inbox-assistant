@@ -88,7 +88,7 @@ describe("the words", () => {
   const none: ImportCounts = {
     ...{ new: 0, updated: 0, unchanged: 0, invalid: 0, invalid_asking_to_stop: 0 },
     ...{ gain_consent: 0, gain_consent_existing: 0, lose_consent: 0, lose_consent_new_phone: 0 },
-    ...{ newly_opted_out: 0, kept_opted_out: 0, yes_ignored: 0 },
+    ...{ newly_opted_out: 0, kept_opted_out: 0, yes_ignored: 0, yes_revoked: 0 },
   };
 
   it("always says who gains and loses consent, even when it is nobody", () => {
@@ -108,6 +108,14 @@ describe("the words", () => {
     const [ignored, hidden] = warnings({ ...none, yes_ignored: 1, invalid_asking_to_stop: 2 });
     expect(ignored).toContain("The opt-out wins");
     expect(hidden).toContain("Rows with errors that hold a “no” or an opt-out: 2.");
+  });
+
+  it("says that a consent taken back stays taken back, and what was never recorded", () => {
+    expect(warnings({ ...none, yes_revoked: 2 })).toEqual([
+      "Rows that say yes for a channel the contact took back before: 2. It stays taken back; a file cannot give it again.",
+    ]);
+    const [gain] = consentChanges({ ...none, gain_consent: 1, gain_consent_existing: 1 });
+    expect(gain).toContain("before January 2027 was not recorded");
   });
 
   it("names a column by its place too", () => {

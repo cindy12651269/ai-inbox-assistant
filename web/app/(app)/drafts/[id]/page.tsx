@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { ContactPanel } from "@/app/(app)/automation/contact-panel";
 import { Review } from "@/app/(app)/drafts/[id]/review";
 import { read } from "@/lib/api";
 import { formatTime, isUuid, words } from "@/lib/format";
-import type { DraftDetail } from "@/lib/types";
+import type { ContactState, DraftDetail } from "@/lib/types";
 
 export default async function DraftPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +23,10 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
     );
   }
   const { message, category, urgency, model } = draft.data;
-  const me = await read<{ mail_provider: string }>("/me");
+  const [me, contact] = await Promise.all([
+    read<{ mail_provider: string }>("/me"),
+    read<ContactState>(`/messages/${message.id}/contact`),
+  ]);
   // If it cannot be told, say mail is real: the safe way to be wrong.
   const realMail = !me.ok || me.data.mail_provider !== "fake";
   // IMAP cannot show that a message was not sent, so the API refuses that answer.
@@ -42,6 +46,13 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
         <summary>The message</summary>
         <p className="mt-2 break-words whitespace-pre-wrap">{message.body}</p>
       </details>
+      {contact.ok ? (
+        <ContactPanel key={message.id} messageId={message.id} initial={contact.data} />
+      ) : (
+        <p role="alert" className="mt-4">
+          {contact.message}
+        </p>
+      )}
       <Review key={draft.data.id} initial={draft.data} realMail={realMail} canSayNotSent={canSayNotSent} />
     </>
   );

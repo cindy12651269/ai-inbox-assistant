@@ -12,7 +12,7 @@ import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { signInPath } from "@/lib/next-path";
-import { type Action, MAY_LEAVE_LATER, outcomeText, queuedText } from "@/lib/send-words";
+import { type Action, holdText, MAY_LEAVE_LATER, outcomeText, queuedText } from "@/lib/send-words";
 import type { DraftDetail } from "@/lib/types";
 
 const SENDABLE = ["approved", "edited", "send_failed"];
@@ -97,7 +97,10 @@ export function SendPanel({
       {draft.status === "sent" && draft.sent_at && (
         <p className="text-sm">Sent {formatTime(draft.sent_at)}.</p>
       )}
-      {queued && <p className="text-sm">{queuedText(queued)}</p>}
+      {SENDABLE.includes(draft.status) && draft.send_hold && (
+        <p className="text-sm font-medium">{holdText(draft.send_hold)}</p>
+      )}
+      {queued && <p className="text-sm">{queuedText(queued, draft.send_hold)}</p>}
       {draft.send_error && (
         <p className="text-sm break-words text-muted-foreground">
           Last error: {draft.send_error}

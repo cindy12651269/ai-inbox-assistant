@@ -6,11 +6,18 @@ const REASONS: Record<string, string> = {
   opted_out: "this contact has opted out",
   no_contact: "this sender is not a known contact",
   invalid_timezone: "this contact's time zone is not valid, so quiet hours cannot be checked",
+  org_paused: "sending is paused for the whole organization",
+  contact_paused: "this contact is paused",
   quiet_hours: "it is the contact's quiet hours",
   frequency_limit: "this contact has had as many messages as is allowed for now",
 };
 
 export type Action = "send" | "cancel" | "reconcile" | "resolve";
+
+const PAUSES = ["org_paused", "contact_paused"];
+
+/** Why a reply cannot leave now, said before anyone presses Send. */
+export const holdText = (hold: string) => `This reply cannot leave now: ${REASONS[hold] ?? words(hold)}.`;
 
 /** What to tell the reviewer about an outcome of the send layer. */
 export function outcomeText(
@@ -33,6 +40,8 @@ export function outcomeText(
       return "Cancelled. Nothing was sent, and the reply stays approved.";
     case "blocked":
       return `Blocked, nothing was sent: ${why}.`;
+    case "paused":
+      return `Nothing was sent or queued: ${why}.`;
     case "send_failed":
       return action === "resolve"
         ? "Recorded as not sent. You can send it again."
@@ -52,8 +61,17 @@ export const MAY_LEAVE_LATER =
   "without asking you again. You can cancel it until then.";
 
 /** What a queued send is waiting for. It never promises that the reply will leave. */
-export function queuedText(queued: NonNullable<DraftDetail["queued_send"]>): string {
+export function queuedText(
+  queued: NonNullable<DraftDetail["queued_send"]>,
+  hold: string | null = null,
+): string {
   const due = formatTime(queued.due_at);
+  if (queued.state !== "expired" && hold && PAUSES.includes(hold)) {
+    return (
+      `Queued, and held back while the pause lasts. If it cannot leave by ` +
+      `${formatTime(queued.expires_at)}, it is not sent.`
+    );
+  }
   switch (queued.state) {
     case "queued":
       return (

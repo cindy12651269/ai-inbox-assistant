@@ -3,6 +3,7 @@
 Date: 2026-12-31 · Status: accepted (task 2.9, #24)
 
 - **Amends:** [ADR 0007](0007-review-api-and-send-layer.md) (the consent check, the rules, the deferral and the architecture test), [ADR 0029](0029-background-worker.md) (the worker may now send)
+- **Amended by:** [ADR 0039](0039-automation-controls.md) (a pause holds queued sends back, and is checked both times)
 
 ## Context
 

@@ -26,6 +26,14 @@ export function Review({
 }) {
   const [draft, setDraft] = useState(initial);
   const [text, setText] = useState(initial.body);
+  // The page was rendered again, by an action here or in the contact panel: show what the server
+  // holds now. A text that is not saved yet stays.
+  const [seen, setSeen] = useState(initial);
+  if (initial !== seen) {
+    setSeen(initial);
+    setDraft(initial);
+    if (text === draft.body) setText(initial.body);
+  }
   const [reason, setReason] = useState("");
   const [ticked, setTicked] = useState<string[]>([]);
   // Flags the API found on an edited text, on top of those of the draft.

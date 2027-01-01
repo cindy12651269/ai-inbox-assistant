@@ -128,7 +128,7 @@ curl "${H[@]}" -X POST localhost:8000/drafts/<id>/send -d '{"expected_version": 
 **What the send endpoint returns:**
 - 200: sent.
 - 202: queued (quiet hours or frequency limit). It leaves after `retry_at` only if a worker with `--send-queued` runs, and expires 24 hours later. `POST /drafts/{id}/cancel-send` takes it back.
-- 409: blocked (no contact, no consent, opted out or an unknown time zone), or the draft changed.
+- 409: paused (the whole org or this contact; nothing is queued), blocked (no contact, no consent, opted out or an unknown time zone), or the draft changed.
   Consent is read again right before the provider call ([ADR 0035](docs/decisions/0035-consent-and-send-rules.md)).
 - 502: the provider refused (`send_failed`, retryable), or the outcome is unknown (`send_unknown`). An unknown outcome is settled by `POST /drafts/{id}/reconcile` (or `python -m app.cli.reconcile_sends`), or by a human with `POST /drafts/{id}/resolve-send`. Nothing is ever resent blindly.
 
@@ -150,6 +150,13 @@ The browser never calls the API: the Next.js server does, with the reviewer's to
 that these people agreed to be contacted, import. An import never clears an opt-out, invalid rows are not
 imported, and it stores only what the preview showed ([ADR 0036](docs/decisions/0036-csv-contact-import.md)).
 [`testdata/contacts.csv`](testdata/contacts.csv) is a made-up file to try it with. Not in the public demo.
+
+### Pause and opt-out (task 2.11)
+
+On `/contacts` any member can pause all sending of the organization; only an owner can resume it. The message and
+draft pages show the contact's consent, and can pause, resume or opt the contact out. While paused, no reply
+leaves, even if someone presses Send; triage and drafting go on, and queued replies wait but still expire. An
+opt-out has no undo in the app ([ADR 0039](docs/decisions/0039-automation-controls.md)). Not in the public demo.
 
 ### Billing (task 2.3)
 
