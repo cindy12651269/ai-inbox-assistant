@@ -401,6 +401,7 @@ class Details:
     timezone: str
     consents: frozenset[str]  # Channel values
     opted_out: bool
+    revoked: frozenset[str] = frozenset()  # never one that is in `consents`
 
 
 @dataclass(frozen=True)
@@ -410,6 +411,7 @@ class Change:
     before: Details | None  # None: a new contact
     after: Details
     yes_ignored: bool  # the row says yes, and the contact is or becomes opted out
+    yes_revoked: bool  # the row says yes for a channel that the contact took back before
     phone_dropped: bool  # consent went with the old number, and the row says nothing about it
 
     @property
@@ -462,6 +464,7 @@ class Plan:
             "newly_opted_out": sum(c.newly_opted_out for c in self.changes),
             "kept_opted_out": sum(bool(c.before and c.before.opted_out) for c in self.changes),
             "yes_ignored": sum(c.yes_ignored for c in self.changes),
+            "yes_revoked": sum(c.yes_revoked for c in self.changes),
         }
 
 
@@ -481,16 +484,17 @@ def plan(reading: Reading, stored: Mapping[str, Details], now: datetime) -> Plan
 
 def _change(row: Row, before: Details | None, default_timezone: str) -> Change:
     base = before or Details(None, None, None, default_timezone, frozenset(), False)
-    held = set(base.consents)
+    held, revoked = set(base.consents), set(base.revoked)
     dropped: set[str] = set()
     if base.phone is not None and row.phone is not None and row.phone != base.phone:
-        dropped = held & PHONE_CHANNELS
+        dropped = held & PHONE_CHANNELS  # not revoked: nobody said no
         held -= PHONE_CHANNELS
     opted_out = base.opted_out or row.opt_out  # an import never clears it
     for channel, said_yes in row.consents.items():
         if not said_yes:
             held.discard(channel.value)
-        elif not opted_out:
+            revoked.add(channel.value)
+        elif not opted_out and channel.value not in revoked:  # a file never lifts a revocation
             held.add(channel.value)
     dates = [d for d in (base.last_interaction_on, row.last_interaction_on) if d is not None]
     after = replace(
@@ -501,6 +505,7 @@ def _change(row: Row, before: Details | None, default_timezone: str) -> Change:
         timezone=row.timezone or base.timezone,
         consents=frozenset(held),
         opted_out=opted_out,
+        revoked=frozenset(revoked),
     )
     return Change(
         row=row.number,
@@ -508,6 +513,7 @@ def _change(row: Row, before: Details | None, default_timezone: str) -> Change:
         before=before,
         after=after,
         yes_ignored=opted_out and True in row.consents.values(),
+        yes_revoked=not opted_out and any(yes and c.value in revoked for c, yes in row.consents.items()),
         phone_dropped=any(c not in held and row.consents.get(Channel(c)) is None for c in dropped),
     )
 
@@ -523,7 +529,7 @@ def _late_errors(row: Row, change: Change, mapping: Mapping[str, int], now: date
         found += [
             RowError(row.number, mapping[f"consent_{c.value}"], "consent_without_phone", row.asks_to_stop)
             for c, said_yes in row.consents.items()
-            if said_yes and c in PHONE_CHANNELS
+            if said_yes and c in PHONE_CHANNELS and c.value not in change.after.revoked
         ]
     return found
 
@@ -536,7 +542,7 @@ def digest(reading: Reading, plan: Plan) -> str:
         if d is None:
             return None
         date_ = d.last_interaction_on and d.last_interaction_on.isoformat()
-        return [d.name, d.phone, date_, d.timezone, sorted(d.consents), d.opted_out]
+        return [d.name, d.phone, date_, d.timezone, sorted(d.consents), d.opted_out, sorted(d.revoked)]
 
     result = [
         reading.file_sha256,

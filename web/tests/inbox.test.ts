@@ -76,8 +76,13 @@ describe("the cap notice", () => {
 
 describe("message", () => {
   it("shows outside text as text, with no link or element made from it", async () => {
-    read.mockResolvedValue({ ok: true, data: message });
+    read.mockImplementation(async (path: string) =>
+      path === `/messages/${ID}`
+        ? { ok: true, data: message }
+        : { ok: false, message: "No contact now." },
+    );
     const html = await detail(ID);
+    expect(html).toContain("No contact now."); // the message is shown all the same
     expect(html).not.toContain("<img");
     expect(html).not.toContain('href="https://evil');
     expect(html).toContain("&lt;img src=x");

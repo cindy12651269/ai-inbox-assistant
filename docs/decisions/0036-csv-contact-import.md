@@ -50,7 +50,7 @@ An owner uploads a list of contacts with their consent. A mistake here lets the 
 
 ## Limits
 
-- **"Never asked" and "revoked" look the same** in `consents`, which lists only what is granted. An old file can therefore grant again what a contact has revoked for one channel. The preview counts known contacts that gain consent and the confirmation repeats it. An opt-out does not have this gap. Storing revocations is noted on #26.
+- **Consent taken back before migration `0018` is not known.** Since then a "no" in a file is stored as a revocation, and a later "yes" in a file does not grant that channel again ([ADR 0039](0039-automation-controls.md)). Older revocations look like "never asked", so an old file can still grant them again; the preview counts known contacts that gain consent and says this.
 - **Deleting a contact is not built.** Personal data is in `email`, `name`, `phone` and `last_interaction_on`, and in the contact's memories (ADR 0020); audit rows hold ids only. Whoever builds it must keep the address and the opt-out of an opted-out contact, or a later import adds them again with consent.
 - `last_interaction_on` is information only. It does not count towards the frequency limit.
 - A phone number is not checked to exist, and two contacts may share one.

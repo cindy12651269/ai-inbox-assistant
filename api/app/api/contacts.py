@@ -52,6 +52,7 @@ class PreviewRow(BaseModel):
     opted_out: bool
     gained: list[str]
     lost: list[str]
+    revoked: list[str]  # taken back, now or before: a file cannot grant these again
 
 
 class RowErrorOut(BaseModel):
@@ -191,7 +192,11 @@ def _shown(change: rules.Change) -> PreviewRow:
         row=change.row,
         outcome=change.outcome,
         email=change.email,
-        **{**asdict(change.after), "consents": sorted(change.after.consents)},
+        **{
+            **asdict(change.after),
+            "consents": sorted(change.after.consents),
+            "revoked": sorted(change.after.revoked),
+        },
         gained=change.gained,
         lost=change.lost,
     )

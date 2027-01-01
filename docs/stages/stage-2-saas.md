@@ -22,7 +22,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.8 CSV contact import with column mapping and preview | #23 | #187, this PR | Done |
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
 | 2.10 Push validated extractions to an external webhook | #25 | | Todo |
-| 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | | Todo |
+| 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | This PR | Done |
 | 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
@@ -310,3 +310,7 @@ A `reviewer:<uuid>` audit ref is stored whole even when the UUID has no letter a
 ### 2026-12-31 — 2.8 part 2: the Contacts page
 
 `/contacts` takes an owner through the import: file, columns, preview, confirmation, result ([ADR 0036](../decisions/0036-csv-contact-import.md)). Consent gained and lost is counted in the preview and repeated next to the box to tick; rows with errors that hold a "no" or an opt-out are marked. If the contacts changed since the preview, nothing is stored and a new preview is shown. `next dev` no longer prints the arguments of Server Functions, which held passwords and would now hold contacts. No migration. Tests: `web/tests/contact-import.test.ts` and `web/e2e/contacts.spec.ts` (the flow, a changed contact, keyboard only), and the axe checks at both widths. To try it, run the web app locally and import `testdata/contacts.csv`.
+
+### 2027-01-01 — 2.11: pause, opt-out, and remembered revocations
+
+Any member can pause all sending or one contact, and opt a contact out for good; only an owner resumes the org ([ADR 0039](../decisions/0039-automation-controls.md)). Nothing leaves while paused, queued replies wait and still expire, and a pause or opt-out is seen right up to the provider call. A "no" in a CSV import is now stored, and a later file cannot grant that channel again. Migration `0018` adds `org_automation` and four columns on `contacts`; restart the API and the workers after it, because the code before it ignores a pause. Tests: `test_automation.py` (SQLite, and Postgres as `inbox_app`), `test_postgres_automation.py` (locks and races), `test_send_properties.py`, `test_contact_import*.py`, `test_migrations.py`, `web/tests/automation.test.ts` and `web/e2e/automation.spec.ts`. Not in the demo.

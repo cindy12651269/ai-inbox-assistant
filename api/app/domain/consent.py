@@ -22,6 +22,7 @@ class Contact:
     timezone: str = "UTC"
     consents: frozenset[Channel] = field(default_factory=frozenset)
     opted_out: bool = False  # an opt-out on any channel stops every channel
+    paused: bool = False
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,21 @@ def _after_quiet_hours(at: datetime, tz: ZoneInfo, policy: SendPolicy) -> dateti
     if end <= local:
         end += timedelta(days=1)
     return end.astimezone(at.tzinfo)
+
+
+# Someone stopped the sending for now: a reviewer's request waits, and nothing new is queued.
+ORG_PAUSED, CONTACT_PAUSED = "org_paused", "contact_paused"
+PAUSES = frozenset({ORG_PAUSED, CONTACT_PAUSED})
+
+
+def pause_of(org_paused: bool, contact: Contact | None) -> Decision | None:
+    """The refusal while the org or this contact is paused (ADR 0039), or None. It comes before every
+    other rule. It has no ``retry_at``: a pause ends when a person ends it."""
+    if org_paused:
+        return Decision(False, ORG_PAUSED)
+    if contact is not None and contact.paused:
+        return Decision(False, CONTACT_PAUSED)
+    return None
 
 
 def may_contact(contact: Contact, channel: Channel) -> Decision:

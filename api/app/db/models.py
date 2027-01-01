@@ -54,6 +54,10 @@ SEND_REQUEST_CHECK = " OR ".join(
     "(" + " AND ".join(f"{c} IS {null}" for c in SEND_REQUEST_COLUMNS) + ")" for null in ("NULL", "NOT NULL")
 )
 _QUEUED = text("send_request_id IS NOT NULL")
+CONTACT_PAUSE_CHECK = (
+    "(paused AND paused_by IS NOT NULL AND paused_at IS NOT NULL)"
+    " OR (NOT paused AND paused_by IS NULL AND paused_at IS NULL)"
+)
 
 
 def _now() -> datetime:
@@ -172,6 +176,7 @@ class Contact(Base):
     __table_args__ = (
         UniqueConstraint("org_id", "email", name="uq_contacts_org_email"),
         CheckConstraint("substr(phone, 1, 1) = '+' AND length(phone) BETWEEN 9 AND 16", name="phone_e164"),
+        CheckConstraint(CONTACT_PAUSE_CHECK, name="pause_complete"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -179,11 +184,32 @@ class Contact(Base):
     email: Mapped[str] = mapped_column(String(512))  # stored lowercased
     timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
     consents: Mapped[list[str]] = mapped_column(JSONType, default=list)  # domain.consent.Channel values
+    # Channels taken back, never one that is in `consents`. Empty also for what was revoked before
+    # migration 0018. "Never asked" is in neither list.
+    revoked: Mapped[list[str]] = mapped_column(JSONType, default=list, server_default="[]")
     opted_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Set by hand (ADR 0039). Who and when are there exactly while it is paused.
+    paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    paused_by: Mapped[str | None] = mapped_column(String(255))
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     name: Mapped[str | None] = mapped_column(String(200))
     phone: Mapped[str | None] = mapped_column(String(16))  # E.164
     last_interaction_on: Mapped[date | None] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class OrgAutomation(Base):
+    """Whether an org has stopped all sending, and who changed that last (ADR 0039). No row: never
+    paused. `version` is the optimistic lock; the absent row counts as version 0."""
+
+    __tablename__ = "org_automation"
+    __table_args__ = (CheckConstraint("version >= 1", name="version_positive"),)
+
+    org_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    paused: Mapped[bool] = mapped_column(Boolean)
+    changed_by: Mapped[str] = mapped_column(String(255))
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(Integer)
 
 
 class ContactMemory(Base):

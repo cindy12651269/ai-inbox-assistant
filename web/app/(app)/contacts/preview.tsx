@@ -90,7 +90,9 @@ export function PreviewResult({
 function consent(row: ImportRow): string {
   if (row.opted_out) return "opted out of everything";
   const lost = row.lost.length > 0 && `loses ${row.lost.join(", ")}`;
-  return [row.consents.join(", ") || "none", lost].filter(Boolean).join("; ");
+  const before = row.revoked.filter((channel) => !row.lost.includes(channel));
+  const kept = before.length > 0 && `taken back: ${before.join(", ")}`;
+  return [row.consents.join(", ") || "none", lost, kept].filter(Boolean).join("; ");
 }
 
 /** Scrolls by itself, with the keyboard too, so that the page never scrolls sideways. */

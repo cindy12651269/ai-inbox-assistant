@@ -49,10 +49,12 @@ class _Parser(argparse.ArgumentParser):
 
 def prepare(session: Session, *, org_id: str, to: str) -> None:
     """Email consent for one address, through the contact service, so that it is audited. An
-    opt-out is never undone, and other consents are kept. Commits."""
+    opt-out or a revocation is never undone, and other consents are kept. Commits."""
     contact = session.scalar(select(Contact).where(Contact.org_id == org_id, Contact.email == to))
     if contact is not None and contact.opted_out:
         raise Refused("this contact has opted out; nothing changed")
+    if contact is not None and Channel.EMAIL in contact.revoked:
+        raise Refused("this contact has revoked the consent to email; nothing changed")
     consents = {Channel.EMAIL} | {Channel(c) for c in (contact.consents if contact else [])}
     upsert_contact(
         session,

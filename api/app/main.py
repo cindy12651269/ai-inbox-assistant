@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.audit import router as audit_router
+from app.api.automation import router as automation_router
 from app.api.billing import router as billing_router
 from app.api.contacts import router as contacts_router
 from app.api.demo import add_demo
@@ -68,6 +69,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(me_router)
         app.include_router(messages_router)
         app.include_router(audit_router)
+        app.include_router(automation_router)
         app.include_router(billing_router)
         app.include_router(contacts_router)
         app.include_router(drafts_router)

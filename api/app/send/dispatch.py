@@ -38,6 +38,7 @@ from app.send.queue import (
     void,
 )
 from app.send.service import SendRefused, send_draft
+from app.services.automation import org_pause
 from app.services.orgs import membership
 from app.services.review import Conflict, NotFound, load_draft
 
@@ -91,6 +92,9 @@ class Dispatcher:
     def _step(self) -> float:
         with self._session() as session:
             sweep(session, self._org, self._now())
+            # While the org is paused, requests stay where they are and only expire (ADR 0039).
+            if org_pause(session, self._org).paused:
+                return LOOK_EVERY_S
             due = due_requests(session, self._org, self._now())
         if not due:
             self._failures = 0
