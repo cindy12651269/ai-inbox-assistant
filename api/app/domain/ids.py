@@ -16,6 +16,12 @@ def is_uuid(value: str) -> bool:
     return bool(_UUID.fullmatch(value))
 
 
+def is_actor_ref(value: str) -> bool:
+    """True for exactly `reviewer:<uuid>`. Anything else an actor can be, such as an email address,
+    is masked before it is stored."""
+    return bool(_ACTOR_REF.fullmatch(value))
+
+
 # Refs are identifiers, never free text: anything longer is refused before it reaches `mask`.
 MAX_REF_LEN = 255
 
@@ -24,7 +30,7 @@ def is_safe_ref(value: str) -> bool:
     """True if `value` can be stored unmasked: a UUID, a `reviewer:<uuid>` actor, or text of at most
     MAX_REF_LEN characters that the PII masker leaves unchanged. The first two are matched in full,
     because a UUID with no letter a-f looks like a phone number to the masker."""
-    if is_uuid(value) or _ACTOR_REF.fullmatch(value):
+    if is_uuid(value) or is_actor_ref(value):
         return True
     return len(value) <= MAX_REF_LEN and mask(value) == value
 
