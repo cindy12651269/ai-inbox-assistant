@@ -39,6 +39,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0035](decisions/0035-consent-and-send-rules.md) | Consent checked twice; held-back sends are queued; nothing goes out past the send layer |
 | [0036](decisions/0036-csv-contact-import.md) | A CSV import never clears an opt-out, and does only what its preview showed |
 | [0040](decisions/0040-ci-security-scans.md) | Security scans in CI, and one list of exceptions |
+| [0041](decisions/0041-mcp-server.md) | An MCP server that reads, and approves only with a person's yes |
 
 ## How tracking works
 

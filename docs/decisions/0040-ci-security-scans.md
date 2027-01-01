@@ -13,7 +13,7 @@ Vulnerable dependencies, committed secrets and unsafe code should be found befor
 
 | Scan | Tool | Fails on |
 |---|---|---|
-| Dependencies | pip-audit for `api/`, `npm audit` for `web/` and `gateway/` | high, critical or unknown severity in what ships |
+| Dependencies | pip-audit for `api/`, `npm audit` for `web/`, `gateway/` and `mcp/` | high, critical or unknown severity in what ships |
 | Secrets | gitleaks, the whole history of every branch | any finding |
 | Code | CodeQL `security-extended`: Python, TypeScript, workflows | high, critical or unknown severity in what ships |
 

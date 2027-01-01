@@ -216,6 +216,12 @@ the API, which keeps its own check. Stripe is wired up; the verifiers for forms,
 until the API has endpoints for them. It runs locally and in CI, not in the public demo
 ([ADR 0031](docs/decisions/0031-webhook-gateway.md)).
 
+### MCP server (task 2.17)
+
+[`mcp/`](mcp/README.md) lets an MCP client such as Claude Desktop search the inbox and the knowledge base, read a
+draft, and approve one after a person says yes in a dialog. It never sends. It works against a local API with a test
+user, not against the public demo ([ADR 0041](docs/decisions/0041-mcp-server.md)).
+
 ### Documents (task 1.6)
 
 PDF, PNG and JPEG attachments are stored with their message. Tesseract then reads them, and vendor,

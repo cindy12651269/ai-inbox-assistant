@@ -177,6 +177,27 @@ def test_approve_requires_acknowledging_flags(client, session):
     assert r.json()["draft"]["flag_acks"][0]["by"] == f"reviewer:{ANA}"
 
 
+def test_via_mcp_is_a_word_in_the_audit_row_and_changes_nothing_else(client, session):
+    from app.domain.audit_view import details
+
+    plain, mcp, flagged = (add_draft(session, flags=f).id for f in ((), (), ("price",)))
+    session.rollback()  # one connection for the test and the app: no transaction may be open
+
+    def approve(draft_id, **extra) -> int:
+        body = {"expected_version": 1, **extra}
+        return client.post(f"/drafts/{draft_id}/approve", json=body, headers=H).status_code
+
+    assert approve(plain) == 200 == approve(mcp, via="mcp")
+    # No permission: the flags still need acknowledging. And no other word is taken.
+    assert approve(flagged, via="mcp") == 422 == approve(flagged, via="web", acknowledged_flags=["price"])
+    assert reload(session, flagged).status == "pending"
+    rows = {r.entity: r for r in audit_rows(session, "draft.approve")}
+    first, second = rows[f"draft:{plain}"], rows[f"draft:{mcp}"]
+    assert "via" not in first.payload and second.payload["via"] == "mcp"
+    assert first.actor == second.actor
+    assert details("draft.approve", second.payload)["via"] == "mcp"
+
+
 def test_repeated_approve_and_stale_version(client, session):
     draft = add_draft(session)
     url = f"/drafts/{draft.id}/approve"

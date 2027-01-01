@@ -258,6 +258,7 @@ def test_a_malformed_body_is_answered_only_after_the_token(engine, body):
         "automation",
         "drafts",
         "extractions",
+        "kb",
         "memories",
         "orgs",
         "tasks",

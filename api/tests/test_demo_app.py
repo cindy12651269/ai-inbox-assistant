@@ -134,7 +134,9 @@ def test_the_demo_app_has_no_send_route_review_api_or_docs(world):
     assert upload.status_code == 404
     for path in ("/contacts/import/columns", "/contacts/import/preview", "/contacts/import"):
         assert client.post(path, content=b"email\na@example.com").status_code == 404
-    assert not [p for p in paths if p.startswith(("/kb", "/contacts"))]
+    assert not [p for p in paths if p.startswith(("/kb", "/contacts", "/messages"))]
+    assert client.post("/kb/query", json={"query": "hours"}).status_code == 404
+    assert client.get("/messages?q=hours").status_code == 404
     page = client.get("/")
     assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
     assert client.get("/app.js").status_code == 200

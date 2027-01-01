@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -18,6 +19,7 @@ from app.api.demo import add_demo
 from app.api.drafts import router as drafts_router
 from app.api.extractions import router as extractions_router
 from app.api.intake import router as intake_router
+from app.api.kb import query_router as kb_query_router
 from app.api.kb import router as kb_router
 from app.api.me import router as me_router
 from app.api.memories import router as memories_router
@@ -43,6 +45,14 @@ async def invalid_request(request: Request, exc: RequestValidationError) -> JSON
     return JSONResponse({"detail": errors}, status_code=422)
 
 
+def without_query(entry: logging.LogRecord) -> bool:
+    """Cuts the query off the path in uvicorn's access log: a search may be an email address."""
+    if isinstance(entry.args, tuple) and len(entry.args) == 5:
+        client, method, path, version, status = entry.args
+        entry.args = (client, method, str(path).partition("?")[0], version, status)
+    return True
+
+
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
@@ -51,6 +61,7 @@ def create_app(settings: Settings) -> FastAPI:
     """The review API, or with DEMO_MODE=true only the public demo: the review API and the API's own
     documentation pages are then not there at all (ADR 0015)."""
     title = "AI Inbox & Document Assistant"
+    logging.getLogger("uvicorn.access").addFilter(without_query)  # the same function is added once
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -76,6 +87,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(extractions_router)
         app.include_router(intake_router)
         app.include_router(kb_router)
+        app.include_router(kb_query_router)
         app.include_router(memories_router)
         app.include_router(orgs_router)
         app.include_router(tasks_router)

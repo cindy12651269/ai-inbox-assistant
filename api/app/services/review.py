@@ -220,8 +220,10 @@ def approve(
     expected_version: int,
     acknowledged_flags: Iterable[str],
     now: datetime,
+    via: str | None = None,
 ) -> ReviewResult:
-    """Approve the draft as it is. Every guardrail flag on it must be acknowledged."""
+    """Approve the draft as it is. Every guardrail flag on it must be acknowledged. `via` is a fixed
+    word for the audit row, such as "mcp"; it gives no permission."""
     draft = load_draft(session, org_id, draft_id)
     acked = _validate_flags(acknowledged_flags)
     if missing := missing_acks(draft.guardrail_flags, acked):
@@ -262,6 +264,7 @@ def approve(
             **transition_refs(draft, draft.status, updated.status, expected_version + 1),
             "body_hash": hash_,
             "guardrail_flags": flags,
+            **({"via": via} if via else {}),
         },
     )
     _record_acks(session, draft, reviewer, flags, hash_)
