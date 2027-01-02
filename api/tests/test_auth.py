@@ -13,7 +13,6 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
 
 from app.api import deps
@@ -27,7 +26,6 @@ from app.db.session import make_sessionmaker
 from app.main import create_app
 from app.services import orgs
 from tests.factories import add_draft
-from tests.pg import URL as PG_URL
 from tests.pg import needs_postgres
 from tests.signin import (
     ANA,
@@ -302,12 +300,12 @@ def test_the_token_is_checked_off_the_event_loop(engine):
 
 
 @needs_postgres
+@pytest.mark.real_migrations
 def test_the_app_role_reads_its_own_membership_and_org_and_writes_neither(api):
     _, _, owner = api
-    url = make_url(PG_URL).set(username="inbox_app", password="test-only-password")
     if owner.kw["bind"].dialect.name != "postgresql":
         pytest.skip("Postgres only")
-    engine = create_engine(url)
+    engine = create_engine(owner.kw["bind"].url.set(username="inbox_app", password="test-only-password"))
     with make_sessionmaker(engine)() as s:
         assert s.scalars(select(Member.user_id)).all() == [] and s.scalars(select(Org.org_id)).all() == []
         bind_user(s, ANA)

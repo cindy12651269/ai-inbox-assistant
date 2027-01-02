@@ -15,7 +15,7 @@ from app.mail.fake import FakeMailProvider
 from app.send import service as send_layer
 from app.services import contact_import as service
 from tests.factories import NOW, ORG, OTHER_ORG, SENDER, add_contact, audit_rows, reload
-from tests.pg import needs_postgres
+from tests.pg import address, needs_postgres
 from tests.test_contact_import import read
 from tests.test_send_layer import approved, do_send
 
@@ -266,12 +266,11 @@ def test_a_violation_does_quote_values_to_a_role_that_row_level_security_does_no
     from sqlalchemy.exc import IntegrityError
 
     from app.db.session import make_engine
-    from tests.pg import URL
 
     _, owner = db
     with bound(owner) as s:
         add_contact(s)
-    engine = make_engine(URL)
+    engine = make_engine(address(owner.kw["bind"]))
     with bound(make_sessionmaker(engine)) as s, pytest.raises(IntegrityError) as raw:
         s.add(Contact(org_id=ORG, email=SENDER))
         s.flush()
@@ -348,16 +347,16 @@ def test_a_send_waits_for_the_import_and_sees_its_result(db, monkeypatch):
 # --- migration 0017
 
 
+@pytest.mark.real_migrations
 def test_0017_needs_no_new_grant_and_its_downgrade_counts_every_org(db):
     from alembic import command
 
-    from tests.pg import URL
     from tests.test_migrations import _config
 
     app, owner = db
     reading = read("email,name\nana@example.com,Ana\n")
     run(app, reading, preview(app, reading, OTHER_ORG), OTHER_ORG)
-    config = _config(URL.replace("%", "%%"))
+    config = _config(address(owner.kw["bind"]).replace("%", "%%"))
     with pytest.raises(RuntimeError, match="0017: 1 contacts have"):
         command.downgrade(config, "0016")
     forced = text("SELECT relforcerowsecurity FROM pg_class WHERE relname = 'contacts'")
