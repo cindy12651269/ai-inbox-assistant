@@ -1,5 +1,6 @@
 import { Api } from "./api.ts";
 import { Panel } from "./model.ts";
+import { onShortcut, shortcut, thisWindow } from "./screen.ts";
 import { Session } from "./session.ts";
 import { browserStore, keepToTrustedPages, onSessionChange } from "./store.ts";
 import { View } from "./view.ts";
@@ -19,9 +20,14 @@ const view = new View(panel, CONFIG.webUrl, part("main"), part("notice"));
 watch(start());
 
 async function start(): Promise<void> {
-  await keepToTrustedPages();
+  // Together and before anything is shown: a later redraw could drop what is being typed.
+  const [window, keys] = await Promise.all([thisWindow(), shortcut(), keepToTrustedPages()]);
+  view.shortcut = keys;
   onSessionChange((now) => {
     watch(panel.sessionIs(now));
+  });
+  onShortcut(window, (take) => {
+    watch(panel.takePicture(take));
   });
   view.render();
   await panel.sessionIs(await browserStore.read());

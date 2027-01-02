@@ -16,6 +16,8 @@ Two calls on the stand-in's port steer what a browser cannot:
     POST /test/advance    {"seconds": 700}     (negative goes back)
     POST /test/microsoft  {"email": "owner@example.com" | null}
 
+The vision model is a stand-in that always proposes the same task (task 5.2).
+
 Stripe is a stand-in too (tests/e2e_stripe.py), with made-up keys. These stand for what a person
 does on Stripe's pages, and send the API the signed webhooks Stripe would:
 
@@ -43,7 +45,10 @@ from app.api import deps
 from app.api.billing import get_payments
 from app.auth.tokens import TokenVerifier
 from app.cli import local_web
+from app.domain.screen import ReadBy
+from app.llm.base import LLMResponse
 from app.mail.fake import FAILURE_MODES
+from app.ocr.screen import ScreenReader
 from app.send import providers
 from tests.e2e_stripe import ENV as STRIPE_STAND_IN
 from tests.e2e_stripe import FakeStripe
@@ -68,6 +73,17 @@ PASSWORDS = dict.fromkeys(USERS, PASSWORD)
 # codes given out, each with its PKCE challenge.
 MICROSOFT: dict[str, str | None] = {"email": "owner@example.com"}
 CODES: dict[str, tuple[str, str]] = {}
+
+
+class FakeVision:
+    """Answers only to a picture, so a test that gets its task has sent one."""
+
+    model, is_baseline, identity = "e2e-vision", False, {"provider": "stand_in"}
+
+    def complete(self, request) -> LLMResponse:
+        assert request.images[0].startswith(b"\x89PNG")
+        task = {"title": "Ask <b>Maria</b> about the quote", "urgency": "high"}
+        return LLMResponse(json.dumps(task), self.model, 900, 20, None)
 
 
 class Clock:
@@ -201,6 +217,8 @@ def main() -> None:
     app.dependency_overrides[deps.get_verifier] = lambda: verifier
     app.dependency_overrides[deps.get_clock] = lambda: clock.now
     app.dependency_overrides[get_payments] = lambda: stripe_stand_in
+    screen_reader = ScreenReader(FakeVision(), ReadBy("outside", "vision.example.com"))
+    app.dependency_overrides[deps.get_screen_reader] = lambda: screen_reader
     auth = ThreadingHTTPServer(("127.0.0.1", AUTH_PORT), Auth)
     threading.Thread(target=auth.serve_forever, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=API_PORT, log_level="warning")

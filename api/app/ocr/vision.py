@@ -93,7 +93,7 @@ class VisionBackend:
     def read(self, content: bytes, content_type: str, on_call: OnCall = ignore_call) -> OcrResult:
         pages, model, doubtful = [], self._llm.model, False
         for n, image in enumerate(page_images(content, content_type, LONGEST_SIDE_PX), start=1):
-            transcript, model = self._page(n, _png(image), on_call)
+            transcript, model = self._page(n, png_bytes(image), on_call)
             doubtful |= any(line.text.strip() and not line.certain for line in transcript.lines)
             pages.append(OcrPage(n, tuple(words for line in transcript.lines if (words := _words(line)))))
         return OcrResult(f"vision {model}"[:_NAME_MAX], tuple(pages), doubtful)
@@ -108,52 +108,59 @@ class VisionBackend:
             max_output_tokens=MAX_OUTPUT_TOKENS,
             think=False,  # copying a page needs no reasoning pass: it only costs latency (#117)
         )
-        started = time.monotonic()
-        try:
-            response = self._llm.complete(request)
-        except BaseException as exc:  # Ctrl-C too: the call was made
-            on_call(
-                ModelCall(
-                    self._llm.model[:_NAME_MAX],
-                    number,
-                    _ms(started),
-                    False,
-                    error=error_detail(exc),
-                    provider=self._llm.identity.get("provider"),
-                )
-            )
-            if (known := _known_error(exc)) is not None:
-                raise known from exc
-            raise
-        latency_ms = _ms(started)
-        try:
-            transcript = PageTranscript.model_validate_json(response.text)
-        except ValidationError:
-            transcript = None
+        return ask_vision(self._llm, request, PageTranscript, number, on_call)
+
+
+def ask_vision[T: BaseModel](
+    llm: LLMProvider, request: LLMRequest, schema: type[T], number: int, on_call: OnCall
+) -> tuple[T, str]:
+    """One model call about one picture: (the validated reply, the model that gave it)."""
+    started = time.monotonic()
+    try:
+        response = llm.complete(request)
+    except BaseException as exc:  # Ctrl-C too: the call was made
         on_call(
             ModelCall(
-                response.model[:_NAME_MAX],
+                llm.model[:_NAME_MAX],
                 number,
-                latency_ms,
-                transcript is not None,
-                response.input_tokens,
-                response.output_tokens,
-                response.cost_usd,
-                None if transcript is not None else Unreadable.INVALID_MODEL_OUTPUT.value,
-                self._llm.identity.get("provider"),
+                _ms(started),
+                False,
+                error=error_detail(exc),
+                provider=llm.identity.get("provider"),
             )
         )
-        if transcript is None:
-            # Raised outside the except block: the validation error quotes the document.
-            raise DocumentUnreadable(Unreadable.INVALID_MODEL_OUTPUT)
-        return transcript, response.model
+        if (known := _known_error(exc)) is not None:
+            raise known from exc
+        raise
+    latency_ms = _ms(started)
+    try:
+        reply = schema.model_validate_json(response.text)
+    except ValidationError:
+        reply = None
+    on_call(
+        ModelCall(
+            response.model[:_NAME_MAX],
+            number,
+            latency_ms,
+            reply is not None,
+            response.input_tokens,
+            response.output_tokens,
+            response.cost_usd,
+            None if reply is not None else Unreadable.INVALID_MODEL_OUTPUT.value,
+            llm.identity.get("provider"),
+        )
+    )
+    if reply is None:
+        # Raised outside the except block: the validation error quotes the document.
+        raise DocumentUnreadable(Unreadable.INVALID_MODEL_OUTPUT)
+    return reply, response.model
 
 
 def _ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
-def _png(image: Any) -> bytes:
+def png_bytes(image: Any) -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
@@ -181,22 +188,24 @@ def _known_error(exc: BaseException) -> Exception | None:
     return None
 
 
-def make_vision_backend(settings: Settings) -> VisionBackend:
+def make_vision_llm(settings: Settings) -> LLMProvider:
     """The vision model of LLM_PROVIDER. There is no default model and no fall back."""
     if settings.llm_provider == "ollama":
         if not settings.ollama_vision_model:
             raise LLMConfigError("vision OCR with LLM_PROVIDER=ollama needs OLLAMA_VISION_MODEL")
         from app.llm.ollama_provider import OllamaProvider
 
-        return VisionBackend(
-            OllamaProvider(
-                base_url=settings.ollama_base_url,
-                model=settings.ollama_vision_model,
-                timeout_s=settings.llm_timeout_s,
-            )
+        return OllamaProvider(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_vision_model,
+            timeout_s=settings.llm_timeout_s,
         )
     if settings.llm_provider == "openai":
         from app.llm.factory import make_llm
 
-        return VisionBackend(make_llm(settings))
+        return make_llm(settings)
     raise LLMConfigError("vision OCR needs LLM_PROVIDER=ollama or openai")
+
+
+def make_vision_backend(settings: Settings) -> VisionBackend:
+    return VisionBackend(make_vision_llm(settings))

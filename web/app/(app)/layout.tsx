@@ -23,6 +23,7 @@ export default async function SignedInLayout({ children }: { children: ReactNode
         <span className="font-semibold">AI Inbox</span>
         <nav aria-label="Main" className="flex flex-wrap gap-x-3 gap-y-1 text-sm underline">
           <Link href="/">Inbox</Link>
+          <Link href="/tasks">Tasks</Link>
           <Link href="/extractions">Extractions</Link>
           <Link href="/knowledge-base">Knowledge base</Link>
           <Link href="/contacts">Contacts</Link>

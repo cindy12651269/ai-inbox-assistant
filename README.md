@@ -222,9 +222,10 @@ until the API has endpoints for them. It runs locally and in CI, not in the publ
 draft, and approve one after a person says yes in a dialog. It never sends. It works against a local API with a test
 user, not against the public demo ([ADR 0041](docs/decisions/0041-mcp-server.md)).
 
-### Chrome extension (task 5.1)
+### Chrome extension (tasks 5.1 and 5.2)
 
-[`extension/`](extension/README.md) is a side panel with the pending drafts, to edit and approve them. It never sends. It is
+[`extension/`](extension/README.md) is a side panel with the pending drafts, to edit and approve them, and it makes a
+task from a picture of the page that you take ([ADR 0044](docs/decisions/0044-screen-capture.md)). It never sends. It is
 loaded unpacked and works against a local API, not against the public demo ([ADR 0043](docs/decisions/0043-chrome-extension.md)).
 
 ### Documents (task 1.6)
