@@ -37,6 +37,7 @@ NETWORK = {
     "google_auth_oauthlib": {"mail/gmail.py"},
     "httplib2": {"mail/gmail.py"},
     "httpx": {
+        "crm/hubspot.py",  # to the customer's own CRM, never to a contact (ADR 0046)
         "llm/embeddings.py",
         "llm/ollama_provider.py",
         "llm/transient.py",
@@ -242,6 +243,8 @@ BYPASSES = {
     "HTTP in a service": ("services/x.py", "import httpx"),
     "HTTP in the notifier's package": ("notify/x.py", "from httpx import post"),
     "HTTP next to the webhook client": ("push/x.py", "import httpx"),
+    "HTTP next to the HubSpot module": ("crm/syncer.py", "import httpx"),
+    "a reply from the CRM path": ("services/crm_sync.py", "def f(p, m):\n    p.send(m)"),
     "urllib": ("cli/x.py", "from urllib import request"),
     "http.client": ("services/x.py", "from http.client import HTTPSConnection"),
     "a socket": ("services/x.py", "import socket"),
@@ -296,6 +299,80 @@ def test_the_extraction_webhook_reaches_no_message_draft_or_contact():
         "domain/extraction_push.py",
     ):
         assert _names_used(trees[rel]) & barred == set()
+
+
+CRM_FILES = (
+    *("crm/__init__.py", "crm/factory.py", "crm/fake.py", "crm/hubspot.py", "crm/syncer.py"),
+    *("domain/crm.py", "services/crm_queue.py", "services/crm_sync.py"),
+)
+# All that the CRM path may take from the parts of the program that send and approve.
+CRM_MAY_IMPORT = {
+    *("app.send.deadline.DeadlineExceeded", "app.send.deadline.call_with_deadline"),
+    *("app.services.review.Conflict", "app.services.review.NotFound", "app.services.review.utc"),
+    "app.domain.drafts.DraftStatus",
+}
+
+
+def crm_problems(rel: str, tree: ast.AST) -> list[str]:
+    """Every way in which a file of the CRM path could send mail, or approve or change a draft."""
+    guarded = ("app.send", "app.mail", "app.services", "app.domain.drafts", "app.api", "app.cli")
+    found = [
+        f"{rel}: imports {name}"
+        for name, _ in _imported_names(tree)
+        if any(_within(name, g) for g in guarded)
+        and not _within(name, "app.services.crm_sync")
+        and name not in CRM_MAY_IMPORT
+    ]
+    for node in ast.walk(tree):
+        called = node.func.id if _is_call(node) and isinstance(node.func, ast.Name) else None
+        if called in ("update", "delete", "insert"):
+            if [a.id for a in node.args if isinstance(a, ast.Name)] != ["CrmSync"]:
+                found.append(f"{rel}:{node.lineno}: writes to another table")
+        elif called in ("DraftRecord", "Message", "Contact", "Task"):
+            found.append(f"{rel}:{node.lineno}: makes a {called}")
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store) and not _is_self(node.value):
+            if not (rel == "services/crm_sync.py" and node.attr in ("steps", "version")):  # of the claim
+                found.append(f"{rel}:{node.lineno}: sets .{node.attr}")
+        elif (
+            isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith("draft.")
+        ):
+            found.append(f"{rel}:{node.lineno}: a draft's audit row")
+    return found
+
+
+def test_the_crm_path_cannot_send_or_approve():
+    trees = dict(_modules())
+    assert {r for r in trees if r.startswith("crm/") or "crm" in r.rsplit("/", 1)[-1]} == set(CRM_FILES)
+    assert [p for rel in CRM_FILES for p in crm_problems(rel, trees[rel])] == []
+    users = {rel for rel, t in trees.items() if any(_within(n, "app.crm") for n, _ in _imported_names(t))}
+    assert {u for u in users if not u.startswith("crm/")} == {"cli/worker.py"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from app.services.review import approve",
+        "from app.services import review",
+        "from app.send.service import send_draft",
+        "from app.send import providers",
+        "from app.mail.gmail import GmailProvider",
+        "from app.domain.drafts import transition",
+        "def f(s):\n    s.execute(update(DraftRecord).values(status='approved'))",
+        "def f(draft):\n    draft.status = 'approved'",
+        "def f(s):\n    s.add(Contact(email='a@example.com'))",
+    ],
+)
+def test_each_way_to_send_or_approve_from_the_crm_path_is_caught(source):
+    assert crm_problems("services/crm_sync.py", ast.parse(source)) != []
+
+
+def test_only_the_hubspot_module_knows_hubspots_names():
+    """Its name may be said where the provider is chosen; its fields, addresses and ids nowhere else."""
+    names = ("hubapi", "hs_", "firstname", "associationTypeId", "HUBSPOT_DEFINED")
+    knows = {
+        p.relative_to(APP).as_posix() for p in APP.rglob("*.py") if any(n in p.read_text() for n in names)
+    }
+    assert knows == {"crm/hubspot.py"}
 
 
 OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")

@@ -26,6 +26,8 @@ from app.config import Settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.models import (  # noqa: E402
     ContactMemory,
+    CrmSync,
+    DraftRecord,
     Extraction,
     ExtractionDelivery,
     Message,
@@ -64,6 +66,7 @@ NEVER_DELETED = {
     "org_automation",
     "send_workers",
     "extraction_deliveries",
+    "crm_syncs",
 }
 
 
@@ -88,8 +91,10 @@ def _seed(owner) -> None:
             session.flush()
             message = session.scalars(select(Message.id).where(Message.org_id == org)).first()
             extraction = session.scalars(select(Extraction.id).where(Extraction.org_id == org)).first()
+            draft = session.scalars(select(DraftRecord.id).where(DraftRecord.org_id == org)).first()
             session.add_all(
                 [
+                    CrmSync(org_id=org, draft_id=draft, state="pending", next_attempt_at=NOW),
                     ExtractionDelivery(
                         org_id=org,
                         extraction_id=extraction,
@@ -163,7 +168,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 18 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 19 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres

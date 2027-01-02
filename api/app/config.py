@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.domain.crm import check_token
 from app.domain.extraction_push import signing_key, webhook_host
 from app.domain.ids import is_valid_org_id
 from app.domain.notify import valid_base_url, valid_webhook_url
@@ -51,6 +52,15 @@ class ExtractionWebhook:
     secret: str = field(repr=False)
     org_id: str
     host: str
+
+
+@dataclass(frozen=True)
+class CrmSettings:
+    """The CRM that hears of one org's approved replies (ADR 0046). Only `provider` may be shown."""
+
+    provider: str
+    token: str = field(repr=False)
+    org_id: str
 
 
 @dataclass(frozen=True)
@@ -98,6 +108,8 @@ class Settings:
     form_org_id: str | None = None
     # The customer's webhook for validated extractions (ADR 0042). None in the public demo.
     extraction_webhook: ExtractionWebhook | None = None
+    # The customer's CRM (ADR 0046). None in the public demo.
+    crm: CrmSettings | None = None
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -138,6 +150,7 @@ class Settings:
         form_secret, form_org_id = _form(env)
         app_env = (_env(env, "APP_ENV") or "development").lower()
         extraction_webhook = _extraction_webhook(env, production=app_env == "production")
+        crm = _crm(env, production=app_env == "production")
         mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
@@ -178,6 +191,7 @@ class Settings:
             form_secret=form_secret,
             form_org_id=form_org_id,
             extraction_webhook=None if demo_mode else extraction_webhook,
+            crm=None if demo_mode else crm,
             demo_mode=demo_mode,
             demo_secret=secret,
             demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
@@ -210,6 +224,10 @@ class Settings:
     def pushes(self, org_id: str) -> bool:
         """Whether this org's validated extractions go to a webhook."""
         return self.extraction_webhook is not None and self.extraction_webhook.org_id == org_id
+
+    def syncs_crm(self, org_id: str) -> bool:
+        """Whether a CRM hears of this org's approved replies."""
+        return self.crm is not None and self.crm.org_id == org_id
 
     def require_database_url(self) -> str:
         if not self.database_url:
@@ -322,6 +340,28 @@ def _extraction_webhook(env: dict[str, str], *, production: bool) -> ExtractionW
     if not is_valid_org_id(org_id):
         raise ValueError("EXTRACTION_WEBHOOK_ORG_ID must be a lowercase slug or a UUID")
     return ExtractionWebhook(url=url, secret=secret, org_id=org_id, host=host)
+
+
+_CRM = ("CRM_PROVIDER", "CRM_TOKEN", "CRM_ORG_ID")
+
+
+def _crm(env: dict[str, str], *, production: bool) -> CrmSettings | None:
+    """All three or none. An error names a setting, never the token."""
+    provider, token, org_id = (_env(env, name) for name in _CRM)
+    if provider is None and token is None and org_id is None:
+        return None
+    if missing := [name for name in _CRM if not _env(env, name)]:
+        raise ValueError(f"the CRM settings are incomplete: set {', '.join(missing)}")
+    provider = _choice(env, "CRM_PROVIDER", ("hubspot", "fake"), "")
+    if provider == "fake" and production:
+        raise ValueError("CRM_PROVIDER=fake is refused in production: it keeps nothing")
+    try:
+        check_token(token)
+    except ValueError as exc:
+        raise ValueError(f"CRM_TOKEN {exc}") from None
+    if not is_valid_org_id(org_id):
+        raise ValueError("CRM_ORG_ID must be a lowercase slug or a UUID")
+    return CrmSettings(provider=provider, token=token, org_id=org_id)
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:

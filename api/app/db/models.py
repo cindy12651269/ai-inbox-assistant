@@ -28,6 +28,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType
+from app.domain.crm import SyncState
 from app.domain.drafts import DraftStatus
 from app.domain.extraction import ExtractionStatus
 from app.domain.extraction_push import PUSHED, DeliveryState
@@ -39,6 +40,7 @@ DRAFT_STATUS_CHECK = "status IN (" + ", ".join(f"'{s}'" for s in DRAFT_STATUSES)
 EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in ExtractionStatus) + ")"
 DELIVERY_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in DeliveryState) + ")"
 PUSHED_STATUS_CHECK = "extraction_status IN (" + ", ".join(f"'{s.value}'" for s in PUSHED) + ")"
+SYNC_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in SyncState) + ")"
 TASK_KIND_CHECK = "kind IN (" + ", ".join(f"'{k.value}'" for k in TaskKind) + ")"
 TASK_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in TaskStatus) + ")"
 TASK_URGENCY_CHECK = "urgency IN (" + ", ".join(f"'{u.value}'" for u in UrgencyLevel) + ")"
@@ -111,6 +113,7 @@ class DraftRecord(Base):
             postgresql_where=_QUEUED,
             sqlite_where=_QUEUED,
         ),
+        Index("uq_drafts_id_org", "id", "org_id", unique=True),
         Index("ix_drafts_org_status_created", "org_id", "status", "created_at", "id"),
         ForeignKeyConstraint(
             ["message_id", "org_id"], ["messages.id", "messages.org_id"], name="fk_drafts_message_org"
@@ -400,6 +403,37 @@ class ExtractionDelivery(Base):
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     http_status: Mapped[int | None] = mapped_column(Integer)  # of the last attempt, like error_code
     error_code: Mapped[str | None] = mapped_column(String(32))
+    version: Mapped[int] = mapped_column(Integer, default=1)  # optimistic lock: every write adds one
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class CrmSync(Base):
+    """One approved draft on its way to the customer's CRM (ADR 0046). No customer data: what is sent
+    is read again on each attempt."""
+
+    __tablename__ = "crm_syncs"
+    __table_args__ = (
+        UniqueConstraint("draft_id", name="uq_crm_syncs_draft_id"),
+        ForeignKeyConstraint(
+            ["draft_id", "org_id"], ["drafts.id", "drafts.org_id"], name="fk_crm_syncs_draft_org"
+        ),
+        CheckConstraint(SYNC_STATE_CHECK, name="state_valid"),
+        CheckConstraint("(state = 'syncing') = (claimed_at IS NOT NULL)", name="claim_complete"),
+        Index("ix_crm_syncs_org_state_next", "org_id", "state", "next_attempt_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64))
+    draft_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    state: Mapped[str] = mapped_column(String(16))
+    # contact | interaction | task:<task id> -> the CRM's id. Null: begun, and the outcome is not known.
+    steps: Mapped[dict[str, str | None]] = mapped_column(JSONType, default=dict)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # since it was queued or tried again
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    http_status: Mapped[int | None] = mapped_column(Integer)  # of the last attempt, like error_code
+    error_code: Mapped[str | None] = mapped_column(String(32))  # or why it was skipped
     version: Mapped[int] = mapped_column(Integer, default=1)  # optimistic lock: every write adds one
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
