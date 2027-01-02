@@ -115,6 +115,48 @@ export type ExtractionDetail = ExtractionSummary & {
   sources: { message_id: string; filename: string }[];
   /** The newest version queued for the customer's webhook; null: none was. */
   delivery: Delivery | null;
+  /** null: no accounting program is set up, and there is no invoice. */
+  invoicing: {
+    /** Whether the program is set up now. */
+    here: boolean;
+    /** What a person may confirm now; null: nothing. */
+    offer: InvoiceValues | null;
+    /** The customer can no longer be changed. */
+    name_fixed: boolean;
+    invoice: Invoice | null;
+  } | null;
+};
+
+export type InvoiceValues = {
+  customer_name: string;
+  number: string | null;
+  issue_date: string | null;
+  due_date: string | null;
+  /** Exact, so not a number. */
+  total: string;
+  currency: string;
+};
+
+export type Invoice = {
+  id: string;
+  /** Of the invoice, not of the extraction. */
+  version: number;
+  extraction_version: number;
+  state: "pending" | "sending" | "synced" | "failed" | "cancelled";
+  /** As a person confirmed them. */
+  values: InvoiceValues;
+  /** Since it was confirmed or tried again. */
+  attempts: number;
+  last_attempt_at: string | null;
+  next_attempt_at: string | null;
+  http_status: number | null;
+  error_code: string | null;
+  /** Its create was begun and had no clear end. */
+  may_exist: boolean;
+  external_number: string | null;
+  /** Only if it is not the confirmed total. */
+  external_total: string | null;
+  may_try_again: boolean;
 };
 
 export type Delivery = {

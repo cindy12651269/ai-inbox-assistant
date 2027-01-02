@@ -27,6 +27,7 @@ MIN_SECRET_CHARS = 32
 DEMO_MAX_OUTPUT_TOKENS = 1024
 DEFAULT_TOKEN_PATH = Path(__file__).resolve().parent.parent / ".secrets" / "gmail_token.json"
 DEFAULT_OUTLOOK_TOKEN_PATH = DEFAULT_TOKEN_PATH.parent / "outlook_token.json"
+QUICKBOOKS_TOKEN_PATH = DEFAULT_TOKEN_PATH.parent / "quickbooks_token.json"
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,18 @@ class NoticeSettings:
     sender: str = field(repr=False)
     digest_hour: int  # UTC
     base_url: str  # of the web app, for the links
+
+
+@dataclass(frozen=True)
+class QuickBooksSettings:
+    """One org's QuickBooks Online sandbox company (ADR 0048). The client secret is a SECRET, and so
+    is the token file, which only app.accounting.quickbooks_auth reads."""
+
+    client_id: str = field(repr=False)
+    client_secret: str = field(repr=False)
+    company_id: str = field(repr=False)
+    org_id: str
+    token_path: Path = field(default=QUICKBOOKS_TOKEN_PATH, repr=False)
 
 
 @dataclass(frozen=True)
@@ -123,6 +136,8 @@ class Settings:
     crm: CrmSettings | None = None
     # Invoice notices and the daily digest for members. None in the public demo.
     notices: NoticeSettings | None = None
+    # Invoices to a QuickBooks Online sandbox company. None in the public demo.
+    quickbooks: QuickBooksSettings | None = None
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -165,6 +180,7 @@ class Settings:
         extraction_webhook = _extraction_webhook(env, production=app_env == "production")
         crm = _crm(env, production=app_env == "production")
         notices = _notices(env)
+        quickbooks = _quickbooks(env)
         mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
@@ -207,6 +223,7 @@ class Settings:
             extraction_webhook=None if demo_mode else extraction_webhook,
             crm=None if demo_mode else crm,
             notices=None if demo_mode else notices,
+            quickbooks=None if demo_mode else quickbooks,
             demo_mode=demo_mode,
             demo_secret=secret,
             demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
@@ -243,6 +260,10 @@ class Settings:
     def syncs_crm(self, org_id: str) -> bool:
         """Whether a CRM hears of this org's approved replies."""
         return self.crm is not None and self.crm.org_id == org_id
+
+    def makes_invoices(self, org_id: str) -> bool:
+        """Whether this org's extractions can become invoices in an accounting program."""
+        return self.quickbooks is not None and self.quickbooks.org_id == org_id
 
     def require_database_url(self) -> str:
         if not self.database_url:
@@ -396,6 +417,31 @@ def _notices(env: dict[str, str]) -> NoticeSettings | None:
     if not (hour.isascii() and hour.isdigit() and int(hour) <= 23):
         raise ValueError("DIGEST_HOUR_UTC must be a whole hour from 0 to 23")
     return NoticeSettings(api_key=key, sender=sender, digest_hour=int(hour), base_url=_base_url(env))
+
+
+_QUICKBOOKS = (
+    "QUICKBOOKS_CLIENT_ID",
+    "QUICKBOOKS_CLIENT_SECRET",
+    "QUICKBOOKS_COMPANY_ID",
+    "QUICKBOOKS_ORG_ID",
+)
+
+
+def _quickbooks(env: dict[str, str]) -> QuickBooksSettings | None:
+    """All four or none. An error names a setting, never its value."""
+    client_id, client_secret, company_id, org_id = values = [_env(env, name) for name in _QUICKBOOKS]
+    if not any(values):
+        return None
+    if missing := [name for name in _QUICKBOOKS if not _env(env, name)]:
+        raise ValueError(f"the QuickBooks settings are incomplete: set {', '.join(missing)}")
+    for name, value in (("QUICKBOOKS_CLIENT_ID", client_id), ("QUICKBOOKS_CLIENT_SECRET", client_secret)):
+        if not (value.isascii() and value.isalnum()):
+            raise ValueError(f"{name} must be the value from the app's Development keys")
+    if not (company_id.isascii() and company_id.isdigit() and len(company_id) <= 32):
+        raise ValueError("QUICKBOOKS_COMPANY_ID must be the company's number, digits only")
+    if not is_valid_org_id(org_id):
+        raise ValueError("QUICKBOOKS_ORG_ID must be a lowercase slug or a UUID")
+    return QuickBooksSettings(client_id, client_secret, company_id, org_id)
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:

@@ -59,6 +59,13 @@ export async function syncCrm(httpStatus: number) {
   await steer("/test/crm", { http_status: httpStatus });
 }
 
+/** The worker that creates invoices runs, and the accounting program has this problem. */
+export async function createInvoices(
+  problem: null | "customer_name_taken" | "timeout" | "connection_ended",
+) {
+  await steer("/test/invoices", { problem });
+}
+
 /** Who Microsoft says is signing in next; null: an account that Supabase refuses. */
 export async function microsoftAccount(email: string | null) {
   await steer("/test/microsoft", { email });

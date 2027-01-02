@@ -7,6 +7,7 @@ that must have one. This stops mistakes and shortcuts, not someone who hides the
 """
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -37,6 +38,7 @@ NETWORK = {
     "google_auth_oauthlib": {"mail/gmail.py"},
     "httplib2": {"mail/gmail.py"},
     "httpx": {
+        "accounting/http.py",  # to the org's own accounting program, never to a contact (ADR 0048)
         "crm/hubspot.py",  # to the customer's own CRM, never to a contact (ADR 0046)
         "llm/embeddings.py",
         "llm/ollama_provider.py",
@@ -61,7 +63,7 @@ NETWORK = {
     "socket": {"scripts/check_sign_in.py"},
     "subprocess": {"cli/eval.py", "cli/local_web.py", "ocr/images.py", "scripts/check_sign_in.py"},
     "http.client": set(),
-    "http.server": set(),
+    "http.server": {"cli/quickbooks_auth.py"},  # one sign-in's answer, on this computer (ADR 0048)
     "ftplib": set(),
     "asyncio": set(),
     "multiprocessing": set(),
@@ -247,6 +249,8 @@ BYPASSES = {
     "HTTP next to the HubSpot module": ("crm/syncer.py", "import httpx"),
     "a reply from the CRM path": ("services/crm_sync.py", "def f(p, m):\n    p.send(m)"),
     "HTTP next to the notice client": ("notices/x.py", "import httpx"),
+    "HTTP next to the accounting client": ("accounting/quickbooks.py", "import httpx"),
+    "a server in the accounting step": ("accounting/x.py", "from http.server import HTTPServer"),
     "Resend's own package": ("notices/client.py", "import resend"),
     "urllib": ("cli/x.py", "from urllib import request"),
     "http.client": ("services/x.py", "from http.client import HTTPSConnection"),
@@ -465,6 +469,90 @@ def test_nothing_else_uses_the_notices_and_the_reply_path_least_of_all():
     assert used == NOTICE_USERS
     reply = ("send/", "mail/", "flow/", "api/drafts.py", "services/review.py")
     assert not any(rel.startswith(reply) for rel in used)
+
+
+# All of the path that creates invoices in an accounting program (ADR 0048).
+INVOICE_PATH = {
+    "accounting/__init__.py",
+    "accounting/fake.py",
+    "accounting/http.py",
+    "accounting/quickbooks.py",
+    "accounting/quickbooks_auth.py",
+    "accounting/syncer.py",
+    "cli/quickbooks_auth.py",
+    "domain/accounting.py",
+    "domain/invoices.py",
+    "services/invoices.py",
+}
+
+
+def test_the_invoices_cannot_send_mail_or_read_messages():
+    trees = dict(_modules())
+    assert {rel for rel in trees if rel.startswith("accounting/")} <= INVOICE_PATH
+    barred = {"Message", "MessageAttachment", "DraftRecord", "Contact", "ContactMemory", "Document"}
+    allowed = {
+        "app.config",
+        "app.db",
+        "app.domain",
+        "app.accounting",
+        "app.services.invoices",
+        "app.services.review",  # its exceptions and `utc`, see below
+        "app.send.deadline",
+    }
+    for rel in INVOICE_PATH:
+        names = {n for n, _ in _imported_names(trees[rel]) if _within(n, "app")}
+        names -= {"app.services.invoices"}
+        assert _names_used(trees[rel]) & (barred | {"Task", "Org", "Member"}) == set(), rel
+        assert all(any(_within(n, a) for a in allowed) for n in names), rel
+        assert not any(_within(n, "app.domain.sending") or _within(n, "app.domain.mail") for n in names), rel
+        review = {n.rsplit(".", 1)[-1] for n in names if _within(n, "app.services.review")}
+        assert review <= {"Conflict", "InvalidInput", "NotFound", "utc"}, rel
+    texts = {rel: (APP / rel).read_text() for rel in INVOICE_PATH}
+    assert not [rel for rel, text in texts.items() if "/send" in text]  # QuickBooks can email one
+
+
+def test_only_the_worker_and_the_command_reach_the_accounting_program():
+    trees = dict(_modules())
+    users = {
+        rel: {n for n, _ in _imported_names(tree) if _within(n, "app.accounting")}
+        for rel, tree in trees.items()
+        if rel not in INVOICE_PATH
+    }
+    assert {rel: names for rel, names in users.items() if names} == {
+        "cli/worker.py": {
+            "app.accounting.quickbooks.QuickBooks",
+            "app.accounting.quickbooks_auth.TokenSource",
+            "app.accounting.syncer.InvoiceSyncer",
+        }
+    }
+    # No route can connect, or read the token: the file's path is used in one module.
+    paths = {
+        rel
+        for rel, tree in trees.items()
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute) and n.attr == "token_path"
+    }
+    assert paths == {"accounting/quickbooks_auth.py", "cli/quickbooks_auth.py"}
+
+
+def test_only_the_quickbooks_modules_know_its_names():
+    names = ("DisplayName", "DocNumber", "TotalAmt", "intuit.com", "requestid", "realmId", "CustomerRef")
+    users = {rel for rel, _ in _modules() if any(n in (APP / rel).read_text() for n in names)}
+    assert users == {"accounting/quickbooks.py", "accounting/quickbooks_auth.py", "cli/quickbooks_auth.py"}
+
+
+def test_the_production_address_of_quickbooks_is_nowhere():
+    """A sandbox company only. Production has the same name without `sandbox-`."""
+    found = []
+    for folder in (APP, SCRIPTS, API.parent / "web" / "lib", API.parent / "web" / "app"):
+        for path in folder.rglob("*"):
+            if path.suffix in (".py", ".ts", ".tsx", ".sh", ".json"):
+                for host in re.findall(r"[\w.-]*quickbooks\.api\.intuit\.com", path.read_text()):
+                    found.append((path.relative_to(API.parent).as_posix(), host))
+    assert found == [("api/app/accounting/quickbooks.py", "sandbox-quickbooks.api.intuit.com")]
+    # Nor is it put together from parts.
+    text = (APP / "accounting/quickbooks.py").read_text()
+    assert text.count("https://") == 1 and text.count("SANDBOX_URL") == 2
 
 
 OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")

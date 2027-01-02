@@ -8,7 +8,7 @@ Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: t
 | `/sign-up` | A new user makes an account, then an organization of their own |
 | `/` | Inbox, then a message, its attachments and its contact: consent, pause, opt-out |
 | `/drafts/{id}` | Approve, edit or reject a draft; send it after a confirmation |
-| `/extractions` | Check, correct, approve or reject extracted fields; download the file |
+| `/extractions` | Check, correct, approve or reject extracted fields; download the file; confirm an invoice for QuickBooks, if it is set up |
 | `/knowledge-base` | List the documents; an owner uploads `.md` or `.txt` (the same name replaces) |
 | `/contacts` | Pause all sending (an owner resumes it). An owner imports contacts and their consent from a CSV file, after a preview |
 | `/usage` | A month of messages, model calls, tokens and cost, and the eval results |

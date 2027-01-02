@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,7 @@ from app.db.models import (  # noqa: E402
     DraftRecord,
     Extraction,
     ExtractionDelivery,
+    Invoice,
     Member,
     Message,
     Notice,
@@ -72,6 +74,7 @@ NEVER_DELETED = {
     "crm_syncs",
     "notice_settings",
     "notices",
+    "invoices",
 }
 
 
@@ -125,6 +128,18 @@ def _seed(owner) -> None:
                         extraction_id=extraction,
                         extraction_version=1,
                         extraction_status="validated",
+                        state="pending",
+                        next_attempt_at=NOW,
+                    ),
+                    Invoice(
+                        org_id=org,
+                        extraction_id=extraction,
+                        extraction_version=1,
+                        extraction_status="validated",
+                        confirmed_by="r",
+                        customer_name="Made-up customer",
+                        total=Decimal("10.10"),
+                        currency="USD",
                         state="pending",
                         next_attempt_at=NOW,
                     ),
@@ -193,7 +208,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 21 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 22 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres

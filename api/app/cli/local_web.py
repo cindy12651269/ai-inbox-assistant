@@ -42,6 +42,13 @@ STRIPE_ENV = ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_PRO")
 CRM_ENV = ("CRM_PROVIDER", "CRM_TOKEN", "CRM_ORG_ID")
 # Notices by email: the API only queues them, a worker with --send-notices sends them.
 NOTICE_ENV = ("RESEND_API_KEY", "NOTICE_FROM", "DIGEST_HOUR_UTC")
+# Invoices: the API only queues them, a worker with --sync-invoices creates them.
+QUICKBOOKS_ENV = (
+    "QUICKBOOKS_CLIENT_ID",
+    "QUICKBOOKS_CLIENT_SECRET",
+    "QUICKBOOKS_COMPANY_ID",
+    "QUICKBOOKS_ORG_ID",
+)
 WEB_URL = "http://localhost:3000"
 OFFLINE = {"MAIL_PROVIDER": "fake", "LLM_PROVIDER": "baseline", "EMBEDDING_PROVIDER": "baseline"}
 
@@ -131,7 +138,11 @@ def prepare(
         "DATABASE_URL": server.url(APP_ROLE, password, database),
         "SUPABASE_URL": supabase_url,
         "APP_BASE_URL": WEB_URL,
-        **{name: os.environ[name] for name in (*STRIPE_ENV, *CRM_ENV, *NOTICE_ENV) if name in os.environ},
+        **{
+            name: os.environ[name]
+            for name in (*STRIPE_ENV, *CRM_ENV, *NOTICE_ENV, *QUICKBOOKS_ENV)
+            if name in os.environ
+        },
     }
 
 
