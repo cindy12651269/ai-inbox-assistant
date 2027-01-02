@@ -144,7 +144,7 @@ def test_down_drops_only_the_steps_and_up_adds_only_their_grants(database):
     assert "triage_steps" not in inspect(owner).get_table_names()
     older = _grants(owner)
     newer = {"triage_steps", "org_automation", "send_workers", "extraction_deliveries"}
-    newer |= {"notice_settings", "notices"}
+    newer |= {"invoices", "notice_settings", "notices"}
     assert older == {g for g in grants if g[0] not in newer}
     assert _message(owner, A) == message
     command.upgrade(cfg, "head")

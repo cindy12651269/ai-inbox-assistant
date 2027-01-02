@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from app.domain.accounting import SyncError
 from app.domain.extraction_push import PushError
 from app.domain.notices import CancelReason, NoticeError
 from app.domain.send_reasons import SEND_REASONS
@@ -39,7 +40,9 @@ def _reason_code(value: Any) -> bool:
 
 
 def _error_code(value: Any) -> bool:
-    return isinstance(value, str) and (value in tuple(PushError) or value in tuple(NoticeError))
+    return isinstance(value, str) and any(
+        value in tuple(codes) for codes in (PushError, NoticeError, SyncError)
+    )
 
 
 def _cancel_reason(value: Any) -> bool:
@@ -55,10 +58,10 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
         "updated created unchanged invalid kept_opted_out yes_revoked queued_ended "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds "
-        "http_status extraction_version queued"
+        "http_status extraction_version queued waiting"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued on "
-    "address_changed",
+    "address_changed name_changed found_earlier total_differs",
     _reason_code: "reason_code",
     _error_code: "error_code",
     _cancel_reason: "cancel_reason",
@@ -114,6 +117,13 @@ _ALLOWED: dict[str, str] = {
     "push.failed": "extraction_version attempts",
     "push.cancelled": "extraction_version attempts",
     "push.requeued": "extraction_version attempts",
+    "invoice.confirmed": "extraction_version name_changed",
+    "invoice.attempt": "extraction_version attempt outcome http_status error_code",
+    "invoice.synced": "extraction_version attempts found_earlier total_differs",
+    "invoice.failed": "extraction_version attempts",
+    "invoice.cancelled": "extraction_version attempts",
+    "invoice.requeued": "extraction_version attempts name_changed",
+    "invoice.paused": "waiting error_code",
     "document.download": "size_bytes",
     "org.create": "",
     "billing.customer_created": "",

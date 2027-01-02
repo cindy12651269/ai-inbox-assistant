@@ -46,6 +46,7 @@ TABLES = {
     "extraction_deliveries",
     "notice_settings",
     "notices",
+    "invoices",
 }
 
 
@@ -612,4 +613,60 @@ def test_0021_up_and_down_keep_the_members(tmp_path):
     assert _schema(engine) == before
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM members")).scalar_one() == 1
+    engine.dispose()
+
+
+INVOICES_AFTER = "0021"  # the migration that 0023 follows
+
+
+def test_0023_up_and_down_keep_the_extractions(tmp_path):
+    cfg = _config(f"sqlite:///{tmp_path / 'i.db'}")
+    command.upgrade(cfg, INVOICES_AFTER)
+    engine = create_engine(f"sqlite:///{tmp_path / 'i.db'}")
+    before, document = _schema(engine), uuid.uuid4().hex
+    extractions = [uuid.uuid4().hex for _ in range(2)]
+    with engine.begin() as conn:
+        for n, x in enumerate(extractions):
+            conn.execute(
+                text("INSERT INTO documents VALUES (:d, 'acme', :s, 'application/pdf', 1, x'00', '2027')"),
+                {"d": f"{n}{document[1:]}", "s": str(n)},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO extractions (id, org_id, document_id, status, doc_type, fields,"
+                    " original_fields, issues, ocr_engine, version, created_at)"
+                    " VALUES (:x, 'acme', :d, 'approved', 'invoice', '[]', '[]', '[]', 'f', 1, '2027-01-01')"
+                ),
+                {"x": x, "d": f"{n}{document[1:]}"},
+            )
+    command.upgrade(cfg, "0023")
+    insert = (
+        "INSERT INTO invoices (id, org_id, extraction_id, extraction_version, extraction_status,"
+        " confirmed_by, customer_name, total, currency, state, attempts, next_attempt_at, claimed_at,"
+        " request_round, invoice_external_id, version, created_at)"
+        " VALUES (:i, 'acme', :x, 1, :status, 'r', 'c', :total, 'USD', :state, 0,"
+        " '2027-01-01', :claimed, 0, :external, 1, '2027-01-01')"
+    )
+    good = {"x": extractions[0], "status": "approved", "total": "10.10", "state": "pending"}
+    good |= {"claimed": None, "external": None}
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT count(*) FROM invoices")).scalar_one() == 0  # none by itself
+        conn.execute(text(insert), {**good, "i": uuid.uuid4().hex})
+    other = {"x": extractions[1]}
+    for bad in (
+        {},  # a second one for the same extraction
+        {**other, "status": "needs_review"},
+        {**other, "status": "rejected"},
+        {**other, "state": "sending"},  # a claim without its time
+        {**other, "state": "synced"},  # without the invoice's id
+        {**other, "external": "7"},
+        {**other, "state": "lost"},
+        {**other, "total": "0"},
+    ):
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(insert), {**good, **bad, "i": uuid.uuid4().hex})
+    command.downgrade(cfg, INVOICES_AFTER)
+    assert _schema(engine) == before
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM extractions")).scalar_one() == 2
     engine.dispose()

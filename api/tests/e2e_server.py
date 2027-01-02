@@ -19,6 +19,10 @@ Two calls on the stand-in's port steer what a browser cannot:
     POST /test/push       {"http_status": 500}   (one look of the worker that pushes extractions, with
                           a receiver that answers this; on a failure, every retry until it gives up)
 
+    POST /test/invoices   {"problem": null | "customer_name_taken" | "timeout" | "connection_ended"}
+                          (the worker that creates invoices, with an accounting program in memory that
+                          has this problem; after a timeout, every retry until it gives up)
+
 The vision model is a stand-in that always proposes the same task (task 5.2).
 
 Stripe is a stand-in too (tests/e2e_stripe.py), with made-up keys. These stand for what a person
@@ -44,11 +48,14 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import uvicorn
 from sqlalchemy.engine import make_url
 
+from app.accounting.fake import FakeAccounting
+from app.accounting.syncer import Syncer
 from app.api import deps
 from app.api.billing import get_payments
 from app.auth.tokens import TokenVerifier
 from app.cli import local_web
 from app.db.session import make_engine, make_sessionmaker
+from app.domain.accounting import AccountingProblem, SyncError, Then
 from app.domain.extraction_push import MAX_ATTEMPTS, PushResult
 from app.domain.screen import ReadBy
 from app.llm.base import LLMResponse
@@ -115,6 +122,41 @@ NOTICES = {
     "NOTICE_FROM": "AI Inbox <notices@example.com>",
     "DIGEST_HOUR_UTC": "8",
 }
+
+# The settings only, as above. The worker step below has an accounting program in memory.
+QUICKBOOKS = {
+    "QUICKBOOKS_CLIENT_ID": "madeUpForTestsOnly",
+    "QUICKBOOKS_CLIENT_SECRET": "madeUpForTestsOnly",
+    "QUICKBOOKS_COMPANY_ID": "1234567890",
+    "QUICKBOOKS_ORG_ID": local_web.ORG,
+}
+accounting = FakeAccounting()
+
+
+def sync_invoices(problem: str | None) -> None:
+    """The real worker step, as inbox_app. Its clock runs ahead, so that no test waits for a retry."""
+    ahead = timedelta()
+
+    def before(step: str) -> None:
+        if problem == "customer_name_taken" and step == "customer":
+            raise AccountingProblem(SyncError.CUSTOMER_NAME_TAKEN, Then.STOP, http_status=400, refused=True)
+        if problem == "timeout" and step == "create_invoice":
+            raise AccountingProblem(SyncError.TIMEOUT)
+        if problem == "connection_ended":
+            raise AccountingProblem(SyncError.CONNECTION_ENDED, Then.PAUSE, http_status=401)
+
+    accounting.before = before
+    syncer = Syncer(
+        make_sessionmaker(make_engine(os.environ["DATABASE_URL"])),
+        accounting,
+        org_id=local_web.ORG,
+        now=lambda: clock.now() + ahead,
+        log=lambda line: None,
+    )
+    for _ in range(MAX_ATTEMPTS):
+        while syncer.tick() == 0.0:
+            pass
+        ahead += timedelta(hours=16)  # longer than any pause
 
 
 def push(http_status: int) -> None:
@@ -202,6 +244,9 @@ class Auth(BaseHTTPRequestHandler):
         if url.path == "/test/push":
             push(int(body["http_status"]))
             return self.answer(204)
+        if url.path == "/test/invoices":
+            sync_invoices(body["problem"])
+            return self.answer(204)
         if url.path == "/test/microsoft":
             MICROSOFT["email"] = body.get("email")
             return self.answer(204)
@@ -275,11 +320,12 @@ def main() -> None:
         ["app.cli.create_org", "--org", local_web.ORG, "--user-id", str(REVIEWER), "--role", "reviewer"],
         {**local_web.base_env(), "MIGRATION_DATABASE_URL": owner_url},
     )
-    for name in (*local_web.STRIPE_ENV, *local_web.NOTICE_ENV):
-        env.pop(name, None)  # the browser tests never call Stripe or Resend
+    for name in (*local_web.STRIPE_ENV, *local_web.NOTICE_ENV, *local_web.QUICKBOOKS_ENV):
+        env.pop(name, None)  # the browser tests never call one of these
     env.update(STRIPE_STAND_IN)
     env.update(WEBHOOK)
     env.update(NOTICES)
+    env.update(QUICKBOOKS)
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)
 

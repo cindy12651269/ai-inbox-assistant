@@ -64,12 +64,44 @@ export async function sendAgain(
   deliveryId: string,
   version: number,
 ): Promise<ControlResult<ExtractionDetail>> {
+  return change(id, "delivery/retry", { delivery_id: deliveryId, expected_version: version });
+}
+
+/** Queues the invoice with the values of this version of the extraction, as the page showed them. */
+export async function confirmInvoice(
+  id: string,
+  version: number,
+  customerName: string,
+): Promise<ControlResult<ExtractionDetail>> {
+  return change(id, "invoice", { expected_version: version, customer_name: customerName });
+}
+
+/** Puts a failed invoice back in the queue. `version` is the invoice's, as the page showed it. */
+export async function tryInvoiceAgain(
+  id: string,
+  invoiceId: string,
+  version: number,
+  customerName: string,
+): Promise<ControlResult<ExtractionDetail>> {
+  return change(id, "invoice/retry", {
+    invoice_id: invoiceId,
+    expected_version: version,
+    customer_name: customerName,
+  });
+}
+
+/** One change to what belongs to an extraction. On a problem, its state is read again. */
+async function change(
+  id: string,
+  what: string,
+  body: object,
+): Promise<ControlResult<ExtractionDetail>> {
   if (!isUuid(id)) return { kind: "problem", message: problemMessage(404), state: null };
   const path = `/extractions/${id}`;
-  const result = await callApi<ExtractionDetail>(`${path}/delivery/retry`, {
+  const result = await callApi<ExtractionDetail>(`${path}/${what}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ delivery_id: deliveryId, expected_version: version }),
+    body: JSON.stringify(body),
   });
   if (result.ok) {
     revalidatePath("/", "layout");
@@ -79,7 +111,7 @@ export async function sendAgain(
   const now = await callApi<ExtractionDetail>(path);
   const detail = (result.body as { detail?: unknown } | undefined)?.detail;
   const message =
-    [403, 409].includes(result.status) && typeof detail === "string"
+    [403, 409, 422].includes(result.status) && typeof detail === "string"
       ? `Refused: ${detail}.`
       : "No clear answer: it may or may not have worked.";
   return { kind: "problem", message, state: now.ok ? now.data : null };

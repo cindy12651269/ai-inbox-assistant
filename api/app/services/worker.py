@@ -6,7 +6,8 @@ one message, so a fetch error never stops triage and a model outage never stops 
 queued, and only if it is given a `dispatch` step (ADR 0035): one reply a tick, before triage, with
 its own pauses, so that a model outage does not hold replies back and a mail error does not stop triage.
 With a `push` step it also pushes validated extractions to a webhook (ADR 0042), one a tick, likewise, and
-with a `notify` step it emails members their notices (ADR 0047), last of the three.
+with a `notify` step it emails members their notices (ADR 0047). With an `account` step it creates the
+invoices that a person confirmed (ADR 0048), last of the four.
 
 Nothing is written or printed for a tick that only waits: idle, paused or at the monthly cap.
 """
@@ -67,6 +68,7 @@ class Worker:
         dispatch: Callable[[], float] | None = None,
         push: Callable[[], float] | None = None,
         notify: Callable[[], float] | None = None,
+        account: Callable[[], float] | None = None,
         poll_s: float = POLL_S,
         fetch_every_s: float = FETCH_EVERY_S,
         clock: Callable[[], float] = time.monotonic,
@@ -78,7 +80,7 @@ class Worker:
         self._deps = replace(deps, defer_outages=True)
         self._org = org_id
         self._fetch = fetch
-        self._steps = [step for step in (dispatch, push, notify) if step is not None]
+        self._steps = [step for step in (dispatch, push, notify, account) if step is not None]
         self._poll_s = poll_s
         self._fetch_every_s = fetch_every_s
         self._clock = clock
