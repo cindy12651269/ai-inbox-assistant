@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SignInForm } from "@/app/sign-in/form";
-import { microsoftSignInOn } from "@/lib/config";
+import { emailLinkOn, microsoftSignInOn } from "@/lib/config";
 import { safeNextPath } from "@/lib/next-path";
 
 export default async function SignInPage({
@@ -20,7 +20,13 @@ export default async function SignInPage({
           Microsoft sign-in did not work. It works only for an account that already has access.
         </p>
       )}
-      <SignInForm next={safeNextPath(next)} />
+      {error === "link" && (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          That sign-in did not work. A link works once, for an hour, and only in the browser that
+          asked for it. Ask for a new one, or use your password.
+        </p>
+      )}
+      <SignInForm next={safeNextPath(next)} link={emailLinkOn()} />
       {microsoftSignInOn() && (
         <p className="mt-4 text-sm">
           {/* A plain anchor: the Link component prefetches, which would start a sign-in. */}

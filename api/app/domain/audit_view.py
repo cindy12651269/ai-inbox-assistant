@@ -13,6 +13,7 @@ from typing import Any
 
 from app.domain.crm import CrmProblem, SkipReason
 from app.domain.extraction_push import PushError
+from app.domain.notices import CancelReason, NoticeError
 from app.domain.send_reasons import SEND_REASONS
 
 _WORD = re.compile(r"[a-z][a-z0-9_]{0,39}")  # a status, category or flag, never free text
@@ -39,24 +40,29 @@ def _reason_code(value: Any) -> bool:
 
 
 def _error_code(value: Any) -> bool:
-    return isinstance(value, str) and value in (*PushError, *CrmProblem, *SkipReason)
+    return isinstance(value, str) and value in (*PushError, *NoticeError, *CrmProblem, *SkipReason)
+
+
+def _cancel_reason(value: Any) -> bool:
+    return isinstance(value, str) and value in tuple(CancelReason)
 
 
 _KINDS: dict[Callable[[Any], bool], str] = {
     _word: "from_status to_status status draft_status category urgency outcome result step stage "
-    "dispatched_by provider via",
+    "dispatched_by provider via kind type",
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
         "updated created unchanged invalid kept_opted_out yes_revoked queued_ended "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds "
-        "http_status extraction_version steps_done"
+        "http_status extraction_version queued steps_done"
     ),
-    _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued "
-    "crm_queued",
+    _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued on "
+    "address_changed crm_queued",
     _reason_code: "reason_code",
     _error_code: "error_code",
+    _cancel_reason: "cancel_reason",
 }
 _CHECKS = {key: check for check, keys in _KINDS.items() for key in keys.split()}
 
@@ -118,6 +124,11 @@ _ALLOWED: dict[str, str] = {
     "billing.customer_created": "",
     "billing.checkout_started": "",
     "billing.subscription": "status applied",
+    "billing.invoice": "status queued",
+    "notice.setting": "kind on address_changed",
+    "notice.queued": "type",
+    "notice.attempt": "type attempt outcome http_status error_code",
+    "notice.cancelled": "type attempts cancel_reason",
     "kb.ingest": "outcome chunks replaced_chunks",
     "kb.delete": "chunks",
     "kb.upload_refused": "size_bytes",

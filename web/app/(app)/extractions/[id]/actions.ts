@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { ControlResult } from "@/app/(app)/automation/actions";
+import type { ControlResult } from "@/lib/control";
 import { callApi, problemMessage } from "@/lib/api";
 import { isUuid } from "@/lib/format";
 import type { ExtractionDetail, Issue } from "@/lib/types";

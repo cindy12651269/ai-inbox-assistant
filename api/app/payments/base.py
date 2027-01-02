@@ -38,6 +38,8 @@ class WebhookEvent:
     org_id: str | None  # from the metadata our server set
     customer_id: str | None
     subscription_id: str | None
+    invoice_id: str | None = None  # of an invoice event, like the next
+    payment_attempt: int = 0
 
 
 class PaymentGateway(Protocol):

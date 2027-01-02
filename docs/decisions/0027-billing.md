@@ -2,6 +2,8 @@
 
 Date: 2026-12-26 · Status: accepted and built (task 2.3, #18), following the [plan](../plans/2.3-billing-plan.md)
 
+- **Amended by:** [ADR 0047](0047-member-notices.md) (the webhook also reads `invoice.paid` and `invoice.payment_failed`, to notify owners; they never change a plan)
+
 ## Context
 
 A new user must be able to sign up, upgrade with a Stripe test card and see the cap change. Until now only the database owner could make an org, and nothing counted messages.

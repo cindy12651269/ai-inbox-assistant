@@ -1,7 +1,7 @@
 """approved drafts that the customer's CRM is to hear of
 
 Revision ID: 0022
-Revises: 0020
+Revises: 0021
 Create Date: 2027-01-02
 
 One row per approved draft (ADR 0046). It holds ids, states and times, no customer data. inbox_app
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0022"
-down_revision = "0020"
+down_revision = "0021"
 branch_labels = None
 depends_on = None
 

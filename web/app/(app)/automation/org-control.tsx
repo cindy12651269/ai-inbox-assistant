@@ -35,7 +35,8 @@ export function OrgPauseControl({ initial }: { initial: Automation }) {
           </p>
           <p>
             Checked extractions still go to your own system, and approvals to your CRM, if they are set
-            up: that is no message to a contact.
+            up: that is no message to a contact. Nor are the emails that members turned on for themselves
+            under Notices: they still go out.
           </p>
           <p>A reply that is being handed to the mail provider at this moment may still leave.</p>
           {!state.may_resume && <p className="font-medium">Only an owner can resume.</p>}

@@ -150,6 +150,15 @@ def get_user_id(
     return _verified_user(verifier, authorization)
 
 
+def get_sign_in_address(
+    _user: Annotated[uuid.UUID, Depends(get_user_id)],  # has checked the token
+    verifier: Annotated[TokenVerifier | None, Depends(get_verifier)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> str | None:
+    """The caller's own address, from their verified sign-in."""
+    return verifier.address((authorization or "").partition(" ")[2].strip())
+
+
 class TokenFirstRoute(APIRoute):
     """For routers of signed-in endpoints: the token is checked before the body is read.
 
@@ -188,6 +197,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 ProviderDep = Annotated[MailProvider, Depends(get_provider)]
 ReviewerDep = Annotated[Reviewer, Depends(get_reviewer)]
 UserDep = Annotated[uuid.UUID, Depends(get_user_id)]
+SignInAddressDep = Annotated[str | None, Depends(get_sign_in_address)]
 NotifierDep = Annotated[Notifier | None, Depends(get_notifier)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 KnowledgeBaseDep = Annotated[KnowledgeBase, Depends(get_knowledge_base)]

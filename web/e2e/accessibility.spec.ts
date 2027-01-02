@@ -58,5 +58,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await follow(page, "Billing");
     await expect(page.getByRole("button", { name: "Upgrade to Pro" })).toBeVisible();
     await expectAccessible(page);
+    await follow(page, "Notices");
+    await expect(page.getByRole("region", { name: "Daily digest" })).toBeVisible();
+    await expectAccessible(page);
   });
 }

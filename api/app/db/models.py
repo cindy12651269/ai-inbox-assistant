@@ -32,6 +32,7 @@ from app.domain.crm import SyncState
 from app.domain.drafts import DraftStatus
 from app.domain.extraction import ExtractionStatus
 from app.domain.extraction_push import PUSHED, DeliveryState
+from app.domain.notices import MAX_ADDRESS, NoticeState, NoticeType
 from app.domain.tasks import TaskKind, TaskStatus
 from app.domain.triage import UrgencyLevel
 
@@ -41,6 +42,8 @@ EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in Extr
 DELIVERY_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in DeliveryState) + ")"
 PUSHED_STATUS_CHECK = "extraction_status IN (" + ", ".join(f"'{s.value}'" for s in PUSHED) + ")"
 SYNC_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in SyncState) + ")"
+NOTICE_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in NoticeState) + ")"
+NOTICE_TYPE_CHECK = "type IN (" + ", ".join(f"'{t.value}'" for t in NoticeType) + ")"
 TASK_KIND_CHECK = "kind IN (" + ", ".join(f"'{k.value}'" for k in TaskKind) + ")"
 TASK_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in TaskStatus) + ")"
 TASK_URGENCY_CHECK = "urgency IN (" + ", ".join(f"'{u.value}'" for u in UrgencyLevel) + ")"
@@ -492,11 +495,67 @@ class Member(Base):
     """Which org a signed-in user acts for, and as what. `user_id` is the token's `sub`."""
 
     __tablename__ = "members"
-    __table_args__ = (CheckConstraint("role IN ('owner', 'reviewer')", name="role_valid"),)
+    __table_args__ = (
+        CheckConstraint("role IN ('owner', 'reviewer')", name="role_valid"),
+        UniqueConstraint("user_id", "org_id", name="uq_members_user_org"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     org_id: Mapped[str] = mapped_column(String(64), ForeignKey("orgs.org_id"), index=True)
     role: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class NoticeSetting(Base):
+    """Which emails a member wants from us (ADR 0047). No row: none. The address is the one of their
+    own sign-in, kept only while something is on, and never shown to another member."""
+
+    __tablename__ = "notice_settings"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "org_id"],
+            ["members.user_id", "members.org_id"],
+            name="fk_notice_settings_member",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("(invoice OR digest) = (email IS NOT NULL)", name="email_while_on"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), index=True)
+    email: Mapped[str | None] = mapped_column(String(MAX_ADDRESS))
+    invoice: Mapped[bool] = mapped_column(Boolean)
+    digest: Mapped[bool] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Notice(Base):
+    """One email to one member, on its way (ADR 0047). The id is the idempotency key. No address and no
+    text: both are made right before each attempt."""
+
+    __tablename__ = "notices"
+    __table_args__ = (
+        UniqueConstraint("org_id", "user_id", "dedupe_key", name="uq_notices_org_user_key"),
+        CheckConstraint(NOTICE_TYPE_CHECK, name="type_valid"),
+        CheckConstraint(NOTICE_STATE_CHECK, name="state_valid"),
+        CheckConstraint("(state = 'sending') = (claimed_at IS NOT NULL)", name="claim_complete"),
+        Index("ix_notices_org_state_next", "org_id", "state", "next_attempt_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    type: Mapped[str] = mapped_column(String(16))
+    dedupe_key: Mapped[str] = mapped_column(String(300))  # the day, or Stripe's invoice id
+    state: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # not sent from then on
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    http_status: Mapped[int | None] = mapped_column(Integer)  # of the last attempt, like error_code
+    error_code: Mapped[str | None] = mapped_column(String(32))
+    version: Mapped[int] = mapped_column(Integer, default=1)  # optimistic lock: every write adds one
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

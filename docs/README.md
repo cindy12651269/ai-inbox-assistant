@@ -42,8 +42,10 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0041](decisions/0041-mcp-server.md) | An MCP server that reads, and approves only with a person's yes |
 | [0042](decisions/0042-extraction-webhook.md) | Checked extractions go to one signed webhook, at least once |
 | [0043](decisions/0043-chrome-extension.md) | A Chrome side panel that approves and edits, with few permissions |
+| [0044](decisions/0044-screen-capture.md) | A picture of the screen is taken and sent only when a person says so |
 | [0045](decisions/0045-faster-ci.md) | Faster CI: one migrated database that tests copy, and tests shared among parallel jobs |
 | [0046](decisions/0046-crm-sync.md) | The CRM hears of approved replies, through an outbox, without their text |
+| [0047](decisions/0047-member-notices.md) | Emails to our own members go through Resend, never to a contact |
 
 ## How tracking works
 

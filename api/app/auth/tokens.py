@@ -1,7 +1,7 @@
 """Verify a Supabase access token against the project's published keys (JWKS).
 
-Every failure is a refusal. The token is never logged, and only its `sub` is used: who the user
-may act for comes from the `members` table, never from anything in the token.
+Every failure is a refusal. The token is never logged, and only its `sub` decides anything: who the
+user may act for comes from the `members` table, never from anything else in the token.
 """
 
 from __future__ import annotations
@@ -60,6 +60,15 @@ class TokenVerifier:
 
     def user_id(self, token: str) -> uuid.UUID:
         """The verified `sub`. Raises InvalidToken or KeysUnavailable."""
+        return self._verified(token)[0]
+
+    def address(self, token: str) -> str | None:
+        """The email address of the same verified token, for that user's own notices only (ADR 0047).
+        It says nothing about who the user may act for. Raises like `user_id`."""
+        email = self._verified(token)[1].get("email")
+        return email if isinstance(email, str) else None
+
+    def _verified(self, token: str) -> tuple[uuid.UUID, dict[str, Any]]:
         try:
             header = jwt.get_unverified_header(token)
         except jwt.PyJWTError:
@@ -80,7 +89,7 @@ class TokenVerifier:
                 leeway=LEEWAY_S,
                 options={"require": ["exp", "sub", "iss", "aud"]},
             )
-            return uuid.UUID(claims["sub"])
+            return uuid.UUID(claims["sub"]), claims
         except (jwt.PyJWTError, ValueError, TypeError, AttributeError):
             raise InvalidToken("verification failed") from None
 

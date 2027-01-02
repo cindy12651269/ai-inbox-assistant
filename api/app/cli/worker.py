@@ -2,12 +2,13 @@
 With --send-queued also send the replies that reviewers queued, when they are due (ADR 0035).
 With --push-extractions also push validated extractions to the org's webhook (ADR 0042).
 With --sync-crm also tell the org's CRM about approved replies (ADR 0046).
+With --send-notices also email members the notices they turned on (ADR 0047).
 
 A model outage leaves messages waiting as `new`; they are processed when the model answers again.
 Ctrl-C or SIGTERM stops it after the message or send in progress; a second one stops it at once.
 
 Usage: python -m app.cli.worker [--org ORG_ID] [--fetch] [--send-queued] [--push-extractions]
-       [--sync-crm] [--days N] [--poll S] [--fetch-every S]
+       [--sync-crm] [--send-notices] [--days N] [--poll S] [--fetch-every S]
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ from app.crm.syncer import Syncer
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.llm.factory import describe
+from app.notices.client import ResendClient
+from app.notices.sender import NoticeSender
 from app.push.client import WebhookClient
 from app.push.pusher import Pusher
 from app.send.dispatch import Dispatcher
@@ -116,6 +119,22 @@ def _syncer(settings: Settings, sessions: sessionmaker[Session], org_id: str) ->
     return Syncer(sessions, make_crm(settings.crm), org_id=org_id, link_base=settings.app_base_url, log=_say)
 
 
+def _notice_sender(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> NoticeSender:
+    if settings.demo_mode:
+        raise SystemExit("error: --send-notices is refused with DEMO_MODE=true: the demo sends nothing")
+    notices = settings.notices
+    if notices is None:
+        raise SystemExit("error: --send-notices needs RESEND_API_KEY, NOTICE_FROM and DIGEST_HOUR_UTC")
+    return NoticeSender(
+        sessions,
+        ResendClient(notices),
+        org_id=org_id,
+        base_url=notices.base_url,
+        digest_hour=notices.digest_hour,
+        log=_say,
+    )
+
+
 def _stop_on_signals(stop: Stop) -> None:
     def handle(signum: int, _frame) -> None:
         stop.set()
@@ -139,6 +158,11 @@ def main(argv: list[str] | None = None) -> None:
         "--push-extractions", action="store_true", help="also push validated extractions to the webhook"
     )
     parser.add_argument("--sync-crm", action="store_true", help="also tell the CRM about approved replies")
+    parser.add_argument(
+        "--send-notices",
+        action="store_true",
+        help="also email members the notices they turned on (real mail!)",
+    )
     parser.add_argument("--days", type=int, default=7, help="with --fetch: messages from the last N days")
     parser.add_argument("--poll", type=_seconds, default=POLL_S, help="seconds between looks when idle")
     parser.add_argument("--fetch-every", type=_seconds, default=FETCH_EVERY_S, help="seconds between fetches")
@@ -152,6 +176,7 @@ def main(argv: list[str] | None = None) -> None:
     dispatcher = _dispatcher(settings, factory, org_id) if args.send_queued else None
     pusher = _pusher(settings, factory, org_id) if args.push_extractions else None
     syncer = _syncer(settings, factory, org_id) if args.sync_crm else None
+    notices = _notice_sender(settings, factory, org_id) if args.send_notices else None
     deps = deps_or_exit(settings, factory)
     try:
         worker = Worker(
@@ -162,6 +187,7 @@ def main(argv: list[str] | None = None) -> None:
             dispatch=dispatcher.tick if dispatcher else None,
             push=pusher.tick if pusher else None,
             crm=syncer.tick if syncer else None,
+            notify=notices.tick if notices else None,
             poll_s=args.poll,
             fetch_every_s=args.fetch_every,
             log=_say,
@@ -176,6 +202,7 @@ def main(argv: list[str] | None = None) -> None:
     _say(
         f"worker org={org_id} fetch={'on' if args.fetch else 'off'} send_queued={sends}"
         f" push_extractions={pushes} sync_crm={f'on crm={settings.crm.provider}' if syncer else 'off'}"
+        f" send_notices={'on' if notices else 'off'}"
     )
     worker.run(stop)
     _say("worker stopped")

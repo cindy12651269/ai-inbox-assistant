@@ -24,6 +24,7 @@ from app.api.kb import router as kb_router
 from app.api.me import router as me_router
 from app.api.memories import router as memories_router
 from app.api.messages import router as messages_router
+from app.api.notices import router as notices_router
 from app.api.orgs import router as orgs_router
 from app.api.screen import router as screen_router
 from app.api.tasks import router as tasks_router
@@ -90,6 +91,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(kb_router)
         app.include_router(kb_query_router)
         app.include_router(memories_router)
+        app.include_router(notices_router)
         app.include_router(orgs_router)
         app.include_router(screen_router)
         app.include_router(tasks_router)

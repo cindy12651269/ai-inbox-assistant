@@ -2,13 +2,16 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { requestLink } from "@/lib/email-link";
 import { safeNextPath } from "@/lib/next-path";
 import { isSessionCookie, requestClient } from "@/lib/supabase";
 
-export type SignInState = { email: string; message: string };
+/** `message` is a problem, `sent` what was done. */
+export type SignInState = { email: string; message: string; sent?: string };
 
 export async function signIn(_previous: SignInState, form: FormData): Promise<SignInState> {
   const email = String(form.get("email") ?? "").trim();
+  if (form.get("how") === "link") return requestLink(email, form.get("next"));
   const password = String(form.get("password") ?? "");
   if (!email || !password) return { email, message: "Enter your email and password." };
 

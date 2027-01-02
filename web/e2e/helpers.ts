@@ -64,6 +64,12 @@ export async function microsoftAccount(email: string | null) {
   await steer("/test/microsoft", { email });
 }
 
+/** The link in the newest sign-in email to this address; null: none was sent. */
+export async function lastLink(email: string): Promise<string | null> {
+  const response = await fetch(`${STAND_IN}/test/link?${new URLSearchParams({ email })}`);
+  return ((await response.json()) as { link: string | null }).link;
+}
+
 async function steer(path: string, body: object) {
   const response = await fetch(STAND_IN + path, { method: "POST", body: JSON.stringify(body) });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);

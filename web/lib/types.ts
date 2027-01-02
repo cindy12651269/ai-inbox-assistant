@@ -300,3 +300,16 @@ export type ImportPreview = {
   rows: ImportRow[];
   errors: ImportRowError[];
 };
+
+/** The signed-in member's own notices by email. */
+export type Notices = {
+  configured: boolean;
+  invoice: boolean;
+  digest: boolean;
+  may_have_invoice: boolean;
+  /** Where they go: the member's own address. Null while all are off. */
+  address: string | null;
+  /** The address of this sign-in: where a notice turned on now would go. */
+  sign_in_address: string | null;
+  digest_hour: number | null;
+};

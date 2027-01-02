@@ -41,6 +41,7 @@ NETWORK = {
         "llm/embeddings.py",
         "llm/ollama_provider.py",
         "llm/transient.py",
+        "notices/client.py",  # to our own members, never to a contact (ADR 0047)
         "mail/outlook.py",
         "mail/outlook_auth.py",
         "notify/slack.py",  # to our own team, never to a contact
@@ -245,6 +246,8 @@ BYPASSES = {
     "HTTP next to the webhook client": ("push/x.py", "import httpx"),
     "HTTP next to the HubSpot module": ("crm/syncer.py", "import httpx"),
     "a reply from the CRM path": ("services/crm_sync.py", "def f(p, m):\n    p.send(m)"),
+    "HTTP next to the notice client": ("notices/x.py", "import httpx"),
+    "Resend's own package": ("notices/client.py", "import resend"),
     "urllib": ("cli/x.py", "from urllib import request"),
     "http.client": ("services/x.py", "from http.client import HTTPSConnection"),
     "a socket": ("services/x.py", "import socket"),
@@ -373,6 +376,95 @@ def test_only_the_hubspot_module_knows_hubspots_names():
         p.relative_to(APP).as_posix() for p in APP.rglob("*.py") if any(n in p.read_text() for n in names)
     }
     assert knows == {"crm/hubspot.py"}
+
+
+# All of the path that emails our own members (ADR 0047).
+NOTICE_PATH = {
+    "api/notices.py",
+    "domain/notices.py",
+    "notices/client.py",
+    "notices/sender.py",
+    "services/digest.py",
+    "services/notices.py",
+}
+# Who else may use a part of it, and which part.
+NOTICE_USERS = {
+    "cli/worker.py": {"app.notices.client.ResendClient", "app.notices.sender.NoticeSender"},
+    "config.py": {"app.domain.notices.is_sender"},
+    "db/models.py": {f"app.domain.notices.{n}" for n in ("MAX_ADDRESS", "NoticeState", "NoticeType")},
+    "domain/audit_view.py": {"app.domain.notices.CancelReason", "app.domain.notices.NoticeError"},
+    "main.py": {"app.api.notices.router"},
+    "services/billing.py": {
+        "app.domain.notices.NoticeType",
+        "app.services.notices.queue_invoice_notices",
+    },
+}
+
+
+def _notice_imports(tree: ast.AST) -> set[str]:
+    parts = (
+        "app.notices",
+        "app.api.notices",
+        "app.domain.notices",
+        "app.services.notices",
+        "app.services.digest",
+    )
+    return {n for n, _ in _imported_names(tree) if any(_within(n, p) for p in parts)}
+
+
+def test_the_notices_cannot_reach_a_contact_or_send_a_draft():
+    """What the path can read is its own two tables and the membership; one file counts other rows."""
+    trees = dict(_modules())
+    barred = {"Message", "MessageAttachment", "DraftRecord", "Contact", "ContactMemory", "Document"}
+    for rel in NOTICE_PATH - {"services/digest.py"}:
+        assert _names_used(trees[rel]) & (barred | {"Extraction", "Task", "Org"}) == set(), rel
+    for rel in NOTICE_PATH:
+        imported = {n for n, _ in _imported_names(trees[rel])}
+        # Nothing of the send layer but the time limit, and no mail adapter.
+        sending = {n for n in imported if _within(n, "app.send") or _within(n, "app.mail")}
+        assert sending <= {"app.send.deadline.DeadlineExceeded", "app.send.deadline.call_with_deadline"}, rel
+        assert not any(_within(n, "app.domain.sending") or _within(n, "app.domain.mail") for n in imported)
+
+
+def test_the_digest_reads_counts_only():
+    tree = dict(_modules())["services/digest.py"]
+    assert _names_used(tree) & {"Message", "Contact", "ContactMemory", "Document"} == set()
+    models = {"DraftRecord", "Extraction", "Task", "model"}
+    columns = {
+        n.attr
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in models
+    }
+    assert columns == {"org_id", "status"}
+    selected = [c for c in ast.walk(tree) if _is_call(c) and getattr(c.func, "id", None) == "select"]
+    assert [ast.unparse(c) for c in selected] == ["select(func.count())"]
+
+
+def test_the_notices_address_comes_from_the_members_own_setting():
+    """One call hands an address to Resend, and one function writes the address it comes from."""
+    trees = dict(_modules())
+    calls = [
+        (rel, ast.unparse(n))
+        for rel in NOTICE_PATH
+        for n in ast.walk(trees[rel])
+        if _is_call(n) and isinstance(n.func, ast.Attribute) and n.func.attr == "deliver"
+    ]
+    assert calls == [("notices/sender.py", "self._client.deliver(claim.notice_id, *ready)")]
+    writes = [
+        (rel, function)
+        for rel, tree in trees.items()
+        for n, function in _nodes(tree)
+        if isinstance(n, ast.Attribute) and n.attr == "email" and isinstance(n.ctx, ast.Store)
+        if rel in NOTICE_PATH
+    ]
+    assert writes == [("services/notices.py", "set_notice")]
+
+
+def test_nothing_else_uses_the_notices_and_the_reply_path_least_of_all():
+    used = {rel: names for rel, t in _modules() if rel not in NOTICE_PATH and (names := _notice_imports(t))}
+    assert used == NOTICE_USERS
+    reply = ("send/", "mail/", "flow/", "api/drafts.py", "services/review.py")
+    assert not any(rel.startswith(reply) for rel in used)
 
 
 OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")

@@ -55,6 +55,8 @@ EXPECTED = {
     "send_workers": {"SELECT", "INSERT", "UPDATE"},
     "extraction_deliveries": {"SELECT", "INSERT", "UPDATE"},
     "crm_syncs": {"SELECT", "INSERT", "UPDATE"},
+    "notice_settings": {"SELECT", "INSERT", "UPDATE"},
+    "notices": {"SELECT", "INSERT", "UPDATE"},
     "alembic_version": set(),
 }
 
