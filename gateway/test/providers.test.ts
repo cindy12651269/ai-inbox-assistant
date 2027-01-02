@@ -61,7 +61,7 @@ const CASES: Record<string, Case> = {
     env: { GATEWAY_VAPI_SECRET: SECRET, GATEWAY_VAPI_UPSTREAM_PATH: "/intake/vapi" },
     body: '{"message":{"type":"end-of-call-report"}}',
     altered: '{"message":{"type":"status-update"}}',
-    sign: timestampedSign("x-signature", "x-timestamp"),
+    sign: timestampedSign("x-signature", "x-timestamp", 1000),
   },
   quickbooks: {
     route: "/webhooks/quickbooks",
@@ -146,14 +146,29 @@ test("form: a timestamp outside the tolerance, or in another unit, is refused", 
   assert.equal(api.received.length, 1);
 });
 
-test("vapi: the timestamp may be in milliseconds, and may not be old", async (t) => {
+test("vapi: the timestamp is in milliseconds, and may not be old", async (t) => {
   const api = await fakeApi(t);
   const { route, env, body, sign } = CASES["vapi"] as Case;
   const { url } = await gateway(t, { GATEWAY_UPSTREAM_URL: api.url, ...env });
-  const millis = timestampedSign("x-signature", "x-timestamp", 1000);
-  assert.equal((await send(url + route, body, millis(body, SECRET))).status, 200);
-  assert.equal((await send(url + route, body, millis(body, SECRET, now() - 301))).status, 400);
+  const seconds = timestampedSign("x-signature", "x-timestamp");
+  assert.equal((await send(url + route, body, sign(body, SECRET))).status, 200);
   assert.equal((await send(url + route, body, sign(body, SECRET, now() - 301))).status, 400);
+  assert.equal((await send(url + route, body, seconds(body, SECRET))).status, 400);
+  assert.equal(api.received.length, 1);
+});
+
+test("vapi: a whole call's report passes, and only this provider may send that much", async (t) => {
+  const api = await fakeApi(t);
+  for (const [name, size, status] of [
+    ["vapi", 900_000, 200],
+    ["vapi", 1_000_001, 413],
+    ["form", 256_001, 413],
+  ] as const) {
+    const { route, env, sign } = CASES[name] as Case;
+    const { url } = await gateway(t, { GATEWAY_UPSTREAM_URL: api.url, ...env });
+    const body = "x".repeat(size);
+    assert.equal((await send(url + route, body, sign(body, SECRET))).status, status, `${name} ${size}`);
+  }
   assert.equal(api.received.length, 1);
 });
 

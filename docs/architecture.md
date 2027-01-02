@@ -9,7 +9,7 @@ flowchart LR
         MOB["Mobile<br/>Expo"]
         EXT["Chrome extension<br/>Manifest V3"]
         MCP["MCP server<br/>TypeScript"]
-        VOICE["Voice / SMS / WhatsApp<br/>Twilio, WhatsApp Cloud API"]
+        VOICE["Voice / SMS / WhatsApp<br/>Vapi, Twilio, WhatsApp Cloud API"]
     end
 
     GW["Webhook gateway<br/>Node.js + Express<br/>signature checks"]
@@ -58,6 +58,7 @@ Status: the domain core, Gmail and fake mail providers, ingestion, the audit wri
 - **And the CRM sync.** `app/crm/` tells the customer's CRM of approved replies: address, name, one interaction and open tasks, never the text. It cannot send or approve, and a pause does not stop it ([ADR 0046](decisions/0046-crm-sync.md)).
 - **And invoices that a person confirmed.** `app/accounting/` creates them in the org's own accounting program, a QuickBooks sandbox company. It cannot send mail or read messages, and a pause does not stop it ([ADR 0048](decisions/0048-quickbooks-invoices.md)).
 - **Emails to our own members are a path of their own.** `app/notices/` sends counts and fixed sentences through Resend, only to members who turned them on. It cannot read messages or contacts, the reply path does not use it, and a pause does not stop it ([ADR 0047](decisions/0047-member-notices.md)).
+- **A caller reaches three tools only.** The voice agent can search the knowledge base, add a task and ask for a callback. Its path cannot read messages or contacts, or send or approve ([ADR 0049](decisions/0049-voice-agent.md)).
 - **Pure domain.** Business rules live in `api/app/domain/` with no I/O and are unit-tested in isolation.
 - **Audit everything.** Every LLM call and state change writes an `audit_log` row. Free-text payloads are PII-masked; internal ids go in typed refs ([ADR 0002](decisions/0002-typed-audit-refs-and-pii-masking.md)).
 - **Validated model output.** Every LLM response is parsed into a Pydantic schema before the flow uses it; invalid output ends the run at `needs_human`, before the draft step. The guardrail stores flags on each draft, and any flag rules out auto-send ([ADR 0005](decisions/0005-triage-flow.md)).
@@ -79,6 +80,7 @@ ai-inbox-assistant/
 │   ├── app/push/      validated extractions to the customer's webhook
 │   ├── app/accounting/ confirmed invoices to a QuickBooks sandbox company
 │   ├── app/crm/       approved replies to the customer's CRM: HubSpot, and a fake
+│   ├── app/voice/     what voice platforms send, as our own types: Vapi
 │   ├── app/fixtures/  synthetic PDFs and their gold answers
 │   ├── app/services/  ingestion, triage, documents, extraction, draft and extraction review
 │   ├── app/cli/       gmail_auth, fetch, seed_demo, triage, extract, make_documents
@@ -86,7 +88,7 @@ ai-inbox-assistant/
 ├── web/          Next.js + Supabase Auth + Stripe
 ├── gateway/      Node.js (TypeScript + Express) webhook gateway
 ├── mcp/          MCP server (TypeScript)
-├── voice/        Voice agent, SMS, WhatsApp
+├── voice/        the voice assistant's configuration
 ├── mobile/       Expo (React Native)
 ├── extension/    Chrome extension (Manifest V3)
 ├── ml/           LoRA fine-tuning notebook

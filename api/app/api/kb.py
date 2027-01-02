@@ -100,32 +100,10 @@ def query_knowledge_base(
         raise HTTPException(502, "the question could not be embedded") from None
     finally:
         for call in calls:
-            _audit_query(session, reviewer, call)
+            kb.audit_query(session, org_id=reviewer.org_id, actor=reviewer.actor, call=call)
     return KbQueryOut(
         passages=[PassageOut(id=p.id, source=p.source, text=p.text[:CITATION_TEXT_MAX]) for p in found]
     )
-
-
-def _audit_query(session: Session, reviewer: Reviewer, call: ModelCall) -> None:
-    """The same row as triage writes for its search, without the question."""
-    record(
-        session,
-        actor=reviewer.actor,
-        action="embedding.call",
-        entity=f"org:{reviewer.org_id}",
-        model=call.model,
-        tokens=call.tokens,
-        cost_usd=call.cost_usd,
-        latency_ms=call.latency_ms,
-        refs={
-            "org_id": reviewer.org_id,
-            "purpose": "query",
-            "inputs": 1,
-            "valid": call.error is None,
-            **({"error": call.error} if call.error else {}),
-        },
-    )
-    session.commit()
 
 
 @router.get("/documents", response_model=KbDocumentPage)

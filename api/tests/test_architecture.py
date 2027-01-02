@@ -555,6 +555,76 @@ def test_the_production_address_of_quickbooks_is_nowhere():
     assert text.count("https://") == 1 and text.count("SANDBOX_URL") == 2
 
 
+VOICE_FILES = (
+    *("voice/__init__.py", "voice/vapi.py", "domain/voice.py", "services/voice.py", "api/voice.py"),
+)
+# All that the voice path may take from the rest of the program's services (ADR 0049).
+VOICE_MAY_IMPORT = {
+    *("app.send.deadline.DeadlineExceeded", "app.send.deadline.call_with_deadline"),
+    *("app.services.kb.audit_query", "app.services.tasks.create_task", "app.services.notify.notify_task"),
+    *("app.services.voice", "app.api.body.read_capped"),
+    *(f"app.api.deps.{n}Dep" for n in ("Clock", "KnowledgeBase", "Notifier", "Session", "Settings")),
+}
+VOICE_MODELS = {"AuditLog", "Org", "Task"}
+
+
+def voice_problems(rel: str, tree: ast.AST) -> list[str]:
+    """Every way in which the voice path could reach more than a search and a new task."""
+    guarded = ("app.send", "app.mail", "app.services", "app.domain.drafts", "app.api", "app.cli", "app.crm")
+    guarded += ("app.accounting", "app.push", "app.notices")
+    found = []
+    for name, _ in _imported_names(tree):
+        if any(_within(name, g) for g in guarded) and name not in VOICE_MAY_IMPORT:
+            found.append(f"{rel}: imports {name}")
+        if _within(name, "app.db.models") and name.rsplit(".", 1)[-1] not in VOICE_MODELS:
+            found.append(f"{rel}: reads {name}")
+    for node in ast.walk(tree):
+        if (
+            _is_call(node)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("update", "delete", "insert")
+        ):
+            found.append(f"{rel}:{node.lineno}: changes or deletes rows")
+        elif _is_call(node) and isinstance(node.func, ast.Attribute):
+            if node.func.attr in ("add", "add_all", "delete", "send", "approve"):
+                found.append(f"{rel}:{node.lineno}: calls .{node.func.attr}")
+    return found
+
+
+def test_the_voice_path_only_searches_and_adds_tasks():
+    trees = dict(_modules())
+    assert {r for r in trees if "voice" in r.removesuffix(".py").split("/")} == set(VOICE_FILES)
+    assert [p for rel in VOICE_FILES for p in voice_problems(rel, trees[rel])] == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from app.services.review import approve",
+        "from app.services.tasks import list_tasks",
+        "from app.services import memory",
+        "from app.send.service import send_draft",
+        "from app.db.models import Message",
+        "from app.db import models",
+        "def f(s):\n    s.execute(delete(Task))",
+        "def f(s, row):\n    s.delete(row)",
+    ],
+)
+def test_each_way_out_of_the_voice_path_is_caught(source):
+    assert voice_problems("services/voice.py", ast.parse(source)) != []
+
+
+def test_only_the_vapi_module_knows_vapis_names():
+    """The platform's name may be said where it is chosen; its fields, headers and words nowhere else."""
+    names = ("toolCall", "tool-calls", "end-of-call", "endedReason", "x-signature", "customer-ended")
+    knows = {
+        p.relative_to(APP).as_posix() for p in APP.rglob("*.py") if any(n in p.read_text() for n in names)
+    }
+    assert knows == {"voice/vapi.py"}
+    shared = {rel: t for rel, t in _modules() if rel in ("domain/voice.py", "services/voice.py")}
+    assert not [n for t in shared.values() for n, _ in _imported_names(t) if _within(n, "app.voice")]
+
+
 OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")
 
 

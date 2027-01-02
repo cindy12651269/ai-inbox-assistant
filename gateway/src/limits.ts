@@ -1,6 +1,7 @@
 // Limits of one gateway process. They are not shared between several.
 
 export const MAX_BODY_BYTES = 256_000; // the API's own limit on /billing/webhook
+export const MAX_CALL_BYTES = 1_000_000; // the API's own limit on /voice/vapi: a report repeats the whole call
 export const HEADERS_TIMEOUT_MS = 10_000;
 export const REQUEST_TIMEOUT_MS = 15_000; // to receive the whole request
 export const UPSTREAM_TIMEOUT_MS = 10_000;

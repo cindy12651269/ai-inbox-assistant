@@ -13,7 +13,7 @@ Forms, Twilio, Vapi and QuickBooks will call the API back. Stripe already does, 
 - **Off unless configured.** Only Stripe has an endpoint in the API. The others answer 404 until their secret and their upstream path (and for Twilio the public URL) are all set. A part of them stops the start, naming the setting and not its value.
 - **Nothing from the request chooses the target.** The upstream address and paths are settings; the query and `Host` are ignored. Only `content-type`, the scheme's signature headers and our own `x-request-id` go on. No redirect is followed, and nothing is retried: the provider does that.
 - **Answers:** a bad signature is 400 and never forwarded. An API that is down is 502, slow is 504. The API's status and body are passed through, except a redirect, which is answered 502.
-- **Limits:** 256,000 bytes a body (the API's own limit on the Stripe route); 10 s for headers, 15 s for a request, 10 s for the API; 300 requests a minute for each client address, in the memory of one process. Behind a proxy every caller has the proxy's address and shares one limit. A compressed body is refused (415), since it could not be forwarded as verified.
+- **Limits:** 256,000 bytes a body (the API's own limit on the Stripe route; 1,000,000 for Vapi, whose report repeats the whole call); 10 s for headers, 15 s for a request, 10 s for the API; 300 requests a minute for each client address, in the memory of one process. Behind a proxy every caller has the proxy's address and shares one limit. A compressed body is refused (415), since it could not be forwarded as verified.
 - **Logs** hold a request id, the provider, the status and the duration. Nothing of the request.
 
 ## Schemes
@@ -29,7 +29,7 @@ Read from the providers' documents on 2026-12-30. Every comparison takes constan
 | QuickBooks | body, HMAC-SHA256 with the verifier token, base64 | `intuit-signature` | **no** | [Intuit](https://static.developer.intuit.com/output_html/qbo/docs/develop/webhooks/configure-webhooks.html), [Java SDK](https://github.com/intuit/QuickBooks-V3-Java-SDK/blob/HEAD/ipp-v3-java-devkit/src/main/java/com/intuit/ipp/services/WebhooksService.java) |
 
 - **Twilio's URL is a setting**, the one typed into Twilio, never built from `Host`. As Twilio's library does, it is tried with and without the port. Shared-key signing (HMAC-SHA256) and JSON bodies (`bodySHA256`) are not supported and are refused.
-- **Vapi lets its credential choose** the algorithm, header names and signed format, and states no defaults and no timestamp unit. The credential must be set as in the table; seconds and milliseconds are both read. To confirm against a real call (#36). Its older `X-Vapi-Secret` is a password, not a signature, and is not accepted.
+- **Vapi lets its credential choose** the algorithm, header names and signed format. The credential must be set as in the table, which is Vapi's default. The time is in milliseconds, and only that is read ([ADR 0049](0049-voice-agent.md)). Its older `X-Vapi-Secret` is a password, not a signature, and is not accepted.
 
 ## What the API endpoints still have to do
 
@@ -38,7 +38,7 @@ A verified request can be sent again: forever where nothing signed says when it 
 - **Stripe:** the event `id`; already done (`stripe_events`).
 - **Form (#22):** an id the sender puts in the signed body.
 - **Twilio:** `MessageSid` or `CallSid` (with the status, for status callbacks). Twilio's signed string has no separators between fields, so the same signature covers other divisions of the same characters, and repeated values count once. The endpoint should require exactly the fields it expects, each once and in their known formats.
-- **Vapi:** the call id with the message type.
+- **Vapi:** the call id with the tool call id, and the call id for its end; done ([ADR 0049](0049-voice-agent.md)).
 - **QuickBooks:** the `id` of each event in the array. `intuit-created-time` is not signed.
 
 ## Not done

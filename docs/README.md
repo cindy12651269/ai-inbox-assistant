@@ -47,6 +47,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0046](decisions/0046-crm-sync.md) | The CRM hears of approved replies, through an outbox, without their text |
 | [0047](decisions/0047-member-notices.md) | Emails to our own members go through Resend, never to a contact |
 | [0048](decisions/0048-quickbooks-invoices.md) | A person confirms an invoice, and a worker creates it in a QuickBooks sandbox company |
+| [0049](decisions/0049-voice-agent.md) | A voice agent with three tools, for a caller nobody knows |
 
 ## How tracking works
 

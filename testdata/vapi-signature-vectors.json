@@ -1,0 +1,149 @@
+{
+ "comment": "HMAC-SHA256 hex of `<timestamp>.<body>`, the timestamp in milliseconds; read by the API's and the gateway's tests. Made-up secrets.",
+ "cases": [
+  {
+   "name": "signed now",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "b2eb74cbaeaf807c319285ce40c0f2c4c49664b2569797bffed4506604332537",
+   "now": 1798891200,
+   "valid": true
+  },
+  {
+   "name": "300 seconds old",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798890900000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "ddab9ac57dc8d9feda8c8bddaafc5d6ad30ad5aeef8925d8375af82879a63c06",
+   "now": 1798891200,
+   "valid": true
+  },
+  {
+   "name": "300 seconds ahead",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891500000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "780991715ba6670aab9017cc8f80610e5acd46880e2bb1d335b06db69ae512a1",
+   "now": 1798891200,
+   "valid": true
+  },
+  {
+   "name": "301 seconds old",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798890899000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "69e76fed0e4b20d70477f358b6b636dfbf068fad3895181be16c93f18a9601f5",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "301 seconds ahead",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891501000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "4eecff552b98a10db70f8c44069a474f99080056677f66c2f3fd1dd8a5f10fc1",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "seconds, not milliseconds",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "5e99f0fc543221fdebf900f38025e0ed060bd227d830121c47aa613d30590c82",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "no timestamp",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "9a7f6b6a7dfdd971bb9ea0bd1afcac43961e794bf76a19523690d8ff625dc1a3",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "a timestamp with a space",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": " 1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "fda5677478c7363a336a5dec5d84913ba05fb84cd14ca97488e606dedfdf0903",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "not ASCII digits",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "١٧٩٨٨٩١٢٠٠٠٠٠",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "2442df02420a302b8792ad72203473316aef4782c3314bab40f5fd93176b36d8",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "another secret",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "abf8bfa647cc5a22a5ba6f213a49a98106ae00ef453fcf021b3031d52718de21",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "an altered body",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"status-update\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "b2eb74cbaeaf807c319285ce40c0f2c4c49664b2569797bffed4506604332537",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "an altered timestamp",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200001",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "b2eb74cbaeaf807c319285ce40c0f2c4c49664b2569797bffed4506604332537",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "no signature",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "upper case hex",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "B2EB74CBAEAF807C319285CE40C0F2C4C49664B2569797BFFED4506604332537",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "a cut signature",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "b2eb74cbaeaf807c319285ce40c0f2c4c49664b2569797bffed450660433253",
+   "now": 1798891200,
+   "valid": false
+  },
+  {
+   "name": "the body alone signed",
+   "secret": "made-up-test-secret-for-vapi-vectors-only",
+   "timestamp": "1798891200000",
+   "body": "{\"message\":{\"type\":\"tool-calls\",\"note\":\"訂單 é\\nsecond line\"}}",
+   "signature": "4f193a3420c85a1c0775769042b3a5277074eff97c44628e60b0dcc7f5c67eb3",
+   "now": 1798891200,
+   "valid": false
+  }
+ ]
+}

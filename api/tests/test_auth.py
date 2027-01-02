@@ -226,8 +226,8 @@ def test_every_review_endpoint_needs_a_valid_token_and_ignores_the_old_headers(e
         (method, path)
         for path, item in client.app.openapi()["paths"].items()
         for method in item
-        # No user there: the webhooks check Stripe's signature and the form's (test_intake.py).
-        if path not in ("/health", "/billing/webhook", "/intake/form")
+        # No user there: the webhooks check a signature (also test_intake.py and test_voice.py).
+        if path not in ("/health", "/billing/webhook", "/intake/form", "/voice/vapi")
     ]
     assert len(operations) > 20
     refused = [{}, OLD_HEADERS, {**OLD_HEADERS, **bearer(exp=1)}, {"Authorization": "Basic abc"}]
