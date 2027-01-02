@@ -5,6 +5,7 @@ one message, so a fetch error never stops triage and a model outage never stops 
 (ADR 0006) make two workers safe. The worker never approves anything. It sends only what a reviewer
 queued, and only if it is given a `dispatch` step (ADR 0035): one reply a tick, before triage, with
 its own pauses, so that a model outage does not hold replies back and a mail error does not stop triage.
+With a `push` step it also pushes validated extractions to a webhook (ADR 0042), one a tick, likewise.
 
 Nothing is written or printed for a tick that only waits: idle, paused or at the monthly cap.
 """
@@ -63,6 +64,7 @@ class Worker:
         org_id: str,
         fetch: Fetch | None = None,
         dispatch: Callable[[], float] | None = None,
+        push: Callable[[], float] | None = None,
         poll_s: float = POLL_S,
         fetch_every_s: float = FETCH_EVERY_S,
         clock: Callable[[], float] = time.monotonic,
@@ -74,7 +76,7 @@ class Worker:
         self._deps = replace(deps, defer_outages=True)
         self._org = org_id
         self._fetch = fetch
-        self._dispatch = dispatch
+        self._steps = [step for step in (dispatch, push) if step is not None]
         self._poll_s = poll_s
         self._fetch_every_s = fetch_every_s
         self._clock = clock
@@ -99,9 +101,9 @@ class Worker:
         self._fetch_if_due()
         if stop is not None and stop.is_set():
             return 0.0
-        next_dispatch = math.inf
-        if self._dispatch is not None:
-            next_dispatch = self._dispatch()
+        next_step = math.inf
+        for step in self._steps:
+            next_step = min(next_step, step())
             if stop is not None and stop.is_set():
                 return 0.0
         try:
@@ -114,7 +116,7 @@ class Worker:
             wait = backoff_delay(self._broken)
         if self._fetch is not None:
             wait = min(wait, max(self._next_fetch - self._clock(), 0.0))
-        return min(wait, next_dispatch)
+        return min(wait, next_step)
 
     def _fetch_if_due(self) -> None:
         if self._fetch is None or self._clock() < self._next_fetch:

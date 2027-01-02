@@ -14,6 +14,7 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -35,6 +36,7 @@ from app.domain.fields import ParsedDocument, empty_document, parse_document
 from app.domain.ids import is_valid_org_id
 from app.domain.ocr import DocumentUnreadable, ModelCall, OcrBackend, OcrUnavailable, OnCall, ignore_call
 from app.ocr.errors import error_detail
+from app.services.extraction_push import queue_push
 
 ACTOR = "system:extraction"
 
@@ -138,8 +140,10 @@ def extract_document(
     org_id: str,
     document_id: uuid.UUID,
     cross_check_with: OcrBackend | None = None,
+    push: bool = False,
 ) -> Extraction | None:
     """Extract one document of this org. None if it already has an extraction. Commits.
+    With `push`, a validated one is queued for the org's webhook in the same transaction (ADR 0042).
 
     A document that cannot be read still gets an extraction, with no values and the reason as an
     issue, so a human sees it. OcrUnavailable and unexpected errors propagate; nothing is stored.
@@ -187,6 +191,14 @@ def extract_document(
             raise
         session.rollback()
         return None
+    pushed = push and queue_push(
+        session,
+        org_id=org_id,
+        extraction_id=extraction.id,
+        version=extraction.version,
+        status=extraction.status,
+        now=datetime.now(UTC),
+    )
     record(
         session,
         actor=ACTOR,
@@ -200,6 +212,7 @@ def extract_document(
             "doc_type": parsed.doc_type.value,
             "pages": reading.pages,
             "issues": [f"{i.field}:{i.problem}" for i in reading.issues],
+            **({"push_queued": True} if pushed else {}),
         },
         model=engine,
         latency_ms=latency_ms,
@@ -281,7 +294,12 @@ def _give_up(
 
 
 def extract_new(
-    session: Session, backend: OcrBackend, *, org_id: str, cross_check_with: OcrBackend | None = None
+    session: Session,
+    backend: OcrBackend,
+    *,
+    org_id: str,
+    cross_check_with: OcrBackend | None = None,
+    push: bool = False,
 ) -> ExtractionSummary:
     """Extract every document of the org that has no extraction yet, oldest first.
 
@@ -301,7 +319,12 @@ def extract_new(
     for document_id in ids:
         try:
             extraction = extract_document(
-                session, backend, org_id=org_id, document_id=document_id, cross_check_with=cross_check_with
+                session,
+                backend,
+                org_id=org_id,
+                document_id=document_id,
+                cross_check_with=cross_check_with,
+                push=push,
             )
         except OcrUnavailable as exc:
             _record_failure(session, org_id, document_id, exc)

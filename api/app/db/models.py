@@ -30,12 +30,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, JSONType
 from app.domain.drafts import DraftStatus
 from app.domain.extraction import ExtractionStatus
+from app.domain.extraction_push import PUSHED, DeliveryState
 from app.domain.tasks import TaskKind, TaskStatus
 from app.domain.triage import UrgencyLevel
 
 DRAFT_STATUSES = tuple(s.value for s in DraftStatus)
 DRAFT_STATUS_CHECK = "status IN (" + ", ".join(f"'{s}'" for s in DRAFT_STATUSES) + ")"
 EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in ExtractionStatus) + ")"
+DELIVERY_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in DeliveryState) + ")"
+PUSHED_STATUS_CHECK = "extraction_status IN (" + ", ".join(f"'{s.value}'" for s in PUSHED) + ")"
 TASK_KIND_CHECK = "kind IN (" + ", ".join(f"'{k.value}'" for k in TaskKind) + ")"
 TASK_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in TaskStatus) + ")"
 TASK_URGENCY_CHECK = "urgency IN (" + ", ".join(f"'{u.value}'" for u in UrgencyLevel) + ")"
@@ -342,6 +345,7 @@ class Extraction(Base):
             ["documents.id", "documents.org_id"],
             name="fk_extractions_document_org",
         ),
+        UniqueConstraint("id", "org_id", name="uq_extractions_id_org"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -361,6 +365,42 @@ class Extraction(Base):
     reviewed_by: Mapped[str | None] = mapped_column(String(255))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rejection_reason: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ExtractionDelivery(Base):
+    """One extraction version on its way to the customer's webhook (ADR 0042). The id is the event id,
+    the same on every attempt. No payload and no field value: they are read again before each attempt."""
+
+    __tablename__ = "extraction_deliveries"
+    __table_args__ = (
+        UniqueConstraint(
+            "extraction_id", "extraction_version", name="uq_extraction_deliveries_extraction_version"
+        ),
+        ForeignKeyConstraint(
+            ["extraction_id", "org_id"],
+            ["extractions.id", "extractions.org_id"],
+            name="fk_extraction_deliveries_extraction_org",
+        ),
+        CheckConstraint(DELIVERY_STATE_CHECK, name="state_valid"),
+        CheckConstraint(PUSHED_STATUS_CHECK, name="extraction_status_pushed"),
+        CheckConstraint("(state = 'sending') = (claimed_at IS NOT NULL)", name="claim_complete"),
+        Index("ix_extraction_deliveries_org_state_next", "org_id", "state", "next_attempt_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64))
+    extraction_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    extraction_version: Mapped[int] = mapped_column(Integer)
+    extraction_status: Mapped[str] = mapped_column(String(16))
+    state: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # since it was queued or sent again
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    http_status: Mapped[int | None] = mapped_column(Integer)  # of the last attempt, like error_code
+    error_code: Mapped[str | None] = mapped_column(String(32))
+    version: Mapped[int] = mapped_column(Integer, default=1)  # optimistic lock: every write adds one
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

@@ -35,6 +35,7 @@ from app.domain.extraction_review import (
     blocking,
     review_target,
 )
+from app.services.extraction_push import queue_push
 from app.services.review import Conflict, InvalidInput, NotFound
 
 
@@ -118,8 +119,10 @@ def _write(
     values: dict[str, Any] | None = None,
     refs: dict[str, Any] | None = None,
     payload: dict[str, Any] | None = None,
+    push: bool = False,
 ) -> ExtractionReviewResult:
-    """Write the change and its audit row in one transaction, or settle a lost race."""
+    """Write the change, its audit row and with `push` its delivery (ADR 0042) in one transaction, or
+    settle a lost race."""
     org_id, extraction_id = extraction.org_id, extraction.id
     from_status, version = extraction.status, extraction.version
     result = session.execute(
@@ -145,6 +148,9 @@ def _write(
         if is_repeat(current):
             return ExtractionReviewResult(current, False)
         raise Conflict("extraction changed meanwhile; reload it")
+    pushed = push and queue_push(
+        session, org_id=org_id, extraction_id=extraction_id, version=version + 1, status=target.value, now=now
+    )
     record(
         session,
         actor=reviewer,
@@ -158,6 +164,7 @@ def _write(
             "from_status": from_status,
             "to_status": target.value,
             "version": version + 1,
+            **({"push_queued": True} if pushed else {}),
             **(refs or {}),
         },
     )
@@ -177,6 +184,7 @@ def approve(
     reviewer: str,
     expected_version: int,
     now: datetime,
+    push: bool = False,
 ) -> ExtractionReviewResult:
     """Accept the fields as they are. Low confidence is fine; a blocking issue is not."""
     extraction = load_extraction(session, org_id, extraction_id)
@@ -199,6 +207,7 @@ def approve(
         now,
         is_repeat,
         refs={"issues": _codes(issues)},
+        push=push,
     )
 
 
@@ -212,6 +221,7 @@ def correct(
     fields: Mapping[str, str | None],
     doc_type: DocType | None,
     now: datetime,
+    push: bool = False,
 ) -> ExtractionReviewResult:
     """Fix fields (and the document type) and approve. The result is validated again, and any
     blocking issue left refuses the whole correction. `original_fields` is never changed."""
@@ -262,6 +272,7 @@ def correct(
             "issues": [asdict(i) for i in result.issues],
         },
         refs={"corrected_fields": list(result.changed), "issues": _codes(result.issues)},
+        push=push,
     )
 
 

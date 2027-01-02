@@ -72,4 +72,4 @@ ADR 0007 left the draft `approved` and asked the reviewer to press Send again. N
 
 One snippet per known bypass proves that it is caught. Static checks do not stop someone who hides a call on purpose; review does.
 
-**What leaves the program and is not a message to a contact:** Slack notices to our own team, Stripe, model and embedding calls, sign-in keys and OAuth tokens, the web app and the gateway calling our API, and Supabase's account emails to our users.
+**What leaves the program and is not a message to a contact:** Slack notices to our own team, checked extractions to the customer's own webhook ([ADR 0042](0042-extraction-webhook.md)), Stripe, model and embedding calls, sign-in keys and OAuth tokens, the web app and the gateway calling our API, and Supabase's account emails to our users.

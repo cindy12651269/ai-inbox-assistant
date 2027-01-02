@@ -155,8 +155,9 @@ imported, and it stores only what the preview showed ([ADR 0036](docs/decisions/
 
 On `/contacts` any member can pause all sending of the organization; only an owner can resume it. The message and
 draft pages show the contact's consent, and can pause, resume or opt the contact out. While paused, no reply
-leaves, even if someone presses Send; triage and drafting go on, and queued replies wait but still expire. An
-opt-out has no undo in the app ([ADR 0039](docs/decisions/0039-automation-controls.md)). Not in the public demo.
+leaves, even if someone presses Send; triage and drafting go on, and queued replies wait but still expire. Checked
+extractions still go to your own webhook, if one is set up. An opt-out has no undo in the app
+([ADR 0039](docs/decisions/0039-automation-controls.md)). Not in the public demo.
 
 ### Billing (task 2.3)
 
@@ -277,6 +278,11 @@ curl "${H[@]}" -OJ localhost:8000/extractions/<id>/document
 Approving as is works for low confidence. A blocking issue such as a missing total answers 422 until
 it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md) and, for reopen and download,
 [ADR 0013](docs/decisions/0013-reopen-and-download.md).
+
+**Push to your own system (task 2.10).** With a webhook set up, each extraction that is validated, approved or
+corrected is posted to it, signed, at least once, by `python -m app.cli.worker --push-extractions`. Setup and a tested
+receiver: [deploy.md](docs/deploy.md#push-validated-extractions-to-a-webhook), design:
+[ADR 0042](docs/decisions/0042-extraction-webhook.md). Not in the public demo.
 
 ### Knowledge base (task 1.7)
 

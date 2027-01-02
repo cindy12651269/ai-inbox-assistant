@@ -21,7 +21,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.7 Outlook (Graph) and IMAP/SMTP providers; form webhook intake; dedup | #22 | this PR | Done |
 | 2.8 CSV contact import with column mapping and preview | #23 | #187, this PR | Done |
 | 2.9 Consent & send rules enforced at the send layer | #24 | #184, this PR | Done |
-| 2.10 Push validated extractions to an external webhook | #25 | | Todo |
+| 2.10 Push validated extractions to an external webhook | #25 | This PR | Done |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | This PR | Done |
 | 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
@@ -322,3 +322,7 @@ Any member can pause all sending or one contact, and opt a contact out for good;
 ### 2027-01-01 — 2.9 follow-up: is a send worker running, and why did a reply not leave (#186)
 
 `worker --send-queued` leaves a sign of life once a minute, and the draft page says whether one is running or since when none was seen. It tries the SMTP login at its start, without sending anything. The audit page shows why a send was blocked, queued or ended, as a code from a fixed list ([ADR 0035](../decisions/0035-consent-and-send-rules.md)). Migration `0019` adds `send_workers`. Tests: `test_send_worker.py`, `test_audit_api.py`, `test_architecture.py`, `web/tests/send-actions.test.ts` and the browser tests. Not tried with a real mailbox.
+
+### 2027-01-02 — 2.10: validated extractions go to a webhook
+
+An extraction that is validated, approved or corrected is queued in the same transaction and posted to one address by `worker --push-extractions`, signed after the Standard Webhooks specification ([ADR 0042](../decisions/0042-extraction-webhook.md), setup in [deploy.md](../deploy.md#push-validated-extractions-to-a-webhook)). Delivery is at least once, with 7 attempts in about a day; the extraction page shows the state, and an owner can send a failed one again. Migration `0020` adds `extraction_deliveries`. Tests: `test_extraction_push.py` (SQLite, and Postgres as `inbox_app`, with a local receiver), `test_migrations.py`, `test_rls.py`, `test_architecture.py`, `web/tests/delivery.test.ts` and `web/e2e/extractions.spec.ts`. Not tried with a real receiver, and not in the demo.

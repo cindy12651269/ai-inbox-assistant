@@ -26,6 +26,8 @@ from app.config import Settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.models import (  # noqa: E402
     ContactMemory,
+    Extraction,
+    ExtractionDelivery,
     Message,
     Org,
     OrgAutomation,
@@ -55,7 +57,14 @@ ORG_TABLES = sorted(
 A, B = "acme", "globex"
 # What inbox_app may not do at all, so the grant refuses before any policy is asked.
 NEVER_UPDATED = {"audit_log", "usage", "stripe_events"}
-NEVER_DELETED = {"usage", "stripe_events", "subscriptions", "org_automation", "send_workers"}
+NEVER_DELETED = {
+    "usage",
+    "stripe_events",
+    "subscriptions",
+    "org_automation",
+    "send_workers",
+    "extraction_deliveries",
+}
 
 
 def _url(username: str, password: str) -> str:
@@ -78,8 +87,17 @@ def _seed(owner) -> None:
             )
             session.flush()
             message = session.scalars(select(Message.id).where(Message.org_id == org)).first()
+            extraction = session.scalars(select(Extraction.id).where(Extraction.org_id == org)).first()
             session.add_all(
                 [
+                    ExtractionDelivery(
+                        org_id=org,
+                        extraction_id=extraction,
+                        extraction_version=1,
+                        extraction_status="validated",
+                        state="pending",
+                        next_attempt_at=NOW,
+                    ),
                     Usage(org_id=org, message_id=message, period="2026-12"),
                     Subscription(org_id=org, stripe_customer_id=f"cus_{org}"),
                     StripeEvent(event_id=f"evt_{org}", org_id=org, type="t"),
@@ -145,7 +163,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 17 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 18 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres

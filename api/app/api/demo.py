@@ -332,8 +332,9 @@ def approve_extraction(
     session: SessionDep,
     visitor: Required,
     clock: ClockDep,
+    settings: SettingsDep,
 ):
-    return extractions.approve(extraction_id, req, session, visitor, clock)
+    return extractions.approve(extraction_id, req, session, visitor, clock, settings)
 
 
 # An ordinary amount such as "100000.00", which the masker would read as a phone number.
@@ -357,11 +358,12 @@ def correct_extraction(
     session: SessionDep,
     visitor: Required,
     clock: ClockDep,
+    settings: SettingsDep,
 ):
     # Dates and currencies are checked against their format. A total could still hold a phone number.
     fields = {name: _clean_field(name, value) for name, value in req.fields.items()}
     req = req.model_copy(update={"fields": fields})
-    return extractions.correct(extraction_id, req, session, visitor, clock)
+    return extractions.correct(extraction_id, req, session, visitor, clock, settings)
 
 
 @router.post("/extractions/{extraction_id}/reject")
@@ -371,9 +373,10 @@ def reject_extraction(
     session: SessionDep,
     visitor: Required,
     clock: ClockDep,
+    settings: SettingsDep,
 ):
     req = req.model_copy(update={"reason": demo_app.clean(req.reason)})
-    return extractions.reject(extraction_id, req, session, visitor, clock)
+    return extractions.reject(extraction_id, req, session, visitor, clock, settings)
 
 
 @router.get("/extractions/{extraction_id}/document")

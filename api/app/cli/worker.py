@@ -1,11 +1,12 @@
 """Keep triaging one org's new messages, and with --fetch keep storing its mail (task 2.5, ADR 0029).
 With --send-queued also send the replies that reviewers queued, when they are due (ADR 0035).
+With --push-extractions also push validated extractions to the org's webhook (ADR 0042).
 
 A model outage leaves messages waiting as `new`; they are processed when the model answers again.
 Ctrl-C or SIGTERM stops it after the message or send in progress; a second one stops it at once.
 
-Usage: python -m app.cli.worker [--org ORG_ID] [--fetch] [--send-queued] [--days N] [--poll S]
-       [--fetch-every S]
+Usage: python -m app.cli.worker [--org ORG_ID] [--fetch] [--send-queued] [--push-extractions]
+       [--days N] [--poll S] [--fetch-every S]
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from app.config import Settings
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.llm.factory import describe
+from app.push.client import WebhookClient
+from app.push.pusher import Pusher
 from app.send.dispatch import Dispatcher
 from app.send.providers import check_send_login, make_provider
 from app.services.ingest import IngestResult, fetch_and_store
@@ -90,6 +93,16 @@ def _dispatcher(settings: Settings, sessions: sessionmaker[Session], org_id: str
     return Dispatcher(sessions, provider, org_id=org_id, deadline_s=settings.send_deadline_s, log=_say)
 
 
+def _pusher(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> Pusher:
+    if settings.demo_mode:
+        raise SystemExit("error: --push-extractions is refused with DEMO_MODE=true: the demo sends nothing")
+    if settings.extraction_webhook is None:
+        raise SystemExit("error: --push-extractions needs the EXTRACTION_WEBHOOK_* settings")
+    if not settings.pushes(org_id):
+        raise SystemExit("error: --push-extractions: EXTRACTION_WEBHOOK_ORG_ID is another org than --org")
+    return Pusher(sessions, WebhookClient(settings.extraction_webhook), org_id=org_id, log=_say)
+
+
 def _stop_on_signals(stop: Stop) -> None:
     def handle(signum: int, _frame) -> None:
         stop.set()
@@ -109,6 +122,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--send-queued", action="store_true", help="also send the replies reviewers queued (real mail!)"
     )
+    parser.add_argument(
+        "--push-extractions", action="store_true", help="also push validated extractions to the webhook"
+    )
     parser.add_argument("--days", type=int, default=7, help="with --fetch: messages from the last N days")
     parser.add_argument("--poll", type=_seconds, default=POLL_S, help="seconds between looks when idle")
     parser.add_argument("--fetch-every", type=_seconds, default=FETCH_EVERY_S, help="seconds between fetches")
@@ -120,6 +136,7 @@ def main(argv: list[str] | None = None) -> None:
         require_mailbox_setting(settings)
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     dispatcher = _dispatcher(settings, factory, org_id) if args.send_queued else None
+    pusher = _pusher(settings, factory, org_id) if args.push_extractions else None
     deps = deps_or_exit(settings, factory)
     try:
         worker = Worker(
@@ -128,6 +145,7 @@ def main(argv: list[str] | None = None) -> None:
             org_id=org_id,
             fetch=_mail_fetch(settings, org_id, args.days) if args.fetch else None,
             dispatch=dispatcher.tick if dispatcher else None,
+            push=pusher.tick if pusher else None,
             poll_s=args.poll,
             fetch_every_s=args.fetch_every,
             log=_say,
@@ -138,7 +156,11 @@ def main(argv: list[str] | None = None) -> None:
     _stop_on_signals(stop)
     _say(describe(deps.llm, settings))
     sends = f"on mail={settings.mail_provider}" if dispatcher else "off"
-    _say(f"worker org={org_id} fetch={'on' if args.fetch else 'off'} send_queued={sends}")
+    pushes = f"on host={settings.extraction_webhook.host}" if pusher else "off"
+    _say(
+        f"worker org={org_id} fetch={'on' if args.fetch else 'off'} send_queued={sends}"
+        f" push_extractions={pushes}"
+    )
     worker.run(stop)
     _say("worker stopped")
 
