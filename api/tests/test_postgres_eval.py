@@ -5,7 +5,6 @@ from __future__ import annotations
 import shutil
 
 import pytest
-from alembic import command
 
 from app.cli import eval as eval_cli
 from app.cli import eval_retrieval
@@ -15,8 +14,7 @@ from app.db.session import make_sessionmaker
 from app.domain import eval_gates
 from app.llm.embeddings import HashingEmbedder
 from app.llm.keyword import KeywordLLM
-from tests.pg import URL, drop_everything, empty_database, needs_postgres
-from tests.test_migrations import _config
+from tests.pg import needs_postgres
 
 pytestmark = needs_postgres
 
@@ -28,12 +26,8 @@ def _allow_local_db(monkeypatch):
 
 
 @pytest.fixture
-def sessions():
-    engine = empty_database()
-    command.upgrade(_config(URL), "head")
-    yield make_sessionmaker(engine)
-    drop_everything(engine)
-    engine.dispose()
+def sessions(migrated_db):
+    return make_sessionmaker(migrated_db)
 
 
 def test_retrieval_then_citation_then_report(sessions, tmp_path):

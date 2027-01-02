@@ -11,6 +11,11 @@ on:
 
 permissions: {}
 
+# As in ci.yml: only an older run of the same pull request is ever cancelled.
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   dependencies:
     runs-on: ubuntu-latest

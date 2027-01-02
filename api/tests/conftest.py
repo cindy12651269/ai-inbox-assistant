@@ -14,7 +14,7 @@ _hyp_settings.register_profile("dev", max_examples=25)
 _hyp_settings.register_profile("ci", max_examples=100)
 _hyp_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
 
-from sqlalchemy import event  # noqa: E402
+from sqlalchemy import create_engine, event, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
@@ -22,16 +22,13 @@ from app.db import models  # noqa: E402,F401
 from app.db.base import Base  # noqa: E402
 from app.db.session import make_sessionmaker  # noqa: E402
 from app.mail.fake import FakeMailProvider  # noqa: E402
-from tests.pg import URL as PG_URL  # noqa: E402
-from tests.pg import drop_everything, empty_database, needs_postgres  # noqa: E402
+from tests.pg import address, needs_postgres, own_database  # noqa: E402
 
 
 def _sqlite_engine(url: str = "sqlite+pysqlite:///:memory:", begin: str = "BEGIN"):
     """In-memory by default. For concurrency tests pass a file URL and `BEGIN IMMEDIATE`: each
     transaction then takes the write lock up front and waits for it, as Postgres waits on a row
     lock, instead of failing with "database is locked" when two writers race."""
-    from sqlalchemy import create_engine
-
     if url.endswith(":memory:"):
         # The API tests' TestClient runs handlers in another thread on the same connection.
         engine = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
@@ -99,29 +96,53 @@ def engine():
     engine.dispose()
 
 
-@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=needs_postgres)])
-def app_db(request, engine):
-    """(the app's session factory, the owner's). On Postgres the app connects as inbox_app, so
-    everything it reads and writes is under row level security; tests seed through the owner."""
-    if request.param == "sqlite":
-        factory = make_sessionmaker(engine)
-        yield factory, factory
-        return
+def _migrate(engine) -> None:
     from alembic import command
-    from sqlalchemy import create_engine, text
-    from sqlalchemy.engine import make_url
 
     from tests.test_migrations import _config
 
-    owner = empty_database()
-    command.upgrade(_config(PG_URL.replace("%", "%%")), "head")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    command.upgrade(_config(address(engine).replace("%", "%%")), "head")
+
+
+@pytest.fixture(scope="session")
+def _migrated_template():
+    """The name of a database that went through every migration, once per test process."""
+    with own_database("template") as engine:
+        _migrate(engine)
+        engine.dispose()  # a database with an open connection cannot be copied
+        yield engine.url.database
+
+
+@pytest.fixture
+def migrated_db(request):
+    """The owner's engine on a database of this test's own, as the migrations leave it: tables,
+    policies, grants and the function. Its address is `address(engine)`, not TEST_DATABASE_URL.
+    A test marked `real_migrations` gets one that ran them itself and not a copy."""
+    if request.node.get_closest_marker("real_migrations"):
+        with own_database("real") as engine:
+            _migrate(engine)
+            yield engine
+        return
+    with own_database("copy", template=request.getfixturevalue("_migrated_template")) as engine:
+        yield engine
+
+
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=needs_postgres)])
+def app_db(request):
+    """(the app's session factory, the owner's). On Postgres the app connects as inbox_app, so
+    everything it reads and writes is under row level security; tests seed through the owner."""
+    if request.param == "sqlite":
+        factory = make_sessionmaker(request.getfixturevalue("engine"))
+        yield factory, factory
+        return
+    owner = request.getfixturevalue("migrated_db")
     with owner.begin() as conn:
         conn.execute(text("ALTER ROLE inbox_app LOGIN PASSWORD 'test-only-password'"))
-    app_engine = create_engine(make_url(PG_URL).set(username="inbox_app", password="test-only-password"))
+    app_engine = create_engine(owner.url.set(username="inbox_app", password="test-only-password"))
     yield make_sessionmaker(app_engine), make_sessionmaker(owner)
     app_engine.dispose()
-    drop_everything(owner)
-    owner.dispose()
 
 
 @pytest.fixture

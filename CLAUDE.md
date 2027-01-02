@@ -3,7 +3,7 @@
 Portfolio monorepo. `SPEC.md` is the definition of done: implement one task per PR and tick its box.
 
 ## Commands
-- Backend tests: `cd api && pytest -q`
+- Backend tests: `cd api && pytest -q` (with Postgres, and in half the time: README, "Run it locally")
 - Lint: `cd api && ruff check .`
 - All checks (used by the Stop hook): `./scripts/check.sh`
 - Local stack: `docker compose up`
