@@ -866,3 +866,6 @@ docker compose exec db dropdb -U inbox inbox_127
 
 3. In Gmail, delete the test threads.
 
+### 2027-01-02 — Faster CI
+
+A pull request is checked in about 2.5 minutes instead of 8 to 9, with the same tests ([ADR 0045](../decisions/0045-faster-ci.md)). Postgres tests copy a database that was migrated once; the API tests run in four jobs and the browser tests in two; `api` is the last job and still the required check. README says how to run the API tests quickly on a laptop. New tests: `test_pg_copies.py`, `test_split_tests.py`. No application code and no migration.

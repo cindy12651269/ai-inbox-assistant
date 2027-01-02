@@ -13,7 +13,7 @@ from app.send import service as send_layer
 from app.services import automation
 from app.services import contact_import as imports
 from tests.factories import NOW, ORG, OTHER_ORG, SENDER, add_contact, audit_rows, reload
-from tests.pg import URL, needs_postgres
+from tests.pg import address, needs_postgres
 from tests.test_contact_import import read
 from tests.test_postgres_contact_import import (  # noqa: F401
     ACTOR,
@@ -208,6 +208,7 @@ def test_one_org_cannot_see_or_change_the_pause_of_another(db):  # noqa: F811
         assert automation.org_pause(s, ORG).paused
 
 
+@pytest.mark.real_migrations
 def test_0018_downgrade_counts_every_org_and_keeps_the_policies(db):  # noqa: F811
     from alembic import command
 
@@ -215,7 +216,7 @@ def test_0018_downgrade_counts_every_org_and_keeps_the_policies(db):  # noqa: F8
 
     app, owner = db
     pause_org(app, org=OTHER_ORG)
-    config = _config(URL.replace("%", "%%"))
+    config = _config(address(owner.kw["bind"]).replace("%", "%%"))
     with pytest.raises(RuntimeError, match="0018: 1 orgs are paused, and 0 contacts"):
         command.downgrade(config, "0017")
     forced = text(
