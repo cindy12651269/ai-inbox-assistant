@@ -1,6 +1,6 @@
 # 0011 — Voice provider order
 
-- **Status:** Accepted
+- **Status:** Accepted. 3.1 uses Vapi ([ADR 0049](0049-voice-agent.md))
 - **Date:** 2026-12-11, planning for tasks 3.1 (#36) and 3.6 (#41)
 
 ## Context

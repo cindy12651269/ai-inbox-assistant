@@ -75,6 +75,14 @@ class NoticeSettings:
 
 
 @dataclass(frozen=True)
+class VoiceSettings:
+    """The voice agent of one org (ADR 0049). The secret is the gateway's too."""
+
+    secret: str = field(repr=False)
+    org_id: str
+
+
+@dataclass(frozen=True)
 class Settings:
     database_url: str | None
     google_client_id: str | None
@@ -123,6 +131,8 @@ class Settings:
     crm: CrmSettings | None = None
     # Invoice notices and the daily digest for members. None in the public demo.
     notices: NoticeSettings | None = None
+    # The voice agent's webhook. None in the public demo, which has no route for it either.
+    voice: VoiceSettings | None = None
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -165,6 +175,7 @@ class Settings:
         extraction_webhook = _extraction_webhook(env, production=app_env == "production")
         crm = _crm(env, production=app_env == "production")
         notices = _notices(env)
+        voice = _voice(env)
         mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
@@ -207,6 +218,7 @@ class Settings:
             extraction_webhook=None if demo_mode else extraction_webhook,
             crm=None if demo_mode else crm,
             notices=None if demo_mode else notices,
+            voice=None if demo_mode else voice,
             demo_mode=demo_mode,
             demo_secret=secret,
             demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
@@ -332,6 +344,21 @@ def _form(env: dict[str, str]) -> tuple[str | None, str | None]:
     if not is_valid_org_id(org_id):
         raise ValueError("FORM_ORG_ID must be a lowercase slug or a UUID")
     return secret, org_id
+
+
+def _voice(env: dict[str, str]) -> VoiceSettings | None:
+    """Both or neither. An error names settings, never their values."""
+    secret, org_id = _env(env, "GATEWAY_VAPI_SECRET"), _env(env, "VOICE_ORG_ID")
+    if secret is None and org_id is None:
+        return None
+    if secret is None or org_id is None:
+        missing = "GATEWAY_VAPI_SECRET" if secret is None else "VOICE_ORG_ID"
+        raise ValueError(f"the voice settings are incomplete: set {missing}")
+    if len(secret) < MIN_SECRET_CHARS:
+        raise ValueError(f"GATEWAY_VAPI_SECRET must be at least {MIN_SECRET_CHARS} characters")
+    if not is_valid_org_id(org_id):
+        raise ValueError("VOICE_ORG_ID must be a lowercase slug or a UUID")
+    return VoiceSettings(secret, org_id)
 
 
 _WEBHOOK = ("EXTRACTION_WEBHOOK_URL", "EXTRACTION_WEBHOOK_SECRET", "EXTRACTION_WEBHOOK_ORG_ID")

@@ -35,9 +35,9 @@ With Compose: `docker compose --profile gateway up` (port 8080, on this machine 
 | `GATEWAY_VAPI_SECRET`, `GATEWAY_VAPI_UPSTREAM_PATH` | both, for Vapi | `/webhooks/vapi` |
 | `GATEWAY_QUICKBOOKS_VERIFIER_TOKEN`, `GATEWAY_QUICKBOOKS_UPSTREAM_PATH` | both, for QuickBooks | `/webhooks/quickbooks` |
 
-A provider with none of its settings is off (404). With only some, the gateway does not start. The API has endpoints for Stripe and forms (`GATEWAY_FORM_UPSTREAM_PATH=/intake/form`); leave the others off.
+A provider with none of its settings is off (404). With only some, the gateway does not start. The API has endpoints for Stripe, forms (`GATEWAY_FORM_UPSTREAM_PATH=/intake/form`) and Vapi (`GATEWAY_VAPI_UPSTREAM_PATH=/voice/vapi`); leave the others off.
 
-**Vapi:** create an HMAC credential with SHA256, signature header `x-signature`, timestamp header `x-timestamp`, payload format `{timestamp}.{body}`, hex.
+**Vapi:** create an HMAC credential with SHA256, signature header `x-signature`, timestamp header `x-timestamp`, payload format `{timestamp}.{body}`, hex. All are its defaults. The API also needs `VOICE_ORG_ID` and checks the same signature itself ([ADR 0049](../docs/decisions/0049-voice-agent.md), setup in [deploy.md](../docs/deploy.md#voice-agent-vapi)).
 
 **Signing a form:** the body is JSON with `id` (the sender's own id of the submission, 1–64 of `A-Za-z0-9_-`), `email`, `message` and optionally `subject`, and nothing else. The API also needs `FORM_ORG_ID` and checks the same signature itself ([ADR 0032](../docs/decisions/0032-mailbox-identity.md)). Test vectors: [`testdata/form-signature-vectors.json`](../testdata/form-signature-vectors.json).
 

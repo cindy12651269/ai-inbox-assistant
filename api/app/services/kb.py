@@ -19,6 +19,7 @@ from app.db.models import KbChunk, KbDocument
 from app.domain.ids import is_valid_org_id
 from app.domain.kb import check_source, content_hash, has_room, prepare_chunks
 from app.llm.embeddings import Embedder
+from app.retrieval.base import ModelCall
 
 EMBED_BATCH = 32
 ACTOR = "system:kb"
@@ -47,6 +48,28 @@ class IngestResult:
     document_id: uuid.UUID
     outcome: str  # "created", "replaced" or "unchanged"
     chunks: int
+
+
+def audit_query(session: Session, *, org_id: str, actor: str, call: ModelCall) -> None:
+    """The model call of one search, as triage records it, without the question. Commits."""
+    record(
+        session,
+        actor=actor,
+        action="embedding.call",
+        entity=f"org:{org_id}",
+        model=call.model,
+        tokens=call.tokens,
+        cost_usd=call.cost_usd,
+        latency_ms=call.latency_ms,
+        refs={
+            "org_id": org_id,
+            "purpose": "query",
+            "inputs": 1,
+            "valid": call.error is None,
+            **({"error": call.error} if call.error else {}),
+        },
+    )
+    session.commit()
 
 
 def _check_org(org_id: str) -> None:

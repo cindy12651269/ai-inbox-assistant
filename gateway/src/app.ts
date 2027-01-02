@@ -55,7 +55,7 @@ export function createApp(config: Config, options: Options = {}): Express {
   });
 
   // Compressed bodies are refused (415): what is verified must be what arrived.
-  const readRaw = express.raw({ type: () => true, limit: MAX_BODY_BYTES, inflate: false });
+  const readRaw = (limit = MAX_BODY_BYTES) => express.raw({ type: () => true, limit, inflate: false });
 
   const admit = (name: string): RequestHandler => (request, response, next) => {
     response.locals["provider"] = name;
@@ -98,7 +98,8 @@ export function createApp(config: Config, options: Options = {}): Express {
 
   // A provider that is off has no route, so it answers 404 like any unknown path.
   for (const enabled of config.providers) {
-    app.all(enabled.provider.route, admit(enabled.provider.name), readRaw, relay(enabled));
+    const { route, name, maxBodyBytes } = enabled.provider;
+    app.all(route, admit(name), readRaw(maxBodyBytes), relay(enabled));
   }
 
   app.use((_request, response) => {

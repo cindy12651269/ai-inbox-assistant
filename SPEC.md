@@ -82,7 +82,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 
 ## Stage 3 — Voice, SMS, WhatsApp
 
-- [ ] 3.1 Voice agent on free credits (Vapi or Retell) or Twilio trial; OpenAI Realtime optional, only with a spending cap; tools: KB search, create task, human handoff (#36) · **v2**
+- [x] 3.1 Voice agent on free credits (Vapi or Retell) or Twilio trial; OpenAI Realtime optional, only with a spending cap; tools: KB search, create task, human handoff (#36) · **v2**
 - [ ] 3.2 Call summary + transcript → inbox review flow (#37) · **v2**
 - [ ] 3.3 Twilio two-way SMS (trial, verified numbers); STOP opts out everywhere (#38) · **v2**
 - [ ] 3.4 WhatsApp Cloud API (test number); same memory, KB and review flow (#39) · **v2**

@@ -1,4 +1,5 @@
 // The one table of providers. A new one is a verifier and a row here (see README.md).
+import { MAX_CALL_BYTES } from "./limits.ts";
 import { form } from "./verifiers/form.ts";
 import { quickbooks } from "./verifiers/quickbooks.ts";
 import { stripe } from "./verifiers/stripe.ts";
@@ -16,6 +17,8 @@ export interface Provider {
   publicUrlSetting?: string;
   /** A fixed path of the API, or the name of the setting that gives it. */
   upstream: { path: string } | { setting: string };
+  /** If its requests may be larger than the usual limit. */
+  maxBodyBytes?: number;
 }
 
 export const PROVIDERS: readonly Provider[] = [
@@ -26,7 +29,7 @@ export const PROVIDERS: readonly Provider[] = [
     secretSetting: "STRIPE_WEBHOOK_SECRET",
     upstream: { path: "/billing/webhook" },
   },
-  // The API has no endpoint for these yet: each is off until its own issue adds one.
+  // Each of these is off until it is set up. The API has endpoints for forms and Vapi only.
   {
     name: "form",
     route: "/webhooks/form",
@@ -48,6 +51,7 @@ export const PROVIDERS: readonly Provider[] = [
     verifier: vapi,
     secretSetting: "GATEWAY_VAPI_SECRET",
     upstream: { setting: "GATEWAY_VAPI_UPSTREAM_PATH" },
+    maxBodyBytes: MAX_CALL_BYTES,
   },
   {
     name: "quickbooks",

@@ -46,6 +46,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0045](decisions/0045-faster-ci.md) | Faster CI: one migrated database that tests copy, and tests shared among parallel jobs |
 | [0046](decisions/0046-crm-sync.md) | The CRM hears of approved replies, through an outbox, without their text |
 | [0047](decisions/0047-member-notices.md) | Emails to our own members go through Resend, never to a contact |
+| [0049](decisions/0049-voice-agent.md) | A voice agent with three tools, for a caller nobody knows |
 
 ## How tracking works
 

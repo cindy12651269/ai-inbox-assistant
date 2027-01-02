@@ -29,6 +29,7 @@ from app.api.orgs import router as orgs_router
 from app.api.screen import router as screen_router
 from app.api.tasks import router as tasks_router
 from app.api.usage import router as usage_router
+from app.api.voice import router as voice_router
 from app.config import Settings
 from app.db.role_check import require_safe_role
 
@@ -96,6 +97,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.include_router(screen_router)
         app.include_router(tasks_router)
         app.include_router(usage_router)
+        app.include_router(voice_router)
     app.exception_handler(RequestValidationError)(invalid_request)
     app.get("/health")(health)
     return app

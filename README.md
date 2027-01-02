@@ -239,8 +239,8 @@ LLM_PROVIDER=ollama OLLAMA_MODEL=none OLLAMA_BASE_URL=http://127.0.0.1:9 python 
 ### Webhook gateway (task 2.16)
 
 A small Express service in [`gateway/`](gateway/README.md) checks webhook signatures and forwards the same bytes to
-the API, which keeps its own check. Stripe is wired up; the verifiers for forms, Twilio, Vapi and QuickBooks stay off
-until the API has endpoints for them. It runs locally and in CI, not in the public demo
+the API, which keeps its own check. Stripe, web forms and Vapi have endpoints in the API; the verifiers for Twilio and
+QuickBooks stay off until they do. It runs locally and in CI, not in the public demo
 ([ADR 0031](docs/decisions/0031-webhook-gateway.md)).
 
 ### MCP server (task 2.17)
@@ -318,6 +318,24 @@ interaction and the open tasks, never the text of a message. HubSpot is built; S
 implementation of `CRMProvider`. Setup and a hand test with a free account:
 [deploy.md](docs/deploy.md#sync-approved-replies-to-hubspot), design: [ADR 0046](docs/decisions/0046-crm-sync.md).
 Not in the public demo.
+
+### Voice agent (task 3.1)
+
+```mermaid
+flowchart LR
+    CALLER(["Caller<br/>anonymous"]) <-->|speech| VAPI["Vapi<br/>phone, speech, model"]
+    VAPI -->|"signed tool call"| GW["Webhook gateway<br/>checks the signature"]
+    GW --> API["FastAPI backend<br/>checks it again"]
+    API --> KB[("Knowledge base")]
+    API --> TASKS[("Tasks: to-do, callback")]
+    API --> AUDIT[("Audit log<br/>no words, no numbers")]
+    TASKS --> PERSON(["A person calls back"])
+```
+
+A caller gets answers from the knowledge base, can leave a task, and can ask for a person, who calls back. The agent
+says that it is an AI. It cannot read messages or contacts, and cannot send or approve anything. Setup and a test call
+in the browser: [deploy.md](docs/deploy.md#voice-agent-vapi), design:
+[ADR 0049](docs/decisions/0049-voice-agent.md). Not in the public demo, and not yet tried with a real call.
 
 ### Knowledge base (task 1.7)
 
@@ -422,7 +440,7 @@ Tests never call Google: they use `FakeMailProvider` and a stubbed Gmail service
 
 ## Roadmap (v2, deferred)
 
-Not built yet: deploying the web app (it runs locally), live payments, SMS, WhatsApp and voice, a mobile app, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
+Not built yet: deploying the web app (it runs locally), live payments, SMS and WhatsApp, call summaries in the inbox, a mobile app, other mail providers and CRM or accounting sync. Plan and history: [`SPEC.md`](SPEC.md) and [`docs/`](docs/README.md).
 
 ## Project tracking
 

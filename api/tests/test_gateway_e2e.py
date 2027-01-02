@@ -1,6 +1,6 @@
 """Through the webhook gateway to the real API (task 2.16, ADR 0031): a signed Stripe event is
-accepted there, a forged one never arrives. A signed web form
-(task 2.7) is stored. Both listen on loopback; Stripe is a stand-in.
+accepted there, a forged one never arrives. A signed web form (task 2.7) is stored, and a signed tool
+call of the voice agent (task 3.1) is answered. Both listen on loopback; Stripe is a stand-in.
 
 Needs `npm run build` in gateway/. Skipped without it, unless REQUIRE_GATEWAY=1 (CI's gateway job).
 """
@@ -25,8 +25,8 @@ import uvicorn
 from sqlalchemy import select
 
 from app.api.billing import get_payments
-from app.api.deps import get_clock
-from app.db.models import Member, Message, StripeEvent
+from app.api.deps import get_clock, get_knowledge_base
+from app.db.models import Member, Message, StripeEvent, Task
 from app.db.org import bind_org
 from app.domain import form
 from tests.factories import ORG
@@ -36,6 +36,7 @@ from tests.test_billing_api import ENV, SECRET, Gateway
 SERVER = Path(__file__).parents[2] / "gateway" / "dist" / "server.js"
 LOOPBACK = "127.0.0.1"
 FORM_SECRET = "made-up-form-secret-for-tests-only-0000"
+VAPI_SECRET = "made-up-voice-secret-for-tests-only-0000"
 
 
 @pytest.fixture(autouse=True)
@@ -173,3 +174,34 @@ def test_a_signed_form_passes_and_is_stored(app_db):
     with owner() as s:
         bind_org(s, ORG)
         assert [m.body for m in s.scalars(select(Message))] == ["訂單 é"]
+
+
+def test_a_signed_tool_call_passes_and_makes_a_task(app_db):
+    factory, owner = app_db
+    add_test_members(owner.kw["bind"])
+    client = client_for(factory, Keys(), GATEWAY_VAPI_SECRET=VAPI_SECRET, VOICE_ORG_ID=ORG)
+    client.app.dependency_overrides[get_clock] = lambda: lambda: datetime.now(UTC)
+    client.app.dependency_overrides[get_knowledge_base] = lambda: None
+    env = {"GATEWAY_VAPI_SECRET": VAPI_SECRET, "GATEWAY_VAPI_UPSTREAM_PATH": "/voice/vapi"}
+    call = {"id": "t1", "type": "function", "function": {"name": "create_task", "arguments": {"title": "é"}}}
+    message = {"type": "tool-calls", "call": {"id": "c1"}, "toolCallList": [call]}
+    payload = json.dumps({"message": message}, ensure_ascii=False).encode()
+    with _behind_the_gateway(client.app, env) as (base, arrived):
+
+        def post(secret: str) -> httpx.Response:
+            timestamp = str(int(time.time() * 1000))
+            headers = {
+                "X-Timestamp": timestamp,
+                "X-Signature": form.signed(secret, timestamp, payload),
+                "Content-Type": "application/json",
+            }
+            return httpx.post(f"{base}/webhooks/vapi", content=payload, headers=headers, trust_env=False)
+
+        assert post("x" * 40).status_code == 400
+        assert arrived == []
+        accepted = post(VAPI_SECRET)
+        assert accepted.status_code == 200 and "result" in accepted.json()["results"][0]
+        assert arrived == ["/voice/vapi"]
+    with owner() as s:
+        bind_org(s, ORG)
+        assert len(list(s.scalars(select(Task)))) == 1

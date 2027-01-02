@@ -49,7 +49,7 @@ def _cancel_reason(value: Any) -> bool:
 
 _KINDS: dict[Callable[[Any], bool], str] = {
     _word: "from_status to_status status draft_status category urgency outcome result step stage "
-    "dispatched_by provider via kind type",
+    "dispatched_by provider via kind type tool",
     _words: "flags guardrail_flags new_flags",
     _count: (
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
@@ -59,7 +59,7 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "http_status extraction_version queued steps_done"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued on "
-    "address_changed crm_queued",
+    "address_changed crm_queued cost_known",
     _reason_code: "reason_code",
     _error_code: "error_code",
     _cancel_reason: "cancel_reason",
@@ -141,6 +141,9 @@ _ALLOWED: dict[str, str] = {
     "memory.create": _MEMORY,
     "memory.update": "old_length new_length version",
     "memory.delete": "version",
+    "voice.tool_started": "tool",
+    "voice.tool_call": "tool outcome",
+    "voice.call_ended": "outcome seconds cost_known",
     "task.create": f"{_TASK} status title_length",
     "task.update": f"{_TASK} status from_status version",
     "notify.sent": _TASK,
