@@ -8,7 +8,8 @@ Supabase test user as the owner of the org `local`, loads the synthetic inbox an
 `inbox_app`, with fake mail and the offline baseline models. Data is kept between runs; `--reset` drops
 `inbox_web` and nothing else.
 
-The three STRIPE_* variables are passed to the API if your shell has them (docs/deploy.md).
+The three STRIPE_* variables, and the three for notices by email, are passed to the API if your shell
+has them (docs/deploy.md).
 
 It asks for the project URL and the user's UID, never for a password. Nothing is printed or saved
 that would let anyone sign in: the database role gets a new random password on every start.
@@ -37,6 +38,8 @@ DATABASE, APP_ROLE, ORG, ORG_NAME = "inbox_web", "inbox_app", "local", "Local te
 KEPT_ENV = ("PATH", "HOME", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "NO_PROXY")
 # Test-mode billing, from your shell, for the API only; Settings refuses a live key.
 STRIPE_ENV = ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_PRO")
+# Notices by email: the API only queues them, a worker with --send-notices sends them.
+NOTICE_ENV = ("RESEND_API_KEY", "NOTICE_FROM", "DIGEST_HOUR_UTC")
 WEB_URL = "http://localhost:3000"
 OFFLINE = {"MAIL_PROVIDER": "fake", "LLM_PROVIDER": "baseline", "EMBEDDING_PROVIDER": "baseline"}
 
@@ -126,7 +129,7 @@ def prepare(
         "DATABASE_URL": server.url(APP_ROLE, password, database),
         "SUPABASE_URL": supabase_url,
         "APP_BASE_URL": WEB_URL,
-        **{name: os.environ[name] for name in STRIPE_ENV if name in os.environ},
+        **{name: os.environ[name] for name in (*STRIPE_ENV, *NOTICE_ENV) if name in os.environ},
     }
 
 

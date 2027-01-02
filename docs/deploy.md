@@ -250,7 +250,7 @@ read -rs STRIPE_API_KEY && export STRIPE_API_KEY
 ```
 
 ```sh
-stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:8000/billing/webhook
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to localhost:8000/billing/webhook
 ```
 
 It prints a webhook signing secret (`whsec_…`). Leave it running.
@@ -417,6 +417,59 @@ The script only reads from Microsoft. It never sends or approves, and prints no 
 | `FORM_ORG_ID` | with `GATEWAY_FORM_SECRET` | The org that gets the messages; it must have its `orgs` row |
 
 Set both or neither: **the API does not start with only one**, so an `.env` that gave the gateway a `GATEWAY_FORM_SECRET` now needs `FORM_ORG_ID` too. To send forms through the gateway, set `GATEWAY_FORM_UPSTREAM_PATH=/intake/form` ([signing example](../gateway/README.md)).
+
+## Email to members (Resend)
+
+Sign-in links, invoice notices and the daily digest ([ADR 0045](decisions/0045-member-notices.md)). Not in the public demo. These steps have not been run yet, and menu names may differ. Parts B and C do not need each other.
+
+### A. Resend
+
+1. Make a free account at <https://resend.com>: 100 emails per UTC day and 3,000 a month, for sign-in links and notices together.
+2. **Domains → Add domain**: a domain you own, and its DNS records. Leave **open and click tracking off**. Without a domain you can only send from `onboarding@resend.dev`, and only to the address of your Resend account: enough to try it alone.
+3. **API Keys**: make **two keys with sending access only**, one for Supabase and one for the worker, so that either can be revoked alone. Never put one in a file that is committed.
+
+### B. Sign-in by an emailed link (Supabase)
+
+Keep "Allow new users to sign up" **off** and Confirm email **on**.
+
+1. Supabase → Authentication → Emails → **SMTP Settings**: turn on custom SMTP. Host `smtp.resend.com`, port `465`, user `resend`, password: the first key. Sender: an address of your domain, and the name `AI Inbox`.
+2. Authentication → **Rate Limits**: custom SMTP starts at 30 emails an hour. That many could use up Resend's 100 a day; lower it to 10.
+3. Authentication → Emails → Templates → **Magic link**: subject `Sign in to AI Inbox`, and as the body all of [`docs/email/magic-link.html`](email/magic-link.html). Leave `{{ .ConfirmationURL }}` as it is.
+4. Authentication → **URL Configuration** → Redirect URLs: exactly `http://localhost:3000/auth/callback` (the same one as for Microsoft). If it is missing, Supabase sends people to the Site URL and the link does not sign in.
+5. In `web/.env.local`: `EMAIL_LINK_SIGN_IN=true` and `APP_ORIGIN=http://localhost:3000`. Restart the web app and open it at that same address.
+6. Try it: **Email me a link** with your test user's address signs in, in the same browser, once. Then try an address with no account: the same sentence, no email, and **no new user under Authentication → Users**.
+
+If no email comes, the web server's output has a line `sign-in link: Supabase answered …`, and Supabase's auth log has the reason.
+
+### C. Invoice notices and the daily digest
+
+| Setting | Meaning |
+|---|---|
+| `RESEND_API_KEY` | The second key, `re_…` |
+| `NOTICE_FROM` | `AI Inbox <notices@your-domain>`, or an address alone |
+| `DIGEST_HOUR_UTC` | `0` to `23`: the UTC hour in which the digest is sent |
+| `APP_BASE_URL` | Where the web app is, for the links in the emails |
+
+Set all of them or none of the first three: **nothing starts with only some**.
+
+1. Run the migrations (`0021`).
+2. Give the settings to the API and the worker, and restart them. Without them the API queues nothing.
+3. In Stripe (test mode), let the webhook also send `invoice.paid` and `invoice.payment_failed`. The `stripe listen` line above has them.
+4. Start the worker with the flag: `python -m app.cli.worker --org ORG --send-notices`. It must run during the digest hour, or there is no digest that day.
+5. Sign in, open **Notices** and turn on what you want. All are off at first.
+
+To stop all notices, run the worker without the flag. Pausing the org does not stop them. A downgrade below `0021` drops every member's setting and what is still waiting.
+
+### Before sign-ups may open
+
+Sign-ups stay closed for now. Before you open them, check that:
+
+- **Confirm email is on,** and sign-in with an unverified email is not allowed. Otherwise someone can sign up with another person's address and have a digest sent to it. The [billing test](#billing-and-sign-up-by-hand-local-only) turns it off for a while: turn no notice on during it, and turn it back on.
+- Supabase's captcha is on for sign-in and sign-up, so that nobody can use up the day's emails.
+- The domain is verified at Resend, with SPF, DKIM and DMARC, and tracking is off.
+- The daily limits fit the number of users; the free plan is for testing.
+- An unknown address on the sign-in page still makes no user.
+- The Redirect URLs hold only your own exact callback addresses.
 
 ## Push validated extractions to a webhook
 

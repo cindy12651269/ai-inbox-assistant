@@ -156,7 +156,9 @@ async def webhook(
     if event.livemode:
         raise HTTPException(400, "only test-mode events are accepted")
     try:
-        result = await run_in_threadpool(billing.handle_event, session, payments, event, clock)
+        result = await run_in_threadpool(
+            billing.handle_event, session, payments, event, clock, notices=settings.notices is not None
+        )
     except GatewayError:
         raise HTTPException(502, UNREACHABLE) from None
     return {"result": result}

@@ -44,6 +44,8 @@ TABLES = {
     "org_automation",
     "send_workers",
     "extraction_deliveries",
+    "notice_settings",
+    "notices",
 }
 
 
@@ -572,4 +574,42 @@ def test_0020_up_and_down_keep_the_extractions(tmp_path):
     assert _schema(engine) == before
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM extractions")).scalar_one() == 1
+    engine.dispose()
+
+
+def test_0021_up_and_down_keep_the_members(tmp_path):
+    cfg = _config(f"sqlite:///{tmp_path / 'n.db'}")
+    command.upgrade(cfg, "0020")
+    engine = create_engine(f"sqlite:///{tmp_path / 'n.db'}")
+    before, user = _schema(engine), uuid.uuid4().hex
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO orgs VALUES ('acme', 'Acme', '2027-01-01')"))
+        conn.execute(text("INSERT INTO members VALUES (:u, 'acme', 'owner', '2027-01-01')"), {"u": user})
+    command.upgrade(cfg, "0021")
+    setting = "INSERT INTO notice_settings VALUES (:u, 'acme', :email, :invoice, :digest, '2027-01-01')"
+    notice = (
+        "INSERT INTO notices (id, org_id, user_id, type, dedupe_key, state, attempts, next_attempt_at,"
+        " expires_at, claimed_at, version, created_at) VALUES (:i, 'acme', :u, :type, 'k', :state, 0,"
+        " '2027-01-01', '2027-01-02', :claimed, 1, '2027-01-01')"
+    )
+    good = {"u": user, "type": "digest", "state": "pending", "claimed": None}
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT count(*) FROM notice_settings")).scalar_one() == 0  # all off
+        conn.execute(text(notice), {**good, "i": uuid.uuid4().hex})
+    bad = [
+        (notice, good),  # the same key twice
+        *((notice, {**good, "u": uuid.uuid4().hex, **c}) for c in ({"state": "sending"}, {"type": "reply"})),
+        *((notice, {**good, "u": uuid.uuid4().hex, **c}) for c in ({"state": "lost"}, {"claimed": "2027"})),
+        (setting, {"u": user, "email": None, "invoice": True, "digest": False}),
+        (setting, {"u": user, "email": "a@example.com", "invoice": False, "digest": False}),
+    ]
+    for statement, values in bad:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(statement), {**values, "i": uuid.uuid4().hex})
+    with engine.begin() as conn:
+        conn.execute(text(setting), {"u": user, "email": "a@example.com", "invoice": True, "digest": False})
+    command.downgrade(cfg, "0020")
+    assert _schema(engine) == before
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM members")).scalar_one() == 1
     engine.dispose()

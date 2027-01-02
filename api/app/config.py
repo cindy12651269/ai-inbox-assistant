@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from app.domain.extraction_push import signing_key, webhook_host
 from app.domain.ids import is_valid_org_id
+from app.domain.notices import is_sender
 from app.domain.notify import valid_base_url, valid_webhook_url
 
 # One LLM call never needs more than an hour; a bigger value is a typo (and would overflow the claim
@@ -51,6 +52,16 @@ class ExtractionWebhook:
     secret: str = field(repr=False)
     org_id: str
     host: str
+
+
+@dataclass(frozen=True)
+class NoticeSettings:
+    """Emails to our own members through Resend (ADR 0045). The key is a SECRET."""
+
+    api_key: str = field(repr=False)
+    sender: str = field(repr=False)
+    digest_hour: int  # UTC
+    base_url: str  # of the web app, for the links
 
 
 @dataclass(frozen=True)
@@ -98,6 +109,8 @@ class Settings:
     form_org_id: str | None = None
     # The customer's webhook for validated extractions (ADR 0042). None in the public demo.
     extraction_webhook: ExtractionWebhook | None = None
+    # Invoice notices and the daily digest for members. None in the public demo.
+    notices: NoticeSettings | None = None
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -138,6 +151,7 @@ class Settings:
         form_secret, form_org_id = _form(env)
         app_env = (_env(env, "APP_ENV") or "development").lower()
         extraction_webhook = _extraction_webhook(env, production=app_env == "production")
+        notices = _notices(env)
         mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
@@ -178,6 +192,7 @@ class Settings:
             form_secret=form_secret,
             form_org_id=form_org_id,
             extraction_webhook=None if demo_mode else extraction_webhook,
+            notices=None if demo_mode else notices,
             demo_mode=demo_mode,
             demo_secret=secret,
             demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
@@ -322,6 +337,25 @@ def _extraction_webhook(env: dict[str, str], *, production: bool) -> ExtractionW
     if not is_valid_org_id(org_id):
         raise ValueError("EXTRACTION_WEBHOOK_ORG_ID must be a lowercase slug or a UUID")
     return ExtractionWebhook(url=url, secret=secret, org_id=org_id, host=host)
+
+
+_NOTICES = ("RESEND_API_KEY", "NOTICE_FROM", "DIGEST_HOUR_UTC")
+
+
+def _notices(env: dict[str, str]) -> NoticeSettings | None:
+    """All three and APP_BASE_URL, or none of the three. An error names a setting, never its value."""
+    key, sender, hour = (_env(env, name) for name in _NOTICES)
+    if key is None and sender is None and hour is None:
+        return None
+    if missing := [name for name in (*_NOTICES, "APP_BASE_URL") if not _env(env, name)]:
+        raise ValueError(f"the email notice settings are incomplete: set {', '.join(missing)}")
+    if not key.startswith("re_") or not key.isascii() or not key.isprintable() or " " in key:
+        raise ValueError("RESEND_API_KEY must be a Resend API key (re_...)")
+    if not is_sender(sender):
+        raise ValueError("NOTICE_FROM must be an address, or a name and an address in <>")
+    if not (hour.isascii() and hour.isdigit() and int(hour) <= 23):
+        raise ValueError("DIGEST_HOUR_UTC must be a whole hour from 0 to 23")
+    return NoticeSettings(api_key=key, sender=sender, digest_hour=int(hour), base_url=_base_url(env))
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:

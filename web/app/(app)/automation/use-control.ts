@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import type { ControlResult } from "@/app/(app)/automation/actions";
+import type { ControlResult } from "@/lib/control";
 
 /** The state a control shows, and one change to it at a time. What came of it is put in a status line
  * that takes the focus, because the button that was pressed may be gone. */

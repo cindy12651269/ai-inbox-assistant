@@ -38,9 +38,15 @@ export function microsoftSignInOn(env: Record<string, string | undefined> = proc
   return env.MICROSOFT_SIGN_IN?.trim().toLowerCase() === "true";
 }
 
+/** "Email me a link" on the sign-in page (ADR 0045). Off unless asked for: Supabase must be able to
+ * send the email first. */
+export function emailLinkOn(env: Record<string, string | undefined> = process.env) {
+  return env.EMAIL_LINK_SIGN_IN?.trim().toLowerCase() === "true";
+}
+
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
-/** This site's own address, for the way back from Microsoft. From the setting only, never from the
+/** This site's own address, for the way back from Microsoft or an emailed link. From the setting only, never from the
  * request's `Host` header. */
 export function appOrigin(env: Record<string, string | undefined> = process.env): string {
   const value = env.APP_ORIGIN?.trim();

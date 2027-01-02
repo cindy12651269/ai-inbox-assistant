@@ -2,6 +2,8 @@
 
 Date: 2026-12-30 · Status: accepted (plan approved by Cindy), built against a stand-in, not run against Microsoft (task 2.18b, #34)
 
+- **Amended by:** [ADR 0045](0045-member-notices.md) (the callback also serves sign-in by an emailed link)
+
 ## Context
 
 Reviewers sign in with Supabase email and password, sign-ups off (ADR 0025, 0026). 2.18b adds Microsoft through Supabase's Azure provider. Microsoft can hand an app an email address the user does not own.

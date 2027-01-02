@@ -28,7 +28,10 @@ from app.db.models import (  # noqa: E402
     ContactMemory,
     Extraction,
     ExtractionDelivery,
+    Member,
     Message,
+    Notice,
+    NoticeSetting,
     Org,
     OrgAutomation,
     SendWorker,
@@ -64,6 +67,8 @@ NEVER_DELETED = {
     "org_automation",
     "send_workers",
     "extraction_deliveries",
+    "notice_settings",
+    "notices",
 }
 
 
@@ -87,9 +92,29 @@ def _seed(owner) -> None:
             )
             session.flush()
             message = session.scalars(select(Message.id).where(Message.org_id == org)).first()
+            user = uuid.uuid4()
+            session.add(Member(user_id=user, org_id=org, role="owner"))
+            session.flush()
             extraction = session.scalars(select(Extraction.id).where(Extraction.org_id == org)).first()
             session.add_all(
                 [
+                    NoticeSetting(
+                        user_id=user,
+                        org_id=org,
+                        email=f"owner@{org}.example.com",
+                        invoice=True,
+                        digest=False,
+                        updated_at=NOW,
+                    ),
+                    Notice(
+                        org_id=org,
+                        user_id=user,
+                        type="digest",
+                        dedupe_key="digest:2026-12-09",
+                        state="pending",
+                        next_attempt_at=NOW,
+                        expires_at=NOW,
+                    ),
                     ExtractionDelivery(
                         org_id=org,
                         extraction_id=extraction,
@@ -163,7 +188,7 @@ INSERT = "INSERT INTO {t} SELECT * FROM jsonb_populate_record(NULL::{t}, CAST(:r
 
 @needs_postgres
 def test_the_org_tables_are_the_ones_expected():
-    assert len(ORG_TABLES) == 18 and "audit_log" in ORG_TABLES
+    assert len(ORG_TABLES) == 20 and "audit_log" in ORG_TABLES
 
 
 @needs_postgres

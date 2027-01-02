@@ -260,6 +260,7 @@ def test_a_malformed_body_is_answered_only_after_the_token(engine, body):
         "extractions",
         "kb",
         "memories",
+        "notices",
         "orgs",
         "tasks",
     }

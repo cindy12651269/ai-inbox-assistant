@@ -29,7 +29,9 @@ from app.domain.billing import (
     period_of,
 )
 from app.domain.ids import is_valid_org_id
+from app.domain.notices import NoticeType
 from app.payments.base import PaymentGateway, WebhookEvent
+from app.services.notices import queue_invoice_notices
 from app.services.review import utc
 
 log = logging.getLogger(__name__)
@@ -42,6 +44,11 @@ HANDLED_EVENTS = frozenset(
         "customer.subscription.deleted",
     }
 )
+# Only for the notice to owners: the plan itself follows the subscription events.
+INVOICE_EVENTS = {
+    "invoice.paid": NoticeType.INVOICE_PAID,
+    "invoice.payment_failed": NoticeType.INVOICE_FAILED,
+}
 APPLIED, DUPLICATE, IGNORED = "applied", "duplicate", "ignored"
 
 # The first key of a two-key advisory lock: not the knowledge base's, nor the demo's one-key lock.
@@ -233,18 +240,25 @@ def _store_session(session: Session, org_id: str, previous: str | None, new: str
 
 
 def handle_event(
-    session: Session, gateway: PaymentGateway, event: WebhookEvent, now: Callable[[], datetime]
+    session: Session,
+    gateway: PaymentGateway,
+    event: WebhookEvent,
+    now: Callable[[], datetime],
+    *,
+    notices: bool = False,
 ) -> str:
     """Apply a verified test-mode event: APPLIED, DUPLICATE or IGNORED. The state comes from a new
     fetch, not from the event, whose order Stripe does not promise. An event is stored as handled
-    only with its effect, so a failure (GatewayError, or the database's) is retried by Stripe."""
+    only with its effect, so a failure (GatewayError, or the database's) is retried by Stripe.
+    An invoice event changes no state and only queues emails, if `notices` says they are set up."""
 
     def ignored() -> str:
         session.rollback()
         log.warning("stripe event ignored: %s %s", event.id, event.type)
         return IGNORED
 
-    if event.type not in HANDLED_EVENTS:
+    notice = INVOICE_EVENTS.get(event.type) if notices else None
+    if event.type not in HANDLED_EVENTS and notice is None:
         return IGNORED
     org_id, customer = event.org_id, event.customer_id
     if not (org_id and is_valid_org_id(org_id) and customer and event.subscription_id):
@@ -257,17 +271,15 @@ def handle_event(
         session.rollback()
         return DUPLICATE
     session.rollback()
+    if notice is not None:
+        return _invoice(session, event, org_id, notice, now()) if event.invoice_id else ignored()
 
     retrieved_at = now()  # before the fetch: a slow old answer must not look newer
     state = gateway.get_subscription(event.subscription_id)
     if state.customer_id != customer or state.livemode:
         return ignored()
 
-    try:
-        session.add(StripeEvent(event_id=event.id, org_id=org_id, type=event.type))
-        session.flush()
-    except IntegrityError:
-        session.rollback()
+    if not _first_time(session, event, org_id):
         return DUPLICATE
     row = session.get(Subscription, org_id, with_for_update=True, populate_existing=True)
     newer = row.retrieved_at is None or retrieved_at > utc(row.retrieved_at)
@@ -289,5 +301,33 @@ def handle_event(
         status=state.status[:32],
         applied=applied,
     )
+    session.commit()
+    return APPLIED
+
+
+def _first_time(session: Session, event: WebhookEvent, org_id: str) -> bool:
+    """Store the event in this transaction. False, and rolled back: another request was first."""
+    try:
+        session.add(StripeEvent(event_id=event.id, org_id=org_id, type=event.type))
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        return False
+    return True
+
+
+def _invoice(session: Session, event: WebhookEvent, org_id: str, notice: NoticeType, at: datetime) -> str:
+    if not _first_time(session, event, org_id):
+        return DUPLICATE
+    queued = queue_invoice_notices(
+        session,
+        org_id=org_id,
+        notice=notice,
+        invoice_id=event.invoice_id,
+        attempt=event.payment_attempt,
+        now=at,
+    )
+    status = "paid" if notice is NoticeType.INVOICE_PAID else "failed"
+    _billing_record(session, org_id, ACTOR, "billing.invoice", type=event.type, status=status, queued=queued)
     session.commit()
     return APPLIED
