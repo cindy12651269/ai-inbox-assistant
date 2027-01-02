@@ -7,6 +7,7 @@ import {
   type ExtractionDecision,
   type ExtractionResult,
 } from "@/app/(app)/extractions/[id]/actions";
+import { DeliveryPanel } from "@/app/(app)/extractions/[id]/delivery";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -132,6 +133,8 @@ export function Review({ initial }: { initial: ExtractionDetail }) {
           </a>
         )}
       </p>
+
+      <DeliveryPanel extraction={extraction} onExtraction={setExtraction} />
 
       <section>
         <h2 className="font-semibold">Validation issues</h2>

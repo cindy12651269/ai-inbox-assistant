@@ -43,6 +43,7 @@ TABLES = {
     "triage_steps",
     "org_automation",
     "send_workers",
+    "extraction_deliveries",
 }
 
 
@@ -525,4 +526,50 @@ def test_0018_downgrade_refuses_while_something_is_stopped(tmp_path, change, und
     assert "org_automation" not in _schema(engine) and "revoked" not in _schema(engine)["contacts"]
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM contacts")).scalar_one() == 1
+    engine.dispose()
+
+
+def test_0020_up_and_down_keep_the_extractions(tmp_path):
+    cfg, engine = _config(f"sqlite:///{tmp_path / 'w.db'}"), None
+    command.upgrade(cfg, "0019")
+    engine = create_engine(f"sqlite:///{tmp_path / 'w.db'}")
+    before, org = _schema(engine), "acme"
+    document, extraction = uuid.uuid4().hex, uuid.uuid4().hex
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO documents VALUES (:d, :o, 's', 'application/pdf', 1, x'00', '2027-01-01')"),
+            {"d": document, "o": org},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO extractions (id, org_id, document_id, status, doc_type, fields, original_fields,"
+                " issues, ocr_engine, version, created_at)"
+                " VALUES (:x, :o, :d, 'validated', 'invoice', '[]', '[]', '[]', 'f', 1, '2027-01-01')"
+            ),
+            {"x": extraction, "o": org, "d": document},
+        )
+    command.upgrade(cfg, "0020")
+    insert = (
+        "INSERT INTO extraction_deliveries (id, org_id, extraction_id, extraction_version, extraction_status,"
+        " state, attempts, next_attempt_at, claimed_at, version, created_at)"
+        " VALUES (:i, :o, :x, :v, :status, :state, 0, '2027-01-01', :claimed, 1, '2027-01-01')"
+    )
+    good = {"o": org, "x": extraction, "v": 1, "status": "validated", "state": "pending", "claimed": None}
+    with engine.begin() as conn:  # what was validated before is not queued
+        assert conn.execute(text("SELECT count(*) FROM extraction_deliveries")).scalar_one() == 0
+        conn.execute(text(insert), {**good, "i": uuid.uuid4().hex})
+    for bad in (
+        {},  # a second one for the same version
+        {"v": 2, "status": "needs_review"},
+        {"v": 2, "status": "rejected"},
+        {"v": 2, "state": "sending"},  # a claim without its time
+        {"v": 2, "claimed": "2027-01-01"},
+        {"v": 2, "state": "lost"},
+    ):
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(insert), {**good, **bad, "i": uuid.uuid4().hex})
+    command.downgrade(cfg, "0019")
+    assert _schema(engine) == before
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM extractions")).scalar_one() == 1
     engine.dispose()

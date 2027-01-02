@@ -50,7 +50,9 @@ def main(argv: list[str] | None = None) -> None:
     with factory() as session:
         bind_org(session, org_id)
         try:
-            result = extract_new(session, backend, org_id=org_id, cross_check_with=second)
+            result = extract_new(
+                session, backend, org_id=org_id, cross_check_with=second, push=settings.pushes(org_id)
+            )
         except OcrUnavailable as exc:
             sys.exit(f"error: {exc}")
     print(

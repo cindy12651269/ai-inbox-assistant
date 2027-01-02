@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.domain.extraction_push import signing_key, webhook_host
 from app.domain.ids import is_valid_org_id
 from app.domain.notify import valid_base_url, valid_webhook_url
 
@@ -40,6 +41,16 @@ class ImapSmtpSettings:
     smtp_user: str
     smtp_password: str = field(repr=False)
     smtp_from: str
+
+
+@dataclass(frozen=True)
+class ExtractionWebhook:
+    """Where one org's validated extractions go (ADR 0042). Only `host` may be shown."""
+
+    url: str = field(repr=False)
+    secret: str = field(repr=False)
+    org_id: str
+    host: str
 
 
 @dataclass(frozen=True)
@@ -85,6 +96,8 @@ class Settings:
     # from a request. Both or neither.
     form_secret: str | None = field(default=None, repr=False)
     form_org_id: str | None = None
+    # The customer's webhook for validated extractions (ADR 0042). None in the public demo.
+    extraction_webhook: ExtractionWebhook | None = None
     # How old a `sending` claim must be before reconcile may act on it (ADR 0007).
     send_lease_s: float = 600.0
     # How long the send layer waits for one provider call before recording send_unknown (ADR 0023).
@@ -123,6 +136,8 @@ class Settings:
         if demo_mode and len(secret or "") < MIN_SECRET_CHARS:
             raise ValueError(f"DEMO_MODE=true needs DEMO_SECRET of at least {MIN_SECRET_CHARS} characters")
         form_secret, form_org_id = _form(env)
+        app_env = (_env(env, "APP_ENV") or "development").lower()
+        extraction_webhook = _extraction_webhook(env, production=app_env == "production")
         mail_provider = _choice(env, "MAIL_PROVIDER", ("fake", "gmail", "imap", "outlook"), "fake")
         max_output = _positive_int(env, "LLM_MAX_OUTPUT_TOKENS", DEMO_MAX_OUTPUT_TOKENS if demo_mode else 0)
         return cls(
@@ -149,7 +164,7 @@ class Settings:
             tesseract_psm=_psm(env),
             embedding_provider=(_env(env, "EMBEDDING_PROVIDER") or "").lower() or None,
             ollama_embedding_model=_env(env, "OLLAMA_EMBEDDING_MODEL"),
-            app_env=(_env(env, "APP_ENV") or "development").lower(),
+            app_env=app_env,
             supabase_url=_supabase_url(env),
             mail_provider=mail_provider,
             imap_smtp=_imap_smtp(env, required=mail_provider == "imap"),
@@ -162,6 +177,7 @@ class Settings:
             or None,
             form_secret=form_secret,
             form_org_id=form_org_id,
+            extraction_webhook=None if demo_mode else extraction_webhook,
             demo_mode=demo_mode,
             demo_secret=secret,
             demo_daily_cap=_positive_int(env, "DEMO_DAILY_CAP", 25),
@@ -190,6 +206,10 @@ class Settings:
             f"Settings(llm_provider={self.llm_provider!r}, openai_api_key={openai_key!r}, "
             f"anthropic_api_key={anthropic_key!r}, ...)"
         )
+
+    def pushes(self, org_id: str) -> bool:
+        """Whether this org's validated extractions go to a webhook."""
+        return self.extraction_webhook is not None and self.extraction_webhook.org_id == org_id
 
     def require_database_url(self) -> str:
         if not self.database_url:
@@ -279,6 +299,29 @@ def _form(env: dict[str, str]) -> tuple[str | None, str | None]:
     if not is_valid_org_id(org_id):
         raise ValueError("FORM_ORG_ID must be a lowercase slug or a UUID")
     return secret, org_id
+
+
+_WEBHOOK = ("EXTRACTION_WEBHOOK_URL", "EXTRACTION_WEBHOOK_SECRET", "EXTRACTION_WEBHOOK_ORG_ID")
+
+
+def _extraction_webhook(env: dict[str, str], *, production: bool) -> ExtractionWebhook | None:
+    """All three or none. An error names a setting, never its value."""
+    url, secret, org_id = (_env(env, name) for name in _WEBHOOK)
+    if url is None and secret is None and org_id is None:
+        return None
+    if missing := [name for name in _WEBHOOK if not _env(env, name)]:
+        raise ValueError(f"the extraction webhook settings are incomplete: set {', '.join(missing)}")
+    try:
+        host = webhook_host(url, production=production)
+    except ValueError as exc:
+        raise ValueError(f"EXTRACTION_WEBHOOK_URL {exc}") from None
+    try:
+        signing_key(secret)
+    except ValueError as exc:
+        raise ValueError(f"EXTRACTION_WEBHOOK_SECRET {exc}") from None
+    if not is_valid_org_id(org_id):
+        raise ValueError("EXTRACTION_WEBHOOK_ORG_ID must be a lowercase slug or a UUID")
+    return ExtractionWebhook(url=url, secret=secret, org_id=org_id, host=host)
 
 
 def _choice(env: dict[str, str], name: str, allowed: tuple[str, ...], default: str) -> str:

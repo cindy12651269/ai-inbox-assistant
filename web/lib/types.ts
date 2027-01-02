@@ -113,6 +113,25 @@ export type ExtractionDetail = ExtractionSummary & {
   reviewed_at: string | null;
   rejection_reason: string | null;
   sources: { message_id: string; filename: string }[];
+  /** The newest version queued for the customer's webhook; null: none was. */
+  delivery: Delivery | null;
+};
+
+export type Delivery = {
+  id: string;
+  /** Of the delivery, not of the extraction. */
+  version: number;
+  extraction_version: number;
+  state: "pending" | "sending" | "delivered" | "failed" | "cancelled";
+  /** Since it was queued or sent again. */
+  attempts: number;
+  last_attempt_at: string | null;
+  next_attempt_at: string | null;
+  http_status: number | null;
+  error_code: string | null;
+  /** Never more of the address; null: no webhook is set up now. */
+  host: string | null;
+  may_send_again: boolean;
 };
 
 export type DraftDetail = {

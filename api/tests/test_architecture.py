@@ -45,6 +45,7 @@ NETWORK = {
         "notify/slack.py",  # to our own team, never to a contact
         "ocr/errors.py",
         "ocr/vision.py",
+        "push/client.py",  # to the customer's own system, never to a contact (ADR 0042)
     },
     "anthropic": {"llm/anthropic_provider.py"},
     "openai": {"llm/openai_provider.py", "llm/transient.py", "ocr/errors.py", "ocr/vision.py"},
@@ -240,6 +241,7 @@ BYPASSES = {
     "an adapter module": ("services/x.py", "from app import mail"),
     "HTTP in a service": ("services/x.py", "import httpx"),
     "HTTP in the notifier's package": ("notify/x.py", "from httpx import post"),
+    "HTTP next to the webhook client": ("push/x.py", "import httpx"),
     "urllib": ("cli/x.py", "from urllib import request"),
     "http.client": ("services/x.py", "from http.client import HTTPSConnection"),
     "a socket": ("services/x.py", "import socket"),
@@ -274,6 +276,26 @@ def test_each_bypass_is_caught(name):
 def test_ordinary_code_is_not_a_problem():
     source = "import json\nfrom app.send import service\ndef f(x):\n    return getattr(x, 'status', None)"
     assert outbound_problems("services/x.py", ast.parse(source)) == []
+
+
+def _names_used(tree: ast.AST) -> set[str]:
+    imported = {name.rsplit(".", 1)[-1] for name, _ in _imported_names(tree)}
+    return imported | {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+
+
+def test_the_extraction_webhook_reaches_no_message_draft_or_contact():
+    """It may post to one address, so what it can read is kept to extractions (ADR 0042)."""
+    trees = dict(_modules())
+    users = {rel for rel, t in trees.items() if any(_within(n, "app.push") for n, _ in _imported_names(t))}
+    assert users == {"cli/worker.py"}
+    barred = {"Message", "MessageAttachment", "DraftRecord", "Contact", "ContactMemory", "Document"}
+    for rel in (
+        "push/client.py",
+        "push/pusher.py",
+        "services/extraction_push.py",
+        "domain/extraction_push.py",
+    ):
+        assert _names_used(trees[rel]) & barred == set()
 
 
 OCR_LIBRARIES = ("pytesseract", "pdf2image", "PIL", "reportlab")

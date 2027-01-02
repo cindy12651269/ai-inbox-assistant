@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from app.domain.extraction_push import PushError
 from app.domain.send_reasons import SEND_REASONS
 
 _WORD = re.compile(r"[a-z][a-z0-9_]{0,39}")  # a status, category or flag, never free text
@@ -36,6 +37,10 @@ def _reason_code(value: Any) -> bool:
     return isinstance(value, str) and value in SEND_REASONS
 
 
+def _push_error(value: Any) -> bool:
+    return isinstance(value, str) and value in tuple(PushError)
+
+
 _KINDS: dict[Callable[[Any], bool], str] = {
     _word: "from_status to_status status draft_status category urgency outcome result step stage "
     "dispatched_by provider via",
@@ -44,10 +49,12 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "attempt attempts of version input_tokens output_tokens inputs chunks replaced_chunks pages "
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
         "updated created unchanged invalid kept_opted_out yes_revoked queued_ended "
-        "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds"
+        "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds "
+        "http_status extraction_version"
     ),
-    _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact",
+    _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued",
     _reason_code: "reason_code",
+    _push_error: "error_code",
 }
 _CHECKS = {key: check for check, keys in _KINDS.items() for key in keys.split()}
 
@@ -90,12 +97,16 @@ _ALLOWED: dict[str, str] = {
     "send.reconcile_fallback": "result candidates similar",
     "send.resolve": f"{_TRANSITION} attempt outcome",
     "send.deadline_exceeded": "attempt",
-    "extraction.create": "status pages",
-    "extraction.approve": _TRANSITION,
-    "extraction.correct": _TRANSITION,
+    "extraction.create": "status pages push_queued",
+    "extraction.approve": f"{_TRANSITION} push_queued",
+    "extraction.correct": f"{_TRANSITION} push_queued",
     "extraction.reject": _TRANSITION,
     "extraction.reopen": _TRANSITION,
     "extraction.repeated_failure": "from_status to_status failures",
+    "push.attempt": "extraction_version attempt outcome http_status error_code",
+    "push.failed": "extraction_version attempts",
+    "push.cancelled": "extraction_version attempts",
+    "push.requeued": "extraction_version attempts",
     "document.download": "size_bytes",
     "org.create": "",
     "billing.customer_created": "",

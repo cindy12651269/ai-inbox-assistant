@@ -49,6 +49,11 @@ export async function cancelSubscription(customer: string) {
   await steer("/test/stripe/cancel", { customer });
 }
 
+/** The worker that pushes extractions runs, and the receiver gives this answer to everything. */
+export async function pushExtractions(httpStatus: number) {
+  await steer("/test/push", { http_status: httpStatus });
+}
+
 /** Who Microsoft says is signing in next; null: an account that Supabase refuses. */
 export async function microsoftAccount(email: string | null) {
   await steer("/test/microsoft", { email });

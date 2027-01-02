@@ -19,6 +19,20 @@ owner = "cindy12651269"
 expires = 2027-12-31
 
 [[exception]]
+scan = "secrets"
+id = "2f3245f39d6c175b5f95634f188806281d0e05d3:api/tests/test_extraction_push.py:generic-api-key:165"
+reason = "Not a secret: the sample message id that the Standard Webhooks project publishes in its library's tests (libraries/python/tests/test_webhooks.py)."
+owner = "cindy12651269"
+expires = 2027-12-31
+
+[[exception]]
+scan = "secrets"
+id = "2f3245f39d6c175b5f95634f188806281d0e05d3:api/tests/test_extraction_push.py:generic-api-key:258"
+reason = "Not a secret: the base64 of the words short-value, which the settings must refuse for being too short."
+owner = "cindy12651269"
+expires = 2027-12-31
+
+[[exception]]
 scan = "code"
 id = "js/missing-rate-limiting:gateway/src/app.ts:e680e3ab28a2f884:1"
 reason = "False positive: `admit` on the same route limits each address to 300 requests a minute (test: app.test.ts). CodeQL knows only library limiters."

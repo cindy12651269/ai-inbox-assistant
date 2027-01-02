@@ -15,6 +15,8 @@ Two calls on the stand-in's port steer what a browser cannot:
     POST /test/fail-next  {"mode": "rejected" | "timeout_not_sent" | "timeout_after_send"}
     POST /test/advance    {"seconds": 700}     (negative goes back)
     POST /test/microsoft  {"email": "owner@example.com" | null}
+    POST /test/push       {"http_status": 500}   (one look of the worker that pushes extractions, with
+                          a receiver that answers this; on a failure, every retry until it gives up)
 
 The vision model is a stand-in that always proposes the same task (task 5.2).
 
@@ -45,10 +47,13 @@ from app.api import deps
 from app.api.billing import get_payments
 from app.auth.tokens import TokenVerifier
 from app.cli import local_web
+from app.db.session import make_engine, make_sessionmaker
+from app.domain.extraction_push import MAX_ATTEMPTS, PushResult
 from app.domain.screen import ReadBy
 from app.llm.base import LLMResponse
 from app.mail.fake import FAILURE_MODES
 from app.ocr.screen import ScreenReader
+from app.push.pusher import Pusher
 from app.send import providers
 from tests.e2e_stripe import ENV as STRIPE_STAND_IN
 from tests.e2e_stripe import FakeStripe
@@ -94,6 +99,35 @@ class Clock:
 
 
 clock = Clock()
+# The API only queues for it, and the stand-in below answers: nothing is ever sent there.
+WEBHOOK = {
+    "EXTRACTION_WEBHOOK_URL": "https://receiver.example/made-up",
+    "EXTRACTION_WEBHOOK_SECRET": "whsec_" + base64.b64encode(b"made-up-key-for-tests-only-00000").decode(),
+    "EXTRACTION_WEBHOOK_ORG_ID": local_web.ORG,
+}
+
+
+def push(http_status: int) -> None:
+    """The real worker step, as inbox_app. Its clock runs ahead, so that no test waits for a retry."""
+    ahead = timedelta()
+
+    class Receiver:
+        def deliver(self, event_id, body) -> PushResult:
+            return PushResult(http_status=http_status)
+
+    pusher = Pusher(
+        make_sessionmaker(make_engine(os.environ["DATABASE_URL"])),
+        Receiver(),
+        org_id=local_web.ORG,
+        now=lambda: clock.now() + ahead,
+        log=lambda line: None,
+    )
+    for _ in range(MAX_ATTEMPTS):
+        while pusher.tick() == 0.0:
+            pass
+        ahead += timedelta(hours=16)  # longer than any pause
+
+
 stripe_stand_in = FakeStripe(f"http://127.0.0.1:{API_PORT}/billing/webhook")
 
 
@@ -142,6 +176,9 @@ class Auth(BaseHTTPRequestHandler):
             if body.get("mode") not in FAILURE_MODES[:3]:  # not the one that kills the process
                 return self.answer(422)
             providers._fake().fail_next = body["mode"]
+            return self.answer(204)
+        if url.path == "/test/push":
+            push(int(body["http_status"]))
             return self.answer(204)
         if url.path == "/test/microsoft":
             MICROSOFT["email"] = body.get("email")
@@ -208,6 +245,7 @@ def main() -> None:
     for name in local_web.STRIPE_ENV:
         env.pop(name, None)  # the browser tests never call Stripe
     env.update(STRIPE_STAND_IN)
+    env.update(WEBHOOK)
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)
 

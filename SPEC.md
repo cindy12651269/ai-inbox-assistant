@@ -65,7 +65,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [x] 2.7 Outlook (Microsoft Graph) and IMAP/SMTP providers; form webhook intake; dedup (#22) · **v2**
 - [x] 2.8 CSV contact import with column mapping and preview (#23) · **v2**
 - [x] 2.9 Consent & send rules enforced at the send layer (per channel, opt-out, quiet hours, frequency) (#24) · **v2**
-- [ ] 2.10 Push validated extractions to an external webhook (#25) · **v2**
+- [x] 2.10 Push validated extractions to an external webhook (#25) · **v2**
 - [x] 2.11 Automation controls: global pause, per-contact pause, opt-out (#26) · **v2**
 - [x] 2.12 LLM provider switch: OpenAI / Claude / Ollama (Azure OpenAI optional: needs pay-as-you-go, trial quota is 0) (#27) · **v2**
 - [ ] 2.13 HubSpot CRM sync behind `CRMProvider` (#28) · **v2**

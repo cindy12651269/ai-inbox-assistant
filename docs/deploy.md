@@ -417,3 +417,50 @@ The script only reads from Microsoft. It never sends or approves, and prints no 
 | `FORM_ORG_ID` | with `GATEWAY_FORM_SECRET` | The org that gets the messages; it must have its `orgs` row |
 
 Set both or neither: **the API does not start with only one**, so an `.env` that gave the gateway a `GATEWAY_FORM_SECRET` now needs `FORM_ORG_ID` too. To send forms through the gateway, set `GATEWAY_FORM_UPSTREAM_PATH=/intake/form` ([signing example](../gateway/README.md)).
+
+## Push validated extractions to a webhook
+
+Sends each extraction that is validated, approved or corrected to your own system ([ADR 0042](decisions/0042-extraction-webhook.md)). Not in the public demo.
+
+| Setting | Meaning |
+|---|---|
+| `EXTRACTION_WEBHOOK_URL` | Where to post. HTTPS; `http://localhost` only if `APP_ENV` is not `production` |
+| `EXTRACTION_WEBHOOK_SECRET` | `whsec_` and the base64 of 24 to 64 random bytes. The receiver needs it too |
+| `EXTRACTION_WEBHOOK_ORG_ID` | The org whose extractions are sent |
+
+Set all three or none: **nothing starts with only some of them**. To make a secret:
+
+```bash
+python3 -c "import base64, secrets; print('whsec_' + base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+1. Run the migrations (`0020`).
+2. Give the same three settings to the API, to `app.cli.extract` and to the worker, and restart them. A process without them queues nothing.
+3. Start the worker with the flag: `python -m app.cli.worker --org ORG --push-extractions`. Its first line names the host.
+
+Extractions from before the settings are not sent. To stop, run the worker without the flag; what is queued waits. A downgrade below `0020` drops what is still waiting.
+
+### What the receiver gets
+
+```
+POST /your/path
+content-type: application/json
+webhook-id: 5f0c7a52-3f0e-4c7e-9d7e-2b9a4f6f1c11
+webhook-timestamp: 1798884000
+webhook-signature: v1,<base64>
+
+{"type":"extraction.validated","id":"5f0c7a52-3f0e-4c7e-9d7e-2b9a4f6f1c11","data":{"extraction_id":"…","version":2,"status":"approved","document_type":"invoice","fields":{"vendor":"Acme Supplies","document_number":"INV-2026-1107","issue_date":"2026-11-09","due_date":null,"total":"1240.00","currency":"USD"}}}
+```
+
+The body is one line of JSON. Amounts are strings. A field that was not found is `null`. On a quote, `due_date` is "valid until".
+
+### What the receiver must do
+
+[`docs/examples/webhook_receiver.py`](examples/webhook_receiver.py) does the first two, with the standard library only, and is run by our tests. Any [Standard Webhooks](https://www.standardwebhooks.com) library does the first.
+
+1. **Check the signature over the raw body**, before parsing it, and refuse a timestamp more than 5 minutes off.
+2. **Drop an event id it has seen.** Delivery is at least once: the same event can arrive twice, even days later. Answer 2xx to the repeat too.
+3. **Keep the highest `version` of an extraction.** Events can arrive out of order.
+4. **Answer 2xx within 10 seconds.** Anything else, a redirect included, is tried again: 7 attempts in about a day, then the delivery is `failed`, and an owner can send it again on the extraction page.
+
+If a validated extraction is reopened after it was sent, the receiver hears nothing until it is approved or corrected again. That sends a new version.
