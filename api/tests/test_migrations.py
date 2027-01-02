@@ -44,6 +44,7 @@ TABLES = {
     "org_automation",
     "send_workers",
     "extraction_deliveries",
+    "crm_syncs",
     "notice_settings",
     "notices",
 }
@@ -612,4 +613,54 @@ def test_0021_up_and_down_keep_the_members(tmp_path):
     assert _schema(engine) == before
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM members")).scalar_one() == 1
+    engine.dispose()
+
+
+def test_0022_up_and_down_keep_the_drafts(tmp_path):
+    cfg = _config(f"sqlite:///{tmp_path / 'c.db'}")
+    command.upgrade(cfg, "0021")
+    engine = create_engine(f"sqlite:///{tmp_path / 'c.db'}")
+    before, org = _schema(engine), "acme"
+    message, draft = uuid.uuid4().hex, uuid.uuid4().hex
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO messages (id, org_id, provider, provider_id, thread_id, sender, subject, body,"
+                " received_at, source, created_at)"
+                " VALUES (:m, :o, 'fake', 'p', 't', 's', 's', 'b', '2027-01-01', 'email', '2027-01-01')"
+            ),
+            {"m": message, "o": org},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO drafts (id, org_id, message_id, status, body, original_body, category,"
+                " category_confidence, urgency, citations, retrieved_passage_ids, guardrail_flags,"
+                " guardrail_reasons, auto_send_allowed, model, flag_acks, created_at)"
+                " VALUES (:d, :o, :m, 'approved', 'b', 'b', 'other', 1, 'low', '[]', '[]', '[]', '[]', 1,"
+                " 'm', '[]', '2027-01-01')"
+            ),
+            {"d": draft, "o": org, "m": message},
+        )
+    command.upgrade(cfg, "0022")
+    insert = (
+        "INSERT INTO crm_syncs (id, org_id, draft_id, state, steps, attempts, next_attempt_at, claimed_at,"
+        " version, created_at) VALUES (:i, :o, :d, :state, '{}', 0, '2027-01-01', :claimed, 1, '2027-01-01')"
+    )
+    good = {"o": org, "d": draft, "state": "pending", "claimed": None}
+    for bad in (
+        {"state": "syncing"},  # a claim without its time
+        {"claimed": "2027-01-01"},
+        {"state": "lost"},
+    ):
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(insert), {**good, **bad, "i": uuid.uuid4().hex})
+    with engine.begin() as conn:  # what was approved before is not queued
+        assert conn.execute(text("SELECT count(*) FROM crm_syncs")).scalar_one() == 0
+        conn.execute(text(insert), {**good, "i": uuid.uuid4().hex})
+    with pytest.raises(IntegrityError), engine.begin() as conn:  # a second one for the draft
+        conn.execute(text(insert), {**good, "i": uuid.uuid4().hex})
+    command.downgrade(cfg, "0021")
+    assert _schema(engine) == before
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM drafts")).scalar_one() == 1
     engine.dispose()

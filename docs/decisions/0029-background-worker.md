@@ -3,7 +3,7 @@
 Date: 2026-12-29 · Status: accepted and built (task 2.5, #20)
 
 - **Builds on:** [ADR 0006](0006-triage-hardening.md) (claims), [ADR 0027](0027-billing.md) (the cap)
-- **Amended by:** [ADR 0035](0035-consent-and-send-rules.md) (with `--send-queued` it sends what reviewers queued), [ADR 0042](0042-extraction-webhook.md) (with `--push-extractions` it pushes checked extractions), [ADR 0047](0047-member-notices.md) (with `--send-notices` it emails our own members)
+- **Amended by:** [ADR 0035](0035-consent-and-send-rules.md) (with `--send-queued` it sends what reviewers queued), [ADR 0042](0042-extraction-webhook.md) (with `--push-extractions` it pushes checked extractions), [ADR 0046](0046-crm-sync.md) (with `--sync-crm` it tells the CRM of approved replies), [ADR 0047](0047-member-notices.md) (with `--send-notices` it emails our own members)
 - **Amends:** [ADR 0019](0019-retries-and-human-fallback.md), for the worker only
 
 ## Context

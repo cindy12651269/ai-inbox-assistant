@@ -301,28 +301,43 @@ def _failed(response: Response, status: int, message: str) -> JSONResponse:
 
 @router.post("/drafts/{draft_id}/approve")
 def approve_draft(
-    draft_id: uuid.UUID, req: drafts.ApproveIn, session: SessionDep, visitor: Required, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: drafts.ApproveIn,
+    session: SessionDep,
+    visitor: Required,
+    clock: ClockDep,
+    settings: SettingsDep,
 ):
-    return drafts.approve(draft_id, req, session, visitor, clock)
+    return drafts.approve(draft_id, req, session, visitor, clock, settings)
 
 
 # What a visitor types in a review is stored, so it is cleaned like the email itself.
 @router.post("/drafts/{draft_id}/edit")
 def edit_draft(
-    draft_id: uuid.UUID, req: drafts.EditIn, session: SessionDep, visitor: Required, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: drafts.EditIn,
+    session: SessionDep,
+    visitor: Required,
+    clock: ClockDep,
+    settings: SettingsDep,
 ):
     req = req.model_copy(update={"body": demo_app.clean(req.body)})
-    return drafts.edit(draft_id, req, session, visitor, clock)
+    return drafts.edit(draft_id, req, session, visitor, clock, settings)
 
 
 @router.post("/drafts/{draft_id}/reject")
 def reject_draft(
-    draft_id: uuid.UUID, req: drafts.RejectIn, session: SessionDep, visitor: Required, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: drafts.RejectIn,
+    session: SessionDep,
+    visitor: Required,
+    clock: ClockDep,
+    settings: SettingsDep,
 ):
     req = req.model_copy(update={"reason": demo_app.clean(req.reason)})
     if not req.reason:
         raise HTTPException(422, "rejecting requires a reason")
-    return drafts.reject(draft_id, req, session, visitor, clock)
+    return drafts.reject(draft_id, req, session, visitor, clock, settings)
 
 
 @router.post("/extractions/{extraction_id}/approve")

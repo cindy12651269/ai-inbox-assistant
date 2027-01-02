@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { decide, type Decision, type DecisionResult } from "@/app/(app)/drafts/[id]/actions";
+import { CrmPanel } from "@/app/(app)/drafts/[id]/crm";
 import { SendPanel } from "@/app/(app)/drafts/[id]/send";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -125,6 +126,8 @@ export function Review({
           setNotice(undefined);
         }}
       />
+
+      <CrmPanel draft={draft} onDraft={setDraft} />
 
       {flags.length > 0 && (
         <fieldset className="rounded-md border p-3" disabled={!open || pending}>

@@ -18,6 +18,7 @@ Two calls on the stand-in's port steer what a browser cannot:
     GET  /test/link?email=owner@example.com    (the link in the newest sign-in email, or null)
     POST /test/push       {"http_status": 500}   (one look of the worker that pushes extractions, with
                           a receiver that answers this; on a failure, every retry until it gives up)
+    POST /test/crm        {"http_status": 500}   (the same for the worker that syncs the CRM, a fake one)
 
 The vision model is a stand-in that always proposes the same task (task 5.2).
 
@@ -48,7 +49,11 @@ from app.api import deps
 from app.api.billing import get_payments
 from app.auth.tokens import TokenVerifier
 from app.cli import local_web
+from app.crm.fake import FakeCRMProvider
+from app.crm.syncer import Syncer
 from app.db.session import make_engine, make_sessionmaker
+from app.domain.crm import MAX_ATTEMPTS as CRM_ATTEMPTS
+from app.domain.crm import CrmError
 from app.domain.extraction_push import MAX_ATTEMPTS, PushResult
 from app.domain.screen import ReadBy
 from app.llm.base import LLMResponse
@@ -108,6 +113,28 @@ WEBHOOK = {
     "EXTRACTION_WEBHOOK_SECRET": "whsec_" + base64.b64encode(b"made-up-key-for-tests-only-00000").decode(),
     "EXTRACTION_WEBHOOK_ORG_ID": local_web.ORG,
 }
+
+# The API only queues and shows a sync. The worker's step below uses the fake, so nobody calls HubSpot.
+CRM = {"CRM_PROVIDER": "hubspot", "CRM_TOKEN": "made-up-and-never-used", "CRM_ORG_ID": local_web.ORG}
+crm = FakeCRMProvider()
+
+
+def sync_crm(http_status: int) -> None:
+    """The real worker step, as inbox_app, like `push` below."""
+    ahead = timedelta()
+    crm.fail = [] if http_status == 200 else [CrmError(http_status=http_status)] * 1000
+    syncer = Syncer(
+        make_sessionmaker(make_engine(os.environ["DATABASE_URL"])),
+        crm,
+        org_id=local_web.ORG,
+        now=lambda: clock.now() + ahead,
+        log=lambda line: None,
+    )
+    for _ in range(CRM_ATTEMPTS + 1):  # once more: a sync that is tried again waits a minute
+        while syncer.tick() == 0.0:
+            pass
+        ahead += timedelta(hours=16)  # longer than any pause
+
 
 # The settings only: no worker runs there, so no notice is ever sent.
 NOTICES = {
@@ -202,6 +229,9 @@ class Auth(BaseHTTPRequestHandler):
         if url.path == "/test/push":
             push(int(body["http_status"]))
             return self.answer(204)
+        if url.path == "/test/crm":
+            sync_crm(int(body["http_status"]))
+            return self.answer(204)
         if url.path == "/test/microsoft":
             MICROSOFT["email"] = body.get("email")
             return self.answer(204)
@@ -279,6 +309,7 @@ def main() -> None:
         env.pop(name, None)  # the browser tests never call Stripe or Resend
     env.update(STRIPE_STAND_IN)
     env.update(WEBHOOK)
+    env.update(CRM)
     env.update(NOTICES)
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)

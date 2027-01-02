@@ -167,9 +167,10 @@ def test_every_org_table_is_covered_by_expiry():
     with_org = {name for name, table in Base.metadata.tables.items() if "org_id" in table.columns}
     # Billing rows belong to a row in `orgs`, which a demo visitor never has (ADR 0027).
     # The demo cannot pause: it has no route for it (ADR 0039), and it runs no send worker.
-    # Nor does it push extractions (ADR 0042), and its visitors are no members (ADR 0047).
+    # Nor does it push extractions (ADR 0042) or sync a CRM (ADR 0046), and its visitors are no
+    # members (ADR 0047).
     never_a_visitors = {"usage", "subscriptions", "stripe_events", "org_automation", "send_workers"}
-    never_a_visitors |= {"extraction_deliveries", "notice_settings", "notices"}
+    never_a_visitors |= {"extraction_deliveries", "crm_syncs", "notice_settings", "notices"}
     assert with_org - {"demo_sessions", "audit_log", "orgs", "members"} - never_a_visitors == {
         model.__tablename__ for model, _ in demo._ORG_TABLES
     }

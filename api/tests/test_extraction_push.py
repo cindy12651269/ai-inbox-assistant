@@ -681,9 +681,8 @@ def test_the_database_hides_another_orgs_deliveries_from_inbox_app(box):
 # --- the HTTP call, against a server on this machine ----------------------------------------------
 
 
-@pytest.fixture
-def loopback(monkeypatch):
-    """A real HTTP server. Connections to this machine are allowed, and to nowhere else."""
+def only_this_machine(monkeypatch):
+    """Connections to this machine are allowed, and to nowhere else."""
     original = _real_connect()
 
     def loopback_only(self, address):
@@ -699,6 +698,12 @@ def loopback(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setattr(socket, "create_connection", create_connection)
+
+
+@pytest.fixture
+def loopback(monkeypatch):
+    """A real HTTP server."""
+    only_this_machine(monkeypatch)
 
     class Handler(BaseHTTPRequestHandler):
         requests: list = []
