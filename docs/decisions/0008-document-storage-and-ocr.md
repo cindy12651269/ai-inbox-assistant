@@ -102,7 +102,7 @@ The count is the number of `extraction.failed` audit rows of that document (no n
 - The parser reads documents with English labels. A document without them ends in the review queue.
 - A character that Tesseract misreads with high confidence, in a value that still looks normal, is not caught. The 1.6b eval should measure how often that happens.
 - Every PDF or image that is not an invoice or quote (a CV, a photo) also reaches the queue, as `doc_type: unknown`. A reviewer rejects it.
-- `validated` extractions are not seen by a human. Later tasks that act on them (2.10, 2.14) must decide whether that is enough.
+- `validated` extractions are not seen by a human. Later tasks that act on them (2.10, 2.14) must decide whether that is enough. ([ADR 0042](0042-extraction-webhook.md): yes, with the status in the event. [ADR 0048](0048-quickbooks-invoices.md): no, a person confirms each invoice.)
 
 ### Amendment (#71, 2026-12-17): a quote without "valid until"
 

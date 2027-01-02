@@ -32,6 +32,8 @@ from app.domain.crm import SyncState
 from app.domain.drafts import DraftStatus
 from app.domain.extraction import ExtractionStatus
 from app.domain.extraction_push import PUSHED, DeliveryState
+from app.domain.fields import MAX_VALUE_CHARS
+from app.domain.invoices import INVOICEABLE, MAX_CUSTOMER_NAME, InvoiceState
 from app.domain.notices import MAX_ADDRESS, NoticeState, NoticeType
 from app.domain.tasks import TaskKind, TaskStatus
 from app.domain.triage import UrgencyLevel
@@ -42,6 +44,8 @@ EXTRACTION_STATUS_CHECK = "status IN (" + ", ".join(f"'{s.value}'" for s in Extr
 DELIVERY_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in DeliveryState) + ")"
 PUSHED_STATUS_CHECK = "extraction_status IN (" + ", ".join(f"'{s.value}'" for s in PUSHED) + ")"
 SYNC_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in SyncState) + ")"
+INVOICE_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in InvoiceState) + ")"
+INVOICEABLE_CHECK = "extraction_status IN (" + ", ".join(f"'{s.value}'" for s in INVOICEABLE) + ")"
 NOTICE_STATE_CHECK = "state IN (" + ", ".join(f"'{s.value}'" for s in NoticeState) + ")"
 NOTICE_TYPE_CHECK = "type IN (" + ", ".join(f"'{t.value}'" for t in NoticeType) + ")"
 TASK_KIND_CHECK = "kind IN (" + ", ".join(f"'{k.value}'" for k in TaskKind) + ")"
@@ -437,6 +441,59 @@ class CrmSync(Base):
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     http_status: Mapped[int | None] = mapped_column(Integer)  # of the last attempt, like error_code
     error_code: Mapped[str | None] = mapped_column(String(32))  # or why it was skipped
+    version: Mapped[int] = mapped_column(Integer, default=1)  # optimistic lock: every write adds one
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Invoice(Base):
+    """An invoice that a person confirmed, on its way to the accounting program (ADR 0048), and the
+    record of what was sent: so unlike a delivery it holds the values. One per extraction. The id is in
+    the request ids and in the invoice's private note, which is how an earlier try is found again."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (
+        UniqueConstraint("extraction_id", name="uq_invoices_extraction"),
+        ForeignKeyConstraint(
+            ["extraction_id", "org_id"],
+            ["extractions.id", "extractions.org_id"],
+            name="fk_invoices_extraction_org",
+        ),
+        CheckConstraint(INVOICE_STATE_CHECK, name="state_valid"),
+        CheckConstraint(INVOICEABLE_CHECK, name="extraction_status_invoiceable"),
+        CheckConstraint("(state = 'sending') = (claimed_at IS NOT NULL)", name="claim_complete"),
+        CheckConstraint("(state = 'synced') = (invoice_external_id IS NOT NULL)", name="synced_complete"),
+        CheckConstraint("total > 0", name="total_positive"),
+        Index("ix_invoices_org_state_next", "org_id", "state", "next_attempt_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[str] = mapped_column(String(64))
+    extraction_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    extraction_version: Mapped[int] = mapped_column(Integer)
+    extraction_status: Mapped[str] = mapped_column(String(16))
+    confirmed_by: Mapped[str] = mapped_column(String(255))
+    # The confirmed values. Never changed once it is synced.
+    customer_name: Mapped[str] = mapped_column(String(MAX_CUSTOMER_NAME))
+    number: Mapped[str | None] = mapped_column(String(MAX_VALUE_CHARS))
+    issue_date: Mapped[date | None] = mapped_column(Date)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    state: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # since it was confirmed or tried again
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    http_status: Mapped[int | None] = mapped_column(Integer)  # of the last attempt, like error_code
+    error_code: Mapped[str | None] = mapped_column(String(32))
+    request_round: Mapped[int] = mapped_column(Integer, default=0)  # see domain.accounting.NewInvoice
+    # When the invoice's create was first begun. From then on an earlier result is looked for first.
+    create_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the accounting program gave.
+    customer_external_id: Mapped[str | None] = mapped_column(String(64))
+    invoice_external_id: Mapped[str | None] = mapped_column(String(64))
+    external_number: Mapped[str | None] = mapped_column(String(64))
+    external_total: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
     version: Mapped[int] = mapped_column(Integer, default=1)  # optimistic lock: every write adds one
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

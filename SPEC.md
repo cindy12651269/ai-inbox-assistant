@@ -69,7 +69,7 @@ Acceptance: a new email reaches "pending draft" automatically with a full audit 
 - [x] 2.11 Automation controls: global pause, per-contact pause, opt-out (#26) · **v2**
 - [x] 2.12 LLM provider switch: OpenAI / Claude / Ollama (Azure OpenAI optional: needs pay-as-you-go, trial quota is 0) (#27) · **v2**
 - [x] 2.13 HubSpot CRM sync behind `CRMProvider` (#28) · **v2**
-- [ ] 2.14 Invoices from extractions → QuickBooks Online sandbox (OAuth2) (#29) · **v2**
+- [x] 2.14 Invoices from extractions → QuickBooks Online sandbox (OAuth2) (#29) · **v2**
 - [x] 2.15 Transactional email via Resend (magic link, invoice notice, daily digest) (#30) · **v2**
 - [x] 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI (#31) · **v2**
 - [x] 2.17 MCP server (TypeScript): `search_inbox`, `get_draft`, `approve_draft`, `query_knowledge_base` (#32) · **v2**

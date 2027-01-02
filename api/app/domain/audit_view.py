@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from app.domain.accounting import SyncError
 from app.domain.crm import CrmProblem, SkipReason
 from app.domain.extraction_push import PushError
 from app.domain.notices import CancelReason, NoticeError
@@ -40,7 +41,8 @@ def _reason_code(value: Any) -> bool:
 
 
 def _error_code(value: Any) -> bool:
-    return isinstance(value, str) and value in (*PushError, *NoticeError, *CrmProblem, *SkipReason)
+    codes = (*PushError, *NoticeError, *CrmProblem, *SkipReason, *SyncError)
+    return isinstance(value, str) and value in codes
 
 
 def _cancel_reason(value: Any) -> bool:
@@ -56,10 +58,11 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
         "updated created unchanged invalid kept_opted_out yes_revoked queued_ended "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds "
-        "http_status extraction_version queued steps_done"
+        "http_status extraction_version queued steps_done waiting"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued on "
-    "address_changed crm_queued cost_known",
+    "address_changed crm_queued name_changed found_earlier total_differs "
+    "cost_known",
     _reason_code: "reason_code",
     _error_code: "error_code",
     _cancel_reason: "cancel_reason",
@@ -119,6 +122,13 @@ _ALLOWED: dict[str, str] = {
     "crm.failed": "attempts steps_done",
     "crm.skipped": "attempts error_code",
     "crm.requeued": "attempts",
+    "invoice.confirmed": "extraction_version name_changed",
+    "invoice.attempt": "extraction_version attempt outcome http_status error_code",
+    "invoice.synced": "extraction_version attempts found_earlier total_differs",
+    "invoice.failed": "extraction_version attempts",
+    "invoice.cancelled": "extraction_version attempts",
+    "invoice.requeued": "extraction_version attempts name_changed",
+    "invoice.paused": "waiting error_code",
     "document.download": "size_bytes",
     "org.create": "",
     "billing.customer_created": "",

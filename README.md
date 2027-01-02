@@ -208,6 +208,7 @@ cd api
 python -m app.cli.worker              # triage `new` messages of DEFAULT_ORG_ID until stopped
 python -m app.cli.worker --send-queued  # and send the replies reviewers queued (real mail with a real MAIL_PROVIDER)
 python -m app.cli.worker --send-notices  # and email members what they turned on (needs the Resend settings)
+python -m app.cli.worker --sync-invoices  # and create confirmed invoices in the QuickBooks sandbox company
 python -m app.cli.worker --fetch      # and fetch mail every minute (needs a real MAIL_PROVIDER; --org ID, --poll S)
 ```
 
@@ -310,6 +311,12 @@ it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md) and, f
 corrected is posted to it, signed, at least once, by `python -m app.cli.worker --push-extractions`. Setup and a tested
 receiver: [deploy.md](docs/deploy.md#push-validated-extractions-to-a-webhook), design:
 [ADR 0042](docs/decisions/0042-extraction-webhook.md). Not in the public demo.
+
+**Invoices in QuickBooks (task 2.14).** With QuickBooks set up, a checked invoice's page has a button that shows the
+values, lets you correct the customer, and after your yes queues the invoice. `python -m app.cli.worker --sync-invoices`
+creates it in a **sandbox** company, looking for an earlier result before it repeats anything. Setup and a hand test:
+[deploy.md](docs/deploy.md#create-invoices-in-quickbooks-sandbox), design:
+[ADR 0048](docs/decisions/0048-quickbooks-invoices.md). Not in the public demo.
 
 ### CRM sync (task 2.13)
 

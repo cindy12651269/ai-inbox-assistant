@@ -572,6 +572,67 @@ read -rs CRM_TOKEN && export CRM_TOKEN CRM_PROVIDER=hubspot CRM_ORG_ID=local
 7. Stop the worker, set a wrong key of 20 characters or more, start it again and approve a draft: the page says HTTP 401 and when it is tried next. The approval itself works.
 8. Delete the contacts and the service key in HubSpot, and run `unset CRM_TOKEN CRM_PROVIDER CRM_ORG_ID`.
 
+## Create invoices in QuickBooks (sandbox)
+
+A member confirms an invoice on the extraction's page, and the worker creates it in a QuickBooks Online **sandbox** company ([ADR 0048](decisions/0048-quickbooks-invoices.md)). Production is not supported, nor is the public demo.
+
+| Setting | Meaning |
+|---|---|
+| `QUICKBOOKS_CLIENT_ID` | From the Intuit app's **Development** keys |
+| `QUICKBOOKS_CLIENT_SECRET` | From the same place. A secret |
+| `QUICKBOOKS_COMPANY_ID` | The sandbox company's id (Intuit also says "realm id"), digits only |
+| `QUICKBOOKS_ORG_ID` | The org whose extractions may become invoices |
+
+Set all four or none: **nothing starts with only some of them**.
+
+1. Run the migrations (`0023`).
+2. Give the same four settings to the API and to the worker, and restart them. Without them the page has no button.
+3. Connect, on the computer where the worker runs: `python -m app.cli.quickbooks_auth`. The tokens are stored in `api/.secrets/`, for you only. Test it with `--check`.
+4. Start the worker with the flag: `python -m app.cli.worker --org ORG --sync-invoices`. Its first line says `sync_invoices=on`.
+
+To stop, run the worker without the flag; what is queued waits. If the page says that the connection has ended, do step 3 again: nothing is lost, and the worker goes on by itself. **Do not downgrade below `0023` once invoices exist:** that drops the record of them, and a later confirmation could make a second one.
+
+### A free Intuit developer account and a sandbox company
+
+Menu names may differ. Everything here is free.
+
+1. Sign up at [developer.intuit.com](https://developer.intuit.com). It makes a sandbox company for you. Others: **My Hub → Sandboxes → Add**. Take **United States**: only US companies are supported.
+2. Make an app in the App dashboard, with the scope **QuickBooks Online Accounting** only.
+3. In the app: **Keys and credentials → Development → Show credentials**. Copy the client id and the client secret into a password manager. Never put them in a file of the repository. Do not use the Production keys.
+4. In the app: **Settings → Redirect URIs → Add URI**, for Development: `http://localhost:8765/callback`, exactly.
+5. Copy the sandbox company's id from **My Hub → Sandboxes**.
+6. Open the sandbox company and check that it has a service named **Services** (Products and services). A new one has it.
+
+### Hand test, with made-up data only
+
+Two terminals, both in `api/`. In each, type the secret without showing it (zsh):
+
+```sh
+read -rs QUICKBOOKS_CLIENT_SECRET && export QUICKBOOKS_CLIENT_SECRET
+export QUICKBOOKS_CLIENT_ID=... QUICKBOOKS_COMPANY_ID=... QUICKBOOKS_ORG_ID=local
+```
+
+1. Terminal 1: `.venv/bin/python -m app.cli.local_web`, and the web app as in [Try it locally](#try-it-locally-zsh).
+2. Terminal 2: `.venv/bin/python -m app.cli.quickbooks_auth`. Open the address it prints, sign in and choose the sandbox company. Then `.venv/bin/python -m app.cli.quickbooks_auth --check` says `connected`.
+3. Terminal 2:
+
+   ```sh
+   env -u SLACK_WEBHOOK_URL DATABASE_URL=postgresql+psycopg://inbox:inbox@127.0.0.1:5432/inbox_web LLM_PROVIDER=baseline EMBEDDING_PROVIDER=baseline .venv/bin/python -m app.cli.worker --org local --sync-invoices
+   ```
+
+4. Open a sample invoice under Extractions, approve it, and press **Create invoice in QuickBooks…**. Type a made-up customer, for example "Maple & Co", and confirm. After a few seconds and a reload the page says **Created in QuickBooks** and its number.
+5. In the sandbox: one customer with that name and no address, one invoice with one line, the exact total, no tax, and our reference in the private note (memo). It was not emailed.
+6. **Does the lookup find it?** This is what prevents a second invoice. Stop the worker, and in the local database make the row look as after a lost answer:
+
+   ```sh
+   docker compose exec db psql -U inbox inbox_web -c "UPDATE invoices SET state='pending', invoice_external_id=NULL, next_attempt_at=now(), version=version+1"
+   ```
+
+   Start the worker again. The page must say **Created** with the same number, the worker's line ends with `(found)`, and the sandbox still has one invoice. If it has two, or the line says `(created)`, note it in #29.
+7. Confirm the other sample invoice for the same customer: the customer is used again, not doubled.
+8. An ended connection: in Intuit's page of connected apps, or the sandbox's **Apps**, disconnect the app, and confirm another invoice. The page says that the connection has ended, and `Attempts: 0`. Connect again as in step 2, and it is created.
+9. Delete the test data in the sandbox (**My Hub → Sandboxes → Clear data and reset**), delete `api/.secrets/quickbooks_token.json`, and run `unset QUICKBOOKS_CLIENT_ID QUICKBOOKS_CLIENT_SECRET QUICKBOOKS_COMPANY_ID QUICKBOOKS_ORG_ID`.
+
 ## Voice agent (Vapi)
 
 Answers calls from the knowledge base, and takes tasks and callback requests ([ADR 0049](decisions/0049-voice-agent.md)). Not in the public demo. These steps have not been run yet, and menu names may differ. They need no phone number and no card.
