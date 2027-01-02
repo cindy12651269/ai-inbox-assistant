@@ -30,6 +30,7 @@ export default async function SignedInLayout({ children }: { children: ReactNode
           <Link href="/usage">Usage</Link>
           <Link href="/audit">Audit</Link>
           <Link href="/billing">Billing</Link>
+          <Link href="/notices">Notices</Link>
         </nav>
         {me.ok && (
           <>

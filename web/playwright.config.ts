@@ -39,6 +39,7 @@ export default defineConfig({
         SUPABASE_URL: "http://127.0.0.1:54321",
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e",
         MICROSOFT_SIGN_IN: "true",
+        EMAIL_LINK_SIGN_IN: "true",
         APP_ORIGIN: WEB,
         NEXT_TELEMETRY_DISABLED: "1",
       },

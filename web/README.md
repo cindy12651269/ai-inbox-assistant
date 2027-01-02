@@ -13,6 +13,7 @@ Next.js (App Router), Tailwind and shadcn/ui. The browser never calls the API: t
 | `/contacts` | Pause all sending (an owner resumes it). An owner imports contacts and their consent from a CSV file, after a preview |
 | `/usage` | A month of messages, model calls, tokens and cost, and the eval results |
 | `/audit` | Read the audit log, filtered by action or entity; no message or model text |
+| `/notices` | Turn one's own emails on or off: the daily digest and, for an owner, invoice notices |
 | `/billing` | Plan and this month's use; an owner upgrades or manages it on Stripe (test mode) |
 
 Needs Node 24, Docker, Tesseract and Poppler (`brew install tesseract poppler`), the API's virtual
@@ -27,10 +28,12 @@ Settings go in `web/.env.local` (never committed):
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`. Never a secret or `service_role` key. |
 | `MICROSOFT_SIGN_IN` | `true` shows "Sign in with Microsoft". Unset: no button, and its routes answer 404 |
-| `APP_ORIGIN` | This site's address as you open it, e.g. `http://localhost:3000`. Needed with the button; https except for localhost |
+| `EMAIL_LINK_SIGN_IN` | `true` shows "Email me a link". Unset: no button |
+| `APP_ORIGIN` | This site's address as you open it, e.g. `http://localhost:3000`. Needed with either button; https except for localhost |
 
-All are read on the server only. The last two need the setup in
-[deploy.md](../docs/deploy.md#8-sign-in-with-microsoft-needs-a-microsoft-directory).
+All are read on the server only. The last three need the setup in
+deploy.md: [Microsoft](../docs/deploy.md#8-sign-in-with-microsoft-needs-a-microsoft-directory),
+[link by email](../docs/deploy.md#email-to-members-resend).
 
 ## Run it
 
@@ -67,7 +70,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 ## Browser tests
 
 Playwright drives the built app against the real API with fake mail and baseline models, and a
-stand-in for Supabase Auth (`api/tests/e2e_server.py`). They include axe checks and a 375 px width pass. Nothing outside this machine is called, and
+stand-in for Supabase Auth (`api/tests/e2e_server.py`). They include axe checks and a 375 px width pass, and 320 px for the sign-in and notices pages. Nothing outside this machine is called, and
 `.env.local` is overridden. Needs Docker, Tesseract, Poppler and `api/.venv`; the tests drop and remake the local
 database `inbox_e2e`, and give the local `inbox_app` role a new password (restart `local_web` if it
 is running).

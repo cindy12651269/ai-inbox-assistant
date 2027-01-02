@@ -23,17 +23,31 @@ def verify_event(payload: bytes, signature: str | None, secret: str) -> WebhookE
             payload, signature, secret, tolerance=SIGNATURE_TOLERANCE_S
         ).to_dict()
         kind, obj = str(event["type"]), event["data"]["object"]
+        invoice = kind.startswith("invoice.")
         subscription = obj.get("id") if kind.startswith("customer.subscription.") else obj.get("subscription")
+        metadata = obj.get("metadata")
+        if invoice:  # the metadata our server set is the subscription's
+            details = _subscription_details(obj)
+            subscription, metadata = details.get("subscription") or subscription, details.get("metadata")
         return WebhookEvent(
             id=str(event["id"]),
             type=kind,
             livemode=event.get("livemode") is not False,
-            org_id=_id((obj.get("metadata") or {}).get("org_id")),
+            org_id=_id((metadata or {}).get("org_id")),
             customer_id=_id(obj.get("customer")),
             subscription_id=_id(subscription),
+            invoice_id=_id(obj.get("id")) if invoice else None,
+            payment_attempt=int(obj.get("attempt_count") or 0) if invoice else 0,
         )
     except (stripe.SignatureVerificationError, ValueError, KeyError, TypeError, AttributeError):
         raise BadWebhook("not a valid signed event") from None
+
+
+def _subscription_details(invoice: dict[str, Any]) -> dict[str, Any]:
+    """Under `parent` since API version 2025-03-31, at the top before. The webhook endpoint's version,
+    which is set at Stripe, decides which one comes."""
+    parent = invoice.get("parent") or {}
+    return parent.get("subscription_details") or invoice.get("subscription_details") or {}
 
 
 class StripeGateway:

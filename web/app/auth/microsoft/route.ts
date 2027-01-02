@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { appOrigin, microsoftSignInOn } from "@/lib/config";
-import { NEXT_COOKIE, noStore } from "@/lib/microsoft";
+import { LINK_NEXT_COOKIE, NEXT_COOKIE, noStore } from "@/lib/microsoft";
 import { safeNextPath } from "@/lib/next-path";
 import { sessionCookieOptions, signInClient } from "@/lib/supabase";
 
@@ -23,6 +23,8 @@ export async function GET(request: Request) {
   if (error || !data.url) return noStore(303, null, "/sign-in?error=microsoft");
 
   const next = safeNextPath(new URL(request.url).searchParams.get("next"));
-  (await cookies()).set(NEXT_COOKIE, next, { ...sessionCookieOptions(), maxAge: 600 });
+  const store = await cookies();
+  store.set(NEXT_COOKIE, next, { ...sessionCookieOptions(), maxAge: 600 });
+  store.delete(LINK_NEXT_COOKIE);
   return noStore(303, null, data.url);
 }

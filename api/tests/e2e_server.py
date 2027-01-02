@@ -15,6 +15,7 @@ Two calls on the stand-in's port steer what a browser cannot:
     POST /test/fail-next  {"mode": "rejected" | "timeout_not_sent" | "timeout_after_send"}
     POST /test/advance    {"seconds": 700}     (negative goes back)
     POST /test/microsoft  {"email": "owner@example.com" | null}
+    GET  /test/link?email=owner@example.com    (the link in the newest sign-in email, or null)
     POST /test/push       {"http_status": 500}   (one look of the worker that pushes extractions, with
                           a receiver that answers this; on a failure, every retry until it gives up)
 
@@ -78,6 +79,8 @@ PASSWORDS = dict.fromkeys(USERS, PASSWORD)
 # codes given out, each with its PKCE challenge.
 MICROSOFT: dict[str, str | None] = {"email": "owner@example.com"}
 CODES: dict[str, tuple[str, str]] = {}
+LINKS: dict[str, str] = {}  # address -> the link that Supabase would have emailed
+TOKENS: dict[str, tuple[str, str]] = {}  # the token in a link -> (PKCE challenge, address)
 
 
 class FakeVision:
@@ -104,6 +107,13 @@ WEBHOOK = {
     "EXTRACTION_WEBHOOK_URL": "https://receiver.example/made-up",
     "EXTRACTION_WEBHOOK_SECRET": "whsec_" + base64.b64encode(b"made-up-key-for-tests-only-00000").decode(),
     "EXTRACTION_WEBHOOK_ORG_ID": local_web.ORG,
+}
+
+# The settings only: no worker runs there, so no notice is ever sent.
+NOTICES = {
+    "RESEND_API_KEY": "re_made_up_for_tests_only",
+    "NOTICE_FROM": "AI Inbox <notices@example.com>",
+    "DIGEST_HOUR_UTC": "8",
 }
 
 
@@ -134,7 +144,7 @@ stripe_stand_in = FakeStripe(f"http://127.0.0.1:{API_PORT}/billing/webhook")
 def session(email: str) -> dict:
     user_id = USERS[email]
     return {
-        "access_token": token(user_id),
+        "access_token": token(user_id, email=email),
         "refresh_token": f"e2e:{email}",
         "token_type": "bearer",
         "expires_in": 3600,
@@ -145,11 +155,20 @@ def session(email: str) -> dict:
 
 class Auth(BaseHTTPRequestHandler):
     """The calls the web app makes: sign-up (with "Confirm email" off), password sign-in, refresh,
-    sign-out, and the two of an OAuth sign-in with PKCE. And those that steer a test."""
+    sign-out, the two of an OAuth sign-in with PKCE, and a link by email. And those that steer a test."""
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         query = {name: values[0] for name, values in parse_qs(url.query).items()}
+        if url.path == "/test/link":
+            return self.answer(200, {"link": LINKS.get(query.get("email", ""))})
+        if url.path == "/auth/v1/verify":  # the link in the email; it works once
+            challenge, email = TOKENS.pop(query.get("token", ""), ("", None))
+            if email is None:
+                return self.back(query, {"error": "access_denied", "error_code": "otp_expired"})
+            code = uuid.uuid4().hex
+            CODES[code] = (challenge, email)
+            return self.back(query, {"code": code})
         if url.path != "/auth/v1/authorize" or query.get("provider") != "azure":
             return self.answer(404)
         if query.get("code_challenge_method") != "s256" or "redirect_to" not in query:
@@ -160,6 +179,9 @@ class Auth(BaseHTTPRequestHandler):
         else:
             back = {"code": uuid.uuid4().hex}
             CODES[back["code"]] = (query["code_challenge"], email)
+        self.back(query, back)
+
+    def back(self, query: dict[str, str], back: dict[str, str]) -> None:
         self.send_response(302)
         self.send_header("Location", f"{query['redirect_to']}?{urlencode(back)}")
         self.send_header("Content-Length", "0")
@@ -191,6 +213,17 @@ class Auth(BaseHTTPRequestHandler):
             return self.answer(204)
         if url.path == "/auth/v1/logout":
             return self.answer(204)
+        if url.path == "/auth/v1/otp":
+            email = str(body.get("email", ""))
+            if body.get("create_user") is not False or body.get("code_challenge_method") != "s256":
+                return self.answer(400)
+            if email not in USERS:
+                return self.answer(422, {"error_code": "otp_disabled", "msg": "refused"})
+            made, back = uuid.uuid4().hex, parse_qs(url.query)["redirect_to"][0]
+            TOKENS[made] = (str(body["code_challenge"]), email)
+            query = urlencode({"token": made, "type": "magiclink", "redirect_to": back})
+            LINKS[email] = f"http://127.0.0.1:{AUTH_PORT}/auth/v1/verify?{query}"
+            return self.answer(200, {})
         if url.path == "/auth/v1/signup":
             email = str(body.get("email", ""))
             if email in USERS:
@@ -242,10 +275,11 @@ def main() -> None:
         ["app.cli.create_org", "--org", local_web.ORG, "--user-id", str(REVIEWER), "--role", "reviewer"],
         {**local_web.base_env(), "MIGRATION_DATABASE_URL": owner_url},
     )
-    for name in local_web.STRIPE_ENV:
-        env.pop(name, None)  # the browser tests never call Stripe
+    for name in (*local_web.STRIPE_ENV, *local_web.NOTICE_ENV):
+        env.pop(name, None)  # the browser tests never call Stripe or Resend
     env.update(STRIPE_STAND_IN)
     env.update(WEBHOOK)
+    env.update(NOTICES)
     os.environ.clear()  # as the local script: nothing else from the shell reaches the API
     os.environ.update(env)
 

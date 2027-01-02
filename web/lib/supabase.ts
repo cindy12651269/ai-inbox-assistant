@@ -17,11 +17,12 @@ export const isSessionCookie = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.te
 export const isVerifierCookie = (name: string) => /^sb-.+-code-verifier(\.\d+)?$/.test(name);
 
 /** A client for one request. Never share one: it holds that request's session. */
-export function supabaseClient(methods: CookieMethodsServer) {
+export function supabaseClient(methods: CookieMethodsServer, fetcher?: typeof fetch) {
   const { url, key } = supabaseConfig();
   return createServerClient(url, key, {
     cookieOptions: sessionCookieOptions(),
     cookies: methods,
+    ...(fetcher ? { global: { fetch: fetcher } } : {}),
   });
 }
 

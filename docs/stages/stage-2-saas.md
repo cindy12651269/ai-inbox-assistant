@@ -26,7 +26,7 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
 | 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
 | 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
-| 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | | Todo |
+| 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | This PR | Done |
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | #195 | Done |
 | 2.18 AWS Terraform template in infra/ (not applied) | #33 | this PR | Done (validated, not applied) |
@@ -326,3 +326,7 @@ Any member can pause all sending or one contact, and opt a contact out for good;
 ### 2027-01-02 — 2.10: validated extractions go to a webhook
 
 An extraction that is validated, approved or corrected is queued in the same transaction and posted to one address by `worker --push-extractions`, signed after the Standard Webhooks specification ([ADR 0042](../decisions/0042-extraction-webhook.md), setup in [deploy.md](../deploy.md#push-validated-extractions-to-a-webhook)). Delivery is at least once, with 7 attempts in about a day; the extraction page shows the state, and an owner can send a failed one again. Migration `0020` adds `extraction_deliveries`. Tests: `test_extraction_push.py` (SQLite, and Postgres as `inbox_app`, with a local receiver), `test_migrations.py`, `test_rls.py`, `test_architecture.py`, `web/tests/delivery.test.ts` and `web/e2e/extractions.spec.ts`. Not tried with a real receiver, and not in the demo.
+
+### 2027-01-02 — 2.15: sign-in links, invoice notices and a daily digest by email
+
+The sign-in page can ask Supabase for a link, for an existing account only, with the same answer for every address. On `/notices` each member turns on their own emails: an invoice of the plan was paid or failed (owners), and a daily digest of counts. `worker --send-notices` sends them through Resend, from an outbox, and never to a contact ([ADR 0047](../decisions/0047-member-notices.md), setup in [deploy.md](../deploy.md#email-to-members-resend)). Migration `0021` adds `notice_settings` and `notices`. Tests: `test_notices.py` (SQLite, and Postgres as `inbox_app`), `test_architecture.py`, `test_migrations.py`, `test_rls.py`, `web/tests/email-link.test.ts`, `web/tests/notices.test.ts` and `web/e2e/notices.spec.ts`. Not tried with a real Resend account, and not in the demo.
