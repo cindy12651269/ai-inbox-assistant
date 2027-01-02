@@ -79,6 +79,23 @@ docker compose up
 cd api && pip install -e ".[dev]" && pytest -q
 ```
 
+Without `TEST_DATABASE_URL` the tests that need Postgres are skipped. To run them all, as CI does, give
+them a throwaway server that lives in memory (about 3 minutes):
+
+```bash
+docker run -d --rm --name inbox-test --tmpfs /var/lib/postgresql/data -p 127.0.0.1:55439:5432 \
+  -e POSTGRES_USER=inbox -e POSTGRES_PASSWORD=inbox -e POSTGRES_DB=inbox_test pgvector/pgvector:pg16
+cd api
+export TEST_DATABASE_URL=postgresql+psycopg://inbox:inbox@localhost:55439/inbox_test
+pytest -q                          # everything
+pytest -q tests/test_send_queue.py # or only what you are changing: a few seconds
+docker stop inbox-test             # it removes itself
+```
+
+In half the time: start a second server with another name and port, and run
+`pytest -q $(python ../scripts/split_tests.py 0 2)` against one and `... 1 2)` against the other, in two
+terminals. Two runs must never share a server, because the role `inbox_app` belongs to all of it.
+
 ### Database and demo data
 
 ```bash
