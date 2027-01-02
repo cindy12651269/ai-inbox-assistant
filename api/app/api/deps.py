@@ -23,8 +23,10 @@ from app.db.org import bind_org, bind_user
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.domain.notify import Notifier
+from app.llm.base import LLMConfigError
 from app.llm.embeddings import Embedder, make_embedder
 from app.notify.factory import make_notifier
+from app.ocr.screen import ScreenReader, make_screen_reader
 from app.retrieval.base import KnowledgeBase
 from app.retrieval.postgres import PgKnowledgeBase
 from app.send.providers import make_provider
@@ -68,6 +70,19 @@ def get_knowledge_base(
     embedder: Annotated[Embedder, Depends(get_embedder)],
 ) -> KnowledgeBase:
     return PgKnowledgeBase(_factory(settings.require_database_url()), embedder)
+
+
+@lru_cache(maxsize=1)
+def _screen_reader(settings: Settings) -> ScreenReader | None:
+    try:
+        return make_screen_reader(settings)
+    except LLMConfigError:
+        return None
+
+
+def get_screen_reader(settings: Annotated[Settings, Depends(get_settings)]) -> ScreenReader | None:
+    """None: no vision model is configured."""
+    return _screen_reader(settings)
 
 
 def get_clock():
@@ -176,4 +191,5 @@ UserDep = Annotated[uuid.UUID, Depends(get_user_id)]
 NotifierDep = Annotated[Notifier | None, Depends(get_notifier)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 KnowledgeBaseDep = Annotated[KnowledgeBase, Depends(get_knowledge_base)]
+ScreenReaderDep = Annotated[ScreenReader | None, Depends(get_screen_reader)]
 ClockDep = Annotated[object, Depends(get_clock)]

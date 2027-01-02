@@ -1,11 +1,20 @@
 // What the panel holds and does. No DOM here: src/view.ts shows it. What a person types is kept in
 // this object only, never in storage.
-import { type Api, ApiError, type Decided, type Draft, type DraftRow } from "./api.ts";
+import { type Api, ApiError, type Decided, type Draft, type DraftRow, type Proposal, type ReadBy } from "./api.ts";
+import { pictureFile } from "./screen.ts";
 import { type Saved, type Session, SessionError } from "./session.ts";
-import { boxText } from "./text.ts";
+import { boxText, oneLine } from "./text.ts";
 
 /** The API's own limit (api/app/domain), so the box stops where it would refuse. */
 export const MAX_BODY = 5000;
+export const MAX_TITLE = 200;
+
+/** From a picture to a task. The picture is here and nowhere else, and only until it was read. */
+export type Capture =
+  | { stage: "picture"; picture: string; readBy: ReadBy; stop: AbortController }
+  /** `unsure`: no usable answer, so the task may exist already and is not asked for again. */
+  | { stage: "task" | "unsure"; task: Proposal }
+  | { stage: "created" };
 
 export class Panel {
   screen: "sign-in" | "list" | "draft" = "sign-in";
@@ -20,6 +29,8 @@ export class Panel {
   /** Someone else changed the draft: show theirs beside the person's text. */
   conflict = false;
   readonly ticked = new Set<string>();
+  /** Shown in front of the list or the draft, which stay as they are behind it. */
+  capture: Capture | null = null;
 
   readonly #session: Session;
   readonly #api: Api;
@@ -154,6 +165,90 @@ export class Panel {
     );
   }
 
+  /** The person pressed the shortcut. One picture at a time. */
+  async takePicture(take: () => Promise<string>): Promise<void> {
+    if (this.#user === null || this.screen === "sign-in") {
+      this.#say("No picture was taken. Sign in first.");
+      return;
+    }
+    if (this.capture !== null && this.capture.stage !== "created") {
+      this.#say("No picture was taken. Finish what is open here first.");
+      return;
+    }
+    if (this.busy) {
+      this.#say("No picture was taken. The panel was busy: press the keys again.");
+      return;
+    }
+    this.capture = null;
+    await this.#run(
+      async () => {
+        const picture = await take().catch(() => null);
+        if (picture === null) return "Chrome does not allow a picture of this page.";
+        if (pictureFile(picture) === null) return "The picture is too large. Make the window smaller and try again.";
+        const readBy = await this.#api.readBy();
+        return readBy === null ? "The server has no model that reads pictures, so the picture was dropped." : { picture, readBy };
+      },
+      (taken) => {
+        if (typeof taken === "string") this.notice = taken;
+        else {
+          this.capture = { stage: "picture", ...taken, stop: new AbortController() };
+          this.notice = "Picture taken. It has not left the browser.";
+        }
+      },
+      (error) => `${error.message} The picture was dropped.`,
+    );
+  }
+
+  async summarize(): Promise<void> {
+    const capture = this.capture;
+    if (this.busy || capture?.stage !== "picture") return;
+    const file = pictureFile(capture.picture);
+    if (file === null) return;
+    const asked = this.#run(
+      () => this.#api.propose(file, capture.stop.signal),
+      ({ title, urgency }) => {
+        // Hidden characters become visible ones, which the person can delete.
+        this.capture = { stage: "task", task: { title: oneLine(title).slice(0, MAX_TITLE), urgency } };
+        this.notice = "Check the task. Nothing is created yet, and the picture is gone.";
+      },
+      (error) => `${error.message} No task was created. You can try again or discard the picture.`,
+    );
+    this.#say("The model is reading the picture. This can take a minute.");
+    await asked;
+  }
+
+  /** At any moment but one: a task that is being created cannot be taken back. */
+  discard(): void {
+    const stage = this.capture?.stage;
+    if (stage === undefined || (stage === "task" && this.busy)) return;
+    this.#dropCapture();
+    this.#turn++;
+    this.busy = false;
+    this.#say(stage === "picture" || stage === "task" ? "Discarded. No task was created." : "");
+  }
+
+  async createTask(): Promise<void> {
+    const capture = this.capture;
+    if (this.busy || capture?.stage !== "task" || capture.task.title.trim() === "") return;
+    await this.#run(
+      () => this.#api.createTask(capture.task),
+      () => {
+        this.capture = { stage: "created" };
+        this.notice = "Task created.";
+      },
+      (error) => {
+        if (error.status >= 400 && error.status < 500) return `${error.message} No task was created.`;
+        this.capture = { stage: "unsure", task: capture.task };
+        return "No usable answer from the API, so the task may or may not have been created.";
+      },
+    );
+  }
+
+  #dropCapture(): void {
+    if (this.capture?.stage === "picture") this.capture.stop.abort();
+    this.capture = null;
+  }
+
   async #decide(
     allowed: boolean,
     past: string,
@@ -226,6 +321,7 @@ export class Panel {
 
   #askToSignIn(): void {
     this.#turn++;
+    this.#dropCapture();
     this.busy = false;
     this.screen = "sign-in";
     this.notice = `Your sign-in has ended. Sign in again.${this.edited ? " Your text is kept." : ""}`;
@@ -242,6 +338,7 @@ export class Panel {
 
   #reset(notice: string): void {
     this.#turn++;
+    this.#dropCapture();
     this.#close();
     this.#user = null;
     this.busy = false;
@@ -256,7 +353,8 @@ export class Panel {
     this.#changed();
   }
 
-  async #run<T>(ask: () => Promise<T>, show: (answer: T) => void): Promise<void> {
+  /** `failed`: what to say of an error of the API, if not the usual. */
+  async #run<T>(ask: () => Promise<T>, show: (answer: T) => void, failed?: (error: ApiError) => string): Promise<void> {
     const turn = ++this.#turn;
     this.busy = true;
     this.#say("");
@@ -266,7 +364,8 @@ export class Panel {
       show(answer);
     } catch (error) {
       if (turn !== this.#turn) return;
-      this.#fail(error);
+      if (failed && error instanceof ApiError) this.notice = failed(error);
+      else this.#fail(error);
     }
     this.busy = false;
     this.#changed();

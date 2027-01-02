@@ -1,7 +1,9 @@
-// The only way to the data: four calls to the FastAPI backend, as the signed-in person.
+// The only way to the data: seven calls to the FastAPI backend, as the signed-in person.
 import { PRIVATE, type Session, SessionError } from "./session.ts";
 
 const TIMEOUT_MS = 30_000;
+/** Longer than the API waits for its model (MAX_WAIT_S in api/app/ocr/screen.py). */
+const MODEL_TIMEOUT_MS = 110_000;
 
 export interface DraftRow {
   id: string;
@@ -32,13 +34,23 @@ export type Decided =
   | { kind: "conflict" }
   | { kind: "refused"; detail: string };
 
+/** Who would see a picture: a model on the API's own computer, or somebody's service. */
+export type ReadBy = { kind: "own" } | { kind: "outside"; name: string };
+
+export const URGENCIES = ["low", "normal", "high", "urgent"] as const;
+export type Urgency = (typeof URGENCIES)[number];
+export interface Proposal {
+  title: string;
+  urgency: Urgency;
+}
+
 /** What the person is told. Fixed texts: nothing from an answer, a token or an address. */
 export class ApiError extends Error {
   /** 0: no answer, so what was asked may or may not have been done. */
   readonly status: number;
 
-  constructor(status: number) {
-    super(SAYS[status] ?? "The API could not answer. Try again later.");
+  constructor(status: number, says: Record<number, string> = {}) {
+    super(says[status] ?? SAYS[status] ?? "The API could not answer. Try again later.");
     this.status = status;
   }
 }
@@ -48,6 +60,14 @@ const SAYS: Record<number, string> = {
   403: "This account belongs to no organization, or may not do this.",
   404: "Not found in your organization.",
   422: "The API refused the input.",
+};
+
+const SAYS_OF_PICTURE: Record<number, string> = {
+  413: "The picture is too large.",
+  422: "The API cannot read this picture.",
+  502: "The model gave no usable answer.",
+  503: "The model cannot be reached.",
+  504: "The model took too long.",
 };
 
 export class Api {
@@ -86,6 +106,33 @@ export class Api {
     return this.#decide(id, "edit", { expected_version: version, acknowledged_flags: flags, body });
   }
 
+  /** null: the API has no model that reads pictures. */
+  async readBy(): Promise<ReadBy | null> {
+    const { status, answer } = await this.#call("GET", "/screen-summary");
+    if (status !== 200 || !isObject(answer)) throw new ApiError(status === 200 ? 500 : status);
+    const by = answer["read_by"];
+    if (by === null) return null;
+    if (isObject(by) && by["kind"] === "own") return { kind: "own" };
+    if (isObject(by) && by["kind"] === "outside" && typeof by["name"] === "string") {
+      return { kind: "outside", name: by["name"] };
+    }
+    throw new ApiError(500);
+  }
+
+  /** Sends the picture, once. The API keeps nothing of it and creates nothing. */
+  async propose(picture: Blob, stop: AbortSignal): Promise<Proposal> {
+    const { status, answer } = await this.#call("POST", "/screen-summary", picture, stop);
+    if (status !== 200) throw new ApiError(status, SAYS_OF_PICTURE);
+    if (!isProposal(answer)) throw new ApiError(502, SAYS_OF_PICTURE);
+    return { title: answer.title, urgency: answer.urgency };
+  }
+
+  /** The endpoint for every task that a person adds. */
+  async createTask(task: Proposal): Promise<void> {
+    const { status } = await this.#call("POST", "/tasks", { kind: "todo", title: task.title, urgency: task.urgency });
+    if (status !== 201) throw new ApiError(status);
+  }
+
   async #decide(id: string, action: "approve" | "edit", body: object): Promise<Decided> {
     const path = `/drafts/${encodeURIComponent(id)}/${action}`;
     const { status, answer } = await this.#call("POST", path, { ...body, via: "extension" });
@@ -107,13 +154,13 @@ export class Api {
     throw new ApiError(status);
   }
 
-  async #call(method: "GET" | "POST", path: string, body?: object): Promise<{ status: number; answer: unknown }> {
+  async #call(method: "GET" | "POST", path: string, body?: object, stop?: AbortSignal): Promise<{ status: number; answer: unknown }> {
     let token = await this.#session.token();
-    let result = await this.#send(token, method, path, body);
+    let result = await this.#send(token, method, path, body, stop);
     // A 401 comes before anything is done, so asking once more with a new token is safe.
     if (result.status === 401) {
       token = await this.#session.token(token);
-      result = await this.#send(token, method, path, body);
+      result = await this.#send(token, method, path, body, stop);
     }
     if (result.status === 401) {
       await this.#session.end(token);
@@ -122,14 +169,16 @@ export class Api {
     return result;
   }
 
-  async #send(token: string, method: string, path: string, body?: object) {
+  async #send(token: string, method: string, path: string, body?: object, stop?: AbortSignal) {
+    const picture = body instanceof Blob;
+    const late = AbortSignal.timeout(picture ? MODEL_TIMEOUT_MS : TIMEOUT_MS);
     try {
       const response = await fetch(this.#base + path, {
         method,
-        headers: { authorization: `Bearer ${token}`, ...(body && { "content-type": "application/json" }) },
-        ...(body && { body: JSON.stringify(body) }),
+        headers: { authorization: `Bearer ${token}`, ...(body && { "content-type": picture ? "image/png" : "application/json" }) },
+        ...(body && { body: picture ? body : JSON.stringify(body) }),
         ...PRIVATE,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: stop ? AbortSignal.any([late, stop]) : late,
       });
       return { status: response.status, answer: (await response.json().catch(() => null)) as unknown };
     } catch {
@@ -147,6 +196,9 @@ const isTextOrNull = (value: unknown) => value === null || typeof value === "str
 
 const isRow = (value: unknown): value is DraftRow =>
   isObject(value) && hasTexts(value, "id", "subject", "category", "urgency") && isTexts(value["guardrail_flags"]);
+
+const isProposal = (value: unknown): value is Proposal =>
+  isObject(value) && hasTexts(value, "title") && URGENCIES.some((urgency) => urgency === value["urgency"]);
 
 const isDraft = (value: unknown): value is Draft =>
   isObject(value) &&

@@ -5,6 +5,12 @@ interface StorageChange {
 }
 
 declare const chrome: {
+  commands: {
+    getAll(): Promise<{ name?: string; shortcut?: string }[]>;
+    onCommand: { addListener(listener: (command: string, tab?: { windowId: number }) => void): void };
+  };
+  tabs: { captureVisibleTab(windowId: number, options: { format: "png" }): Promise<string> };
+  windows: { getCurrent(): Promise<{ id?: number }> };
   sidePanel: { setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void> };
   storage: {
     session: {

@@ -64,6 +64,7 @@ nav {
 }
 .box,
 textarea,
+select,
 input:not([type="checkbox"]) {
   width: 100%;
   padding: 8px;
@@ -81,6 +82,16 @@ textarea {
   resize: vertical;
   field-sizing: content;
   min-height: 9em;
+}
+select {
+  background: #fff;
+  color: inherit;
+}
+img {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  border: 1px solid #8a8a8a;
 }
 label {
   display: block;
