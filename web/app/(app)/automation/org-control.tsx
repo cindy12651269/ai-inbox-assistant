@@ -34,9 +34,9 @@ export function OrgPauseControl({ initial }: { initial: Automation }) {
             and still expire at their time. New messages are still triaged and drafted.
           </p>
           <p>
-            Checked extractions still go to your own system, if a webhook is set up for them: that is no
-            message to a contact. Nor are the emails that members turned on for themselves under
-            Notices: they still go out.
+            Checked extractions still go to your own system, approvals to your CRM, and invoices that
+            you confirmed to QuickBooks, if they are set up: that is no message to a contact. Nor are the
+            emails that members turned on for themselves under Notices: they still go out.
           </p>
           <p>A reply that is being handed to the mail provider at this moment may still leave.</p>
           {!state.may_resume && <p className="font-medium">Only an owner can resume.</p>}

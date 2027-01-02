@@ -1,7 +1,7 @@
 """invoices that a person confirmed, on their way to the accounting program
 
 Revision ID: 0023
-Revises: 0021
+Revises: 0022
 Create Date: 2027-01-02
 
 At most one row per extraction (ADR 0048). It holds the confirmed values, because it is the record of
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0023"
-down_revision = "0021"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 

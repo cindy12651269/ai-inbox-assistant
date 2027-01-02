@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from app.domain.accounting import SyncError
+from app.domain.crm import CrmProblem, SkipReason
 from app.domain.extraction_push import PushError
 from app.domain.notices import CancelReason, NoticeError
 from app.domain.send_reasons import SEND_REASONS
@@ -40,9 +41,8 @@ def _reason_code(value: Any) -> bool:
 
 
 def _error_code(value: Any) -> bool:
-    return isinstance(value, str) and any(
-        value in tuple(codes) for codes in (PushError, NoticeError, SyncError)
-    )
+    codes = (*PushError, *NoticeError, *CrmProblem, *SkipReason, *SyncError)
+    return isinstance(value, str) and value in codes
 
 
 def _cancel_reason(value: Any) -> bool:
@@ -58,10 +58,10 @@ _KINDS: dict[Callable[[Any], bool], str] = {
         "failures candidates similar fetched stored duplicates duplicates_content rejected documents_reused "
         "updated created unchanged invalid kept_opted_out yes_revoked queued_ended "
         "skipped size_bytes text_length title_length old_length new_length used cap backlog seconds "
-        "http_status extraction_version queued waiting"
+        "http_status extraction_version queued steps_done waiting"
     ),
     _flag: "valid auto_send_allowed outcome_stored applied request_cleared new_contact push_queued on "
-    "address_changed name_changed found_earlier total_differs",
+    "address_changed crm_queued name_changed found_earlier total_differs",
     _reason_code: "reason_code",
     _error_code: "error_code",
     _cancel_reason: "cancel_reason",
@@ -88,8 +88,8 @@ _ALLOWED: dict[str, str] = {
     "draft.create": "to_status draft_status category urgency auto_send_allowed guardrail_flags",
     "draft.guardrail": "flags auto_send_allowed",
     "draft.flags_acknowledged": "flags",
-    "draft.approve": f"{_TRANSITION} guardrail_flags via",
-    "draft.edit": f"{_TRANSITION} guardrail_flags new_flags via",
+    "draft.approve": f"{_TRANSITION} guardrail_flags via crm_queued",
+    "draft.edit": f"{_TRANSITION} guardrail_flags new_flags via crm_queued",
     "draft.reject": _TRANSITION,
     "send.claim": f"{_TRANSITION} attempt dispatched_by",
     "send.success": f"{_TRANSITION} attempt outcome_stored",
@@ -117,6 +117,10 @@ _ALLOWED: dict[str, str] = {
     "push.failed": "extraction_version attempts",
     "push.cancelled": "extraction_version attempts",
     "push.requeued": "extraction_version attempts",
+    "crm.attempt": "attempt outcome steps_done http_status error_code",
+    "crm.failed": "attempts steps_done",
+    "crm.skipped": "attempts error_code",
+    "crm.requeued": "attempts",
     "invoice.confirmed": "extraction_version name_changed",
     "invoice.attempt": "extraction_version attempt outcome http_status error_code",
     "invoice.synced": "extraction_version attempts found_earlier total_differs",

@@ -26,7 +26,7 @@ export function InvoicePanel({
   const panel = state.invoicing;
   if (!panel || (!panel.offer && !panel.invoice)) return null;
   const { offer, invoice } = panel;
-  const warning = invoice && invoiceWarning(invoice);
+  const warning = invoice && invoiceWarning(invoice, state.version);
   const vendor = state.fields.find((field) => field.name === "vendor")?.value ?? null;
 
   function press(call: () => Promise<ControlResult<ExtractionDetail>>, said: string) {

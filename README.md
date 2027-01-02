@@ -173,7 +173,7 @@ imported, and it stores only what the preview showed ([ADR 0036](docs/decisions/
 On `/contacts` any member can pause all sending of the organization; only an owner can resume it. The message and
 draft pages show the contact's consent, and can pause, resume or opt the contact out. While paused, no reply
 leaves, even if someone presses Send; triage and drafting go on, and queued replies wait but still expire. Checked
-extractions still go to your own webhook, if one is set up. An opt-out has no undo in the app
+extractions still go to your own webhook and approvals to your CRM, if they are set up. An opt-out has no undo in the app
 ([ADR 0039](docs/decisions/0039-automation-controls.md)). Not in the public demo.
 
 ### Billing (task 2.3)
@@ -208,6 +208,7 @@ cd api
 python -m app.cli.worker              # triage `new` messages of DEFAULT_ORG_ID until stopped
 python -m app.cli.worker --send-queued  # and send the replies reviewers queued (real mail with a real MAIL_PROVIDER)
 python -m app.cli.worker --send-notices  # and email members what they turned on (needs the Resend settings)
+python -m app.cli.worker --sync-invoices  # and create confirmed invoices in the QuickBooks sandbox company
 python -m app.cli.worker --fetch      # and fetch mail every minute (needs a real MAIL_PROVIDER; --org ID, --poll S)
 ```
 
@@ -310,6 +311,20 @@ it is corrected. See [ADR 0009](docs/decisions/0009-extraction-review.md) and, f
 corrected is posted to it, signed, at least once, by `python -m app.cli.worker --push-extractions`. Setup and a tested
 receiver: [deploy.md](docs/deploy.md#push-validated-extractions-to-a-webhook), design:
 [ADR 0042](docs/decisions/0042-extraction-webhook.md). Not in the public demo.
+
+**Invoices in QuickBooks (task 2.14).** With QuickBooks set up, a checked invoice's page has a button that shows the
+values, lets you correct the customer, and after your yes queues the invoice. `python -m app.cli.worker --sync-invoices`
+creates it in a **sandbox** company, looking for an earlier result before it repeats anything. Setup and a hand test:
+[deploy.md](docs/deploy.md#create-invoices-in-quickbooks-sandbox), design:
+[ADR 0048](docs/decisions/0048-quickbooks-invoices.md). Not in the public demo.
+
+### CRM sync (task 2.13)
+
+With a CRM set up, each approved reply is told to it by `python -m app.cli.worker --sync-crm`: the contact, one
+interaction and the open tasks, never the text of a message. HubSpot is built; Salesforce would be one more
+implementation of `CRMProvider`. Setup and a hand test with a free account:
+[deploy.md](docs/deploy.md#sync-approved-replies-to-hubspot), design: [ADR 0046](docs/decisions/0046-crm-sync.md).
+Not in the public demo.
 
 ### Knowledge base (task 1.7)
 

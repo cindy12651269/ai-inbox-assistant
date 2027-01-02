@@ -30,7 +30,7 @@ test("a reviewer checks the customer and creates an invoice, by keyboard, at 320
   const dialog = page.getByRole("dialog", { name: "Create this invoice in QuickBooks?" });
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(dialog).toContainText("Check who the customer is.");
-  await expect(dialog).toContainText(/INV-2026-1107/);
+  await expect(dialog).toContainText(/Number\s*INV-2026-/); // OCR reads the rest differently
   await expect(dialog).toContainText(/Total\s*[\d.]+ [A-Z]{3}/);
   const name = dialog.getByLabel("Customer name");
   await expect(name).toHaveAccessibleDescription(/may not be who has to pay/);

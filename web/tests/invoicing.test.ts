@@ -110,11 +110,13 @@ describe("the words", () => {
   });
 
   it("warn of another total, and of an invoice that may exist", () => {
-    expect(invoiceWarning(failed)).toBeNull();
-    expect(invoiceWarning({ ...failed, may_exist: true })).toMatch(/may exist in QuickBooks/);
-    expect(invoiceWarning({ ...failed, state: "synced", external_total: "1339.20" })).toBe(
+    expect(invoiceWarning(failed, 2)).toBeNull();
+    expect(invoiceWarning({ ...failed, may_exist: true }, 2)).toMatch(/may exist in QuickBooks/);
+    expect(invoiceWarning({ ...failed, state: "synced", external_total: "1339.20" }, 2)).toBe(
       "QuickBooks shows a total of 1339.20 USD, not 1240.10. Check the invoice there.",
     );
+    expect(invoiceWarning({ ...failed, state: "synced" }, 2)).toBeNull();
+    expect(invoiceWarning({ ...failed, state: "synced" }, 3)).toMatch(/was changed after that/);
   });
 });
 

@@ -24,8 +24,8 @@ Turn the backend into a product people can sign up for, pay for and share across
 | 2.10 Push validated extractions to an external webhook | #25 | This PR | Done |
 | 2.11 Automation controls: global pause, per-contact pause, opt-out | #26 | This PR | Done |
 | 2.12 LLM provider switch: OpenAI / Claude / Ollama | #27 | this PR | Done (Claude tested with mocks only) |
-| 2.13 HubSpot CRM sync behind CRMProvider | #28 | | Todo |
-| 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | | Todo |
+| 2.13 HubSpot CRM sync behind CRMProvider | #28 | This PR | Done (not yet tried with a real HubSpot account) |
+| 2.14 Invoices from extractions → QuickBooks Online sandbox | #29 | This PR | Done (not yet tried with a real sandbox company) |
 | 2.15 Transactional email via Resend: magic link, invoice notice, daily digest | #30 | This PR | Done |
 | 2.16 Node.js gateway (TypeScript + Express): verify webhook signatures, forward to FastAPI | #31 | #174, this PR | Done |
 | 2.17 MCP server (TypeScript): search_inbox, get_draft, approve_draft, query_knowledge_base | #32 | #195 | Done |
@@ -330,3 +330,11 @@ An extraction that is validated, approved or corrected is queued in the same tra
 ### 2027-01-02 — 2.15: sign-in links, invoice notices and a daily digest by email
 
 The sign-in page can ask Supabase for a link, for an existing account only, with the same answer for every address. On `/notices` each member turns on their own emails: an invoice of the plan was paid or failed (owners), and a daily digest of counts. `worker --send-notices` sends them through Resend, from an outbox, and never to a contact ([ADR 0047](../decisions/0047-member-notices.md), setup in [deploy.md](../deploy.md#email-to-members-resend)). Migration `0021` adds `notice_settings` and `notices`. Tests: `test_notices.py` (SQLite, and Postgres as `inbox_app`), `test_architecture.py`, `test_migrations.py`, `test_rls.py`, `web/tests/email-link.test.ts`, `web/tests/notices.test.ts` and `web/e2e/notices.spec.ts`. Not tried with a real Resend account, and not in the demo.
+
+### 2027-01-02 — 2.13: approved replies go to HubSpot
+
+An approval is queued in the same transaction and told to the customer's CRM by `worker --sync-crm`: the contact, one interaction and the open tasks, never the text ([ADR 0046](../decisions/0046-crm-sync.md), setup and hand test in [deploy.md](../deploy.md#sync-approved-replies-to-hubspot)). Existing contacts are only filled where they have no name. Finished steps are not repeated, with 7 attempts in about a day; the draft page shows the state, and an owner can try a failed one again. Migration `0022` adds `crm_syncs`. Tests: `test_crm_sync.py` (SQLite, and Postgres as `inbox_app`, with a local stand-in for HubSpot), `test_migrations.py`, `test_rls.py`, `test_architecture.py`, `web/tests/crm.test.ts` and `web/e2e/crm.spec.ts`. Not tried with a real HubSpot account, and not in the demo.
+
+### 2027-01-02 — 2.14: invoices in a QuickBooks sandbox company
+
+On a checked invoice's page a member confirms the values and the customer, and `worker --sync-invoices` creates the invoice in a QuickBooks Online sandbox company ([ADR 0048](../decisions/0048-quickbooks-invoices.md), setup and hand test in [deploy.md](../deploy.md#create-invoices-in-quickbooks-sandbox)). A lost answer is looked for before anything is repeated, and an ended connection uses up no attempt. `app.cli.quickbooks_auth` connects, by hand. Migration `0023` adds `invoices`. Tests: `test_invoices.py` and `test_quickbooks.py` (SQLite, and Postgres as `inbox_app`, with a stand-in for QuickBooks), `test_migrations.py`, `test_rls.py`, `test_architecture.py`, `web/tests/invoicing.test.ts` and `web/e2e/invoices.spec.ts`. Not tried with a real sandbox company, and not in the demo.

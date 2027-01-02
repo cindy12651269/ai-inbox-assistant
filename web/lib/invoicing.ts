@@ -67,7 +67,10 @@ export function invoiceAttempts(invoice: Invoice): string {
 }
 
 /** What a person should check in QuickBooks; null: nothing. */
-export function invoiceWarning(invoice: Invoice): string | null {
+export function invoiceWarning(invoice: Invoice, extractionVersion: number): string | null {
+  if (invoice.state === "synced" && invoice.extraction_version !== extractionVersion) {
+    return "The extraction was changed after that. The invoice in QuickBooks was not: correct it there if needed.";
+  }
   if (invoice.state === "synced" && invoice.external_total !== null) {
     return `QuickBooks shows a total of ${invoice.external_total} ${invoice.values.currency}, not ${invoice.values.total}. Check the invoice there.`;
   }

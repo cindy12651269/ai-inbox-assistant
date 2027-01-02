@@ -38,6 +38,7 @@ from app.domain.guardrail import MAX_BODY_CHARS, Flag, check_draft
 from app.domain.memory import MemoryRefused, MemorySource
 from app.domain.triage import Category
 from app.services import memory as memory_service
+from app.services.crm_queue import queue_sync
 
 
 class NotFound(LookupError):
@@ -221,9 +222,11 @@ def approve(
     acknowledged_flags: Iterable[str],
     now: datetime,
     via: str | None = None,
+    sync_crm: bool = False,
 ) -> ReviewResult:
     """Approve the draft as it is. Every guardrail flag on it must be acknowledged. `via` is a fixed
-    word for the audit row, such as "mcp"; it gives no permission."""
+    word for the audit row, such as "mcp"; it gives no permission. With `sync_crm` the CRM hears of it:
+    queued in the same transaction (ADR 0046)."""
     draft = load_draft(session, org_id, draft_id)
     acked = _validate_flags(acknowledged_flags)
     if missing := missing_acks(draft.guardrail_flags, acked):
@@ -265,8 +268,11 @@ def approve(
             "body_hash": hash_,
             "guardrail_flags": flags,
             **({"via": via} if via else {}),
+            **({"crm_queued": True} if sync_crm else {}),
         },
     )
+    if sync_crm:
+        queue_sync(session, org_id=org_id, draft_id=draft.id, now=now)
     _record_acks(session, draft, reviewer, flags, hash_)
     return _finish(session, org_id, draft_id, True)
 
@@ -283,6 +289,7 @@ def edit_and_approve(
     now: datetime,
     remember: str | None = None,
     via: str | None = None,
+    sync_crm: bool = False,
 ) -> ReviewResult:
     """Replace the body and approve it. The guardrail runs again on the new text; every flag on
     it (including new ones the edit introduced) must be acknowledged. The original is kept.
@@ -291,7 +298,7 @@ def edit_and_approve(
     `review_edit`, ADR 0020). Nothing is remembered unless it is given. It is checked before the
     edit changes anything, so a note that is refused (empty, too long, no consent) refuses the
     whole request, and it is written in the same transaction as the edit. A repeated edit
-    remembers nothing a second time. `via` is as in `approve`.
+    remembers nothing a second time. `via` and `sync_crm` are as in `approve`.
     """
     if not body or not body.strip():
         raise InvalidInput("the edited body must not be empty")
@@ -360,8 +367,11 @@ def edit_and_approve(
             "guardrail_flags": flags,
             "new_flags": new_flags,
             **({"via": via} if via else {}),
+            **({"crm_queued": True} if sync_crm else {}),
         },
     )
+    if sync_crm:
+        queue_sync(session, org_id=org_id, draft_id=draft.id, now=now)
     _record_acks(session, draft, reviewer, flags, hash_)
     if remember is not None:
         memory_service.create_memory(

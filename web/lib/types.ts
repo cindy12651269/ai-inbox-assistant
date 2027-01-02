@@ -212,6 +212,24 @@ export type DraftDetail = {
     /** "email", or "form": the address was typed into a web form and cannot be answered here. */
     source: string;
   };
+  /** What the customer's CRM was told of the approval; null: nothing was queued. */
+  crm: CrmSync | null;
+};
+
+export type CrmSync = {
+  /** Of the sync, not of the draft. */
+  version: number;
+  state: "pending" | "syncing" | "synced" | "failed" | "skipped";
+  /** Since it was queued or tried again. */
+  attempts: number;
+  last_attempt_at: string | null;
+  next_attempt_at: string | null;
+  http_status: number | null;
+  /** Of the last attempt, or why it was skipped. */
+  error_code: string | null;
+  /** False: no CRM is set up now. */
+  set_up: boolean;
+  may_try_again: boolean;
 };
 
 export type Billing = {

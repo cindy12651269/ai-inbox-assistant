@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 
 from app.accounting.fake import FakeAccounting
-from app.accounting.syncer import LOOK_EVERY_S, PAUSE_CAP_S, PAUSE_FIRST_S, Syncer
+from app.accounting.syncer import LOOK_EVERY_S, PAUSE_CAP_S, PAUSE_FIRST_S, InvoiceSyncer
 from app.cli import worker as worker_cli
 from app.config import Settings
 from app.db.models import AuditLog, Extraction, Invoice
@@ -114,8 +114,8 @@ class Box:
                 **{"now": self.now, "fields": fields, "doc_type": None},
             )
 
-    def syncer(self, program=None, org=ORG) -> Syncer:
-        return Syncer(
+    def syncer(self, program=None, org=ORG) -> InvoiceSyncer:
+        return InvoiceSyncer(
             self.app,
             program or self.program,
             org_id=org,

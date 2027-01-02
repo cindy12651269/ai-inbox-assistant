@@ -22,7 +22,7 @@ LOOK_EVERY_S = 5.0
 PAUSE_FIRST_S, PAUSE_CAP_S = 60.0, 900.0
 
 
-class Syncer:
+class InvoiceSyncer:
     def __init__(
         self,
         sessions: sessionmaker[Session],

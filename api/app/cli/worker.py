@@ -1,6 +1,7 @@
 """Keep triaging one org's new messages, and with --fetch keep storing its mail (task 2.5, ADR 0029).
 With --send-queued also send the replies that reviewers queued, when they are due (ADR 0035).
 With --push-extractions also push validated extractions to the org's webhook (ADR 0042).
+With --sync-crm also tell the org's CRM about approved replies (ADR 0046).
 With --send-notices also email members the notices they turned on (ADR 0047).
 With --sync-invoices also create confirmed invoices in the QuickBooks sandbox company (ADR 0048).
 
@@ -8,7 +9,7 @@ A model outage leaves messages waiting as `new`; they are processed when the mod
 Ctrl-C or SIGTERM stops it after the message or send in progress; a second one stops it at once.
 
 Usage: python -m app.cli.worker [--org ORG_ID] [--fetch] [--send-queued] [--push-extractions]
-       [--send-notices] [--sync-invoices] [--days N] [--poll S] [--fetch-every S]
+       [--sync-crm] [--send-notices] [--sync-invoices] [--days N] [--poll S] [--fetch-every S]
 """
 
 from __future__ import annotations
@@ -24,10 +25,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.accounting.quickbooks import QuickBooks
 from app.accounting.quickbooks_auth import TokenSource
-from app.accounting.syncer import Syncer
+from app.accounting.syncer import InvoiceSyncer
 from app.cli.fetch import require_mailbox_setting
 from app.cli.triage import deps_or_exit
 from app.config import Settings
+from app.crm.factory import make_crm
+from app.crm.syncer import Syncer
 from app.db.session import make_engine, make_sessionmaker
 from app.domain.mail import MailProvider
 from app.llm.factory import describe
@@ -110,6 +113,16 @@ def _pusher(settings: Settings, sessions: sessionmaker[Session], org_id: str) ->
     return Pusher(sessions, WebhookClient(settings.extraction_webhook), org_id=org_id, log=_say)
 
 
+def _syncer(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> Syncer:
+    if settings.demo_mode:
+        raise SystemExit("error: --sync-crm is refused with DEMO_MODE=true: the demo syncs nothing")
+    if settings.crm is None:
+        raise SystemExit("error: --sync-crm needs the CRM_* settings")
+    if not settings.syncs_crm(org_id):
+        raise SystemExit("error: --sync-crm: CRM_ORG_ID is another org than --org")
+    return Syncer(sessions, make_crm(settings.crm), org_id=org_id, link_base=settings.app_base_url, log=_say)
+
+
 def _notice_sender(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> NoticeSender:
     if settings.demo_mode:
         raise SystemExit("error: --send-notices is refused with DEMO_MODE=true: the demo sends nothing")
@@ -126,7 +139,7 @@ def _notice_sender(settings: Settings, sessions: sessionmaker[Session], org_id: 
     )
 
 
-def _syncer(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> Syncer:
+def _invoice_syncer(settings: Settings, sessions: sessionmaker[Session], org_id: str) -> InvoiceSyncer:
     """A connection that has ended is no reason not to start: the step waits for it."""
     if settings.demo_mode:
         raise SystemExit("error: --sync-invoices is refused with DEMO_MODE=true: the demo sends nothing")
@@ -135,7 +148,7 @@ def _syncer(settings: Settings, sessions: sessionmaker[Session], org_id: str) ->
         raise SystemExit("error: --sync-invoices needs the QUICKBOOKS_* settings")
     if not settings.makes_invoices(org_id):
         raise SystemExit("error: --sync-invoices: QUICKBOOKS_ORG_ID is another org than --org")
-    return Syncer(
+    return InvoiceSyncer(
         sessions,
         QuickBooks(quickbooks, TokenSource(quickbooks)),
         org_id=org_id,
@@ -166,6 +179,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--push-extractions", action="store_true", help="also push validated extractions to the webhook"
     )
+    parser.add_argument("--sync-crm", action="store_true", help="also tell the CRM about approved replies")
     parser.add_argument(
         "--send-notices",
         action="store_true",
@@ -188,8 +202,9 @@ def main(argv: list[str] | None = None) -> None:
     factory = make_sessionmaker(make_engine(settings.require_database_url()))
     dispatcher = _dispatcher(settings, factory, org_id) if args.send_queued else None
     pusher = _pusher(settings, factory, org_id) if args.push_extractions else None
+    syncer = _syncer(settings, factory, org_id) if args.sync_crm else None
     notices = _notice_sender(settings, factory, org_id) if args.send_notices else None
-    syncer = _syncer(settings, factory, org_id) if args.sync_invoices else None
+    invoices = _invoice_syncer(settings, factory, org_id) if args.sync_invoices else None
     deps = deps_or_exit(settings, factory)
     try:
         worker = Worker(
@@ -199,8 +214,9 @@ def main(argv: list[str] | None = None) -> None:
             fetch=_mail_fetch(settings, org_id, args.days) if args.fetch else None,
             dispatch=dispatcher.tick if dispatcher else None,
             push=pusher.tick if pusher else None,
+            crm=syncer.tick if syncer else None,
             notify=notices.tick if notices else None,
-            account=syncer.tick if syncer else None,
+            account=invoices.tick if invoices else None,
             poll_s=args.poll,
             fetch_every_s=args.fetch_every,
             log=_say,
@@ -214,8 +230,9 @@ def main(argv: list[str] | None = None) -> None:
     pushes = f"on host={settings.extraction_webhook.host}" if pusher else "off"
     _say(
         f"worker org={org_id} fetch={'on' if args.fetch else 'off'} send_queued={sends}"
-        f" push_extractions={pushes} send_notices={'on' if notices else 'off'}"
-        f" sync_invoices={'on' if syncer else 'off'}"
+        f" push_extractions={pushes} sync_crm={f'on crm={settings.crm.provider}' if syncer else 'off'}"
+        f" send_notices={'on' if notices else 'off'}"
+        f" sync_invoices={'on' if invoices else 'off'}"
     )
     worker.run(stop)
     _say("worker stopped")

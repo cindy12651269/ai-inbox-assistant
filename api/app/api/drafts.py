@@ -16,9 +16,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, select
 
-from app.api.deps import ClockDep, ProviderDep, ReviewerDep, SessionDep, SettingsDep, TokenFirstRoute
+from app.api.deps import (
+    ClockDep,
+    ProviderDep,
+    Reviewer,
+    ReviewerDep,
+    SessionDep,
+    SettingsDep,
+    TokenFirstRoute,
+)
 from app.api.paging import MAX_PAGE, after, encode_cursor
+from app.config import Settings
 from app.db.models import DraftRecord, Message
+from app.domain.crm import SyncState
 from app.domain.drafts import MAX_REJECTION_REASON, SENDABLE, DraftStatus
 from app.domain.guardrail import MAX_BODY_CHARS
 from app.domain.memory import MAX_TEXT as MAX_MEMORY_TEXT
@@ -26,7 +36,7 @@ from app.domain.send_queue import queue_state, worker_running
 from app.domain.sending import reply_subject
 from app.send import queue as send_queue
 from app.send import service as send_service
-from app.services import review
+from app.services import crm_sync, review
 from app.services.review import utc
 from app.services.send_worker import last_seen
 
@@ -64,6 +74,10 @@ class RejectIn(_In):
 class SendIn(_In):
     # Deliberately no recipient, subject or body: they come from the stored message and draft.
     expected_version: int = Field(ge=1)
+
+
+class CrmRetryIn(_In):
+    expected_version: int = Field(ge=1)  # the sync's, not the draft's
 
 
 class CancelSendIn(_In):
@@ -112,6 +126,20 @@ class SendWorkerOut(BaseModel):
     seen_at: datetime | None  # None: none was ever seen
 
 
+class CrmOut(BaseModel):
+    """What the CRM was told of this approval. Nothing of what it holds."""
+
+    version: int  # for trying again; the sync's, not the draft's
+    state: str
+    attempts: int  # since it was queued or tried again
+    last_attempt_at: datetime | None
+    next_attempt_at: datetime | None
+    http_status: int | None
+    error_code: str | None
+    set_up: bool  # false: no CRM is set up now
+    may_try_again: bool
+
+
 class DraftDetail(BaseModel):
     id: uuid.UUID
     status: str
@@ -146,6 +174,7 @@ class DraftDetail(BaseModel):
     created_at: datetime
     reply_subject: str  # the subject a send would use, for the confirmation
     message: MessageOut
+    crm: CrmOut | None  # null: nothing was queued
 
 
 class DraftPage(BaseModel):
@@ -185,9 +214,10 @@ def _detail(
     now: datetime | None = None,
     send_hold: str | None = None,
     send_worker: SendWorkerOut | None = None,
+    crm: CrmOut | None = None,
 ) -> DraftDetail:
-    """`now` is for the state of a queued send. The demo gives none of the three: it
-    sends and queues nothing."""
+    """`now` is for the state of a queued send. The demo gives none of the four: it
+    sends, queues and syncs nothing."""
     return DraftDetail(
         id=draft.id,
         status=draft.status,
@@ -229,10 +259,32 @@ def _detail(
             thread_id=message.thread_id,
             source=message.source,
         ),
+        crm=crm,
     )
 
 
-def _detail_for(session, draft: DraftRecord, now: datetime) -> DraftDetail:
+def _crm(session, draft: DraftRecord, reviewer: Reviewer, settings: Settings) -> CrmOut | None:
+    row = crm_sync.of_draft(session, draft.org_id, draft.id)
+    if row is None:
+        return None
+    last, following = crm_sync.seen_at(row)
+    set_up = settings.syncs_crm(draft.org_id)
+    return CrmOut(
+        version=row.version,
+        state=row.state,
+        attempts=row.attempts,
+        last_attempt_at=last,
+        next_attempt_at=following,
+        http_status=row.http_status,
+        error_code=row.error_code,
+        set_up=set_up,
+        may_try_again=set_up and reviewer.role == "owner" and row.state == SyncState.FAILED,
+    )
+
+
+def _detail_for(
+    session, draft: DraftRecord, now: datetime, reviewer: Reviewer, settings: Settings
+) -> DraftDetail:
     message, hold, worker = review.load_message(session, draft), None, None
     if DraftStatus(draft.status) in SENDABLE and message.source == "email":
         permission = send_service.permission_now(
@@ -241,7 +293,7 @@ def _detail_for(session, draft: DraftRecord, now: datetime) -> DraftDetail:
         hold = None if permission.allowed else permission.reason
         seen_at = last_seen(session, draft.org_id)
         worker = SendWorkerOut(running=worker_running(seen_at, now), seen_at=seen_at)
-    return _detail(draft, message, now, hold, worker)
+    return _detail(draft, message, now, hold, worker, _crm(session, draft, reviewer, settings))
 
 
 def _errors(fn):
@@ -308,16 +360,23 @@ def list_drafts(
 
 @router.get("/{draft_id}", response_model=DraftDetail)
 def get_draft(
-    draft_id: uuid.UUID, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+    draft_id: uuid.UUID, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep, settings: SettingsDep
 ) -> DraftDetail:
     return _errors(
-        lambda: _detail_for(session, review.load_draft(session, reviewer.org_id, draft_id), clock())
+        lambda: _detail_for(
+            session, review.load_draft(session, reviewer.org_id, draft_id), clock(), reviewer, settings
+        )
     )
 
 
 @router.post("/{draft_id}/approve", response_model=ReviewOut)
 def approve(
-    draft_id: uuid.UUID, req: ApproveIn, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: ApproveIn,
+    session: SessionDep,
+    reviewer: ReviewerDep,
+    clock: ClockDep,
+    settings: SettingsDep,
 ) -> ReviewOut:
     def run() -> ReviewOut:
         result = review.approve(
@@ -329,15 +388,23 @@ def approve(
             acknowledged_flags=req.acknowledged_flags,
             now=clock(),
             via=req.via,
+            sync_crm=settings.syncs_crm(reviewer.org_id),
         )
-        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
+        return ReviewOut(
+            changed=result.changed, draft=_detail_for(session, result.draft, clock(), reviewer, settings)
+        )
 
     return _errors(run)
 
 
 @router.post("/{draft_id}/edit", response_model=ReviewOut)
 def edit(
-    draft_id: uuid.UUID, req: EditIn, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: EditIn,
+    session: SessionDep,
+    reviewer: ReviewerDep,
+    clock: ClockDep,
+    settings: SettingsDep,
 ) -> ReviewOut:
     def run() -> ReviewOut:
         result = review.edit_and_approve(
@@ -351,15 +418,23 @@ def edit(
             now=clock(),
             remember=req.remember,
             via=req.via,
+            sync_crm=settings.syncs_crm(reviewer.org_id),
         )
-        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
+        return ReviewOut(
+            changed=result.changed, draft=_detail_for(session, result.draft, clock(), reviewer, settings)
+        )
 
     return _errors(run)
 
 
 @router.post("/{draft_id}/reject", response_model=ReviewOut)
 def reject(
-    draft_id: uuid.UUID, req: RejectIn, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: RejectIn,
+    session: SessionDep,
+    reviewer: ReviewerDep,
+    clock: ClockDep,
+    settings: SettingsDep,
 ) -> ReviewOut:
     def run() -> ReviewOut:
         result = review.reject(
@@ -371,7 +446,41 @@ def reject(
             reason=req.reason,
             now=clock(),
         )
-        return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
+        return ReviewOut(
+            changed=result.changed, draft=_detail_for(session, result.draft, clock(), reviewer, settings)
+        )
+
+    return _errors(run)
+
+
+@router.post("/{draft_id}/crm/retry", response_model=DraftDetail)
+def try_crm_again(
+    draft_id: uuid.UUID,
+    req: CrmRetryIn,
+    session: SessionDep,
+    reviewer: ReviewerDep,
+    clock: ClockDep,
+    settings: SettingsDep,
+) -> DraftDetail:
+    """Queue a failed CRM sync again; it sends nothing to the contact. 403 not an owner, 409 it is not
+    failed any more or no CRM is set up."""
+    if reviewer.role != "owner":
+        raise HTTPException(403, "only an owner may try the CRM sync again")
+
+    def run() -> DraftDetail:
+        review.load_draft(session, reviewer.org_id, draft_id)
+        if not settings.syncs_crm(reviewer.org_id):
+            raise review.Conflict("no CRM is set up")
+        crm_sync.try_again(
+            session,
+            org_id=reviewer.org_id,
+            draft_id=draft_id,
+            expected_version=req.expected_version,
+            actor=reviewer.actor,
+            now=clock(),
+        )
+        draft = review.load_draft(session, reviewer.org_id, draft_id)
+        return _detail_for(session, draft, clock(), reviewer, settings)
 
     return _errors(run)
 
@@ -387,12 +496,14 @@ _SEND_STATUS = {
 }
 
 
-def _send_response(session, result: send_service.SendResult, clock) -> JSONResponse:
+def _send_response(
+    session, result: send_service.SendResult, clock, reviewer: Reviewer, settings: Settings
+) -> JSONResponse:
     out = SendOut(
         outcome=result.outcome,
         reason=result.reason,
         retry_at=utc(result.retry_at),
-        draft=_detail_for(session, result.draft, clock()),
+        draft=_detail_for(session, result.draft, clock(), reviewer, settings),
     )
     return JSONResponse(out.model_dump(mode="json"), status_code=_SEND_STATUS.get(result.outcome, 200))
 
@@ -425,14 +536,19 @@ def send(
             now=clock(),
             deadline_s=settings.send_deadline_s,
         )
-        return _send_response(session, result, clock)
+        return _send_response(session, result, clock, reviewer, settings)
 
     return _errors(run)
 
 
 @router.post("/{draft_id}/cancel-send", response_model=SendOut)
 def cancel_send(
-    draft_id: uuid.UUID, req: CancelSendIn, session: SessionDep, reviewer: ReviewerDep, clock: ClockDep
+    draft_id: uuid.UUID,
+    req: CancelSendIn,
+    session: SessionDep,
+    reviewer: ReviewerDep,
+    clock: ClockDep,
+    settings: SettingsDep,
 ) -> SendOut:
     """Take back a queued send. 409 if it is not queued any more (being sent, sent or changed)."""
 
@@ -444,7 +560,7 @@ def cancel_send(
             request_id=req.request_id,
             reviewer=reviewer.actor,
         )
-        return SendOut(outcome="cancelled", draft=_detail_for(session, draft, clock()))
+        return SendOut(outcome="cancelled", draft=_detail_for(session, draft, clock(), reviewer, settings))
 
     return _errors(run)
 
@@ -474,7 +590,7 @@ def reconcile(
             SendOut(
                 outcome=result.outcome,
                 reason=result.reason,
-                draft=_detail_for(session, result.draft, clock()),
+                draft=_detail_for(session, result.draft, clock(), reviewer, settings),
             ).model_dump(mode="json")
         )
 
@@ -507,7 +623,7 @@ def resolve_send(
             SendOut(
                 outcome=result.outcome,
                 reason=result.reason,
-                draft=_detail_for(session, result.draft, clock()),
+                draft=_detail_for(session, result.draft, clock(), reviewer, settings),
             ).model_dump(mode="json")
         )
 

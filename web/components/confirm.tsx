@@ -40,7 +40,8 @@ export function Confirm({
       <dialog
         ref={dialog}
         aria-label={title}
-        onClose={() => setOpen(false)}
+        // The event comes late: by then the dialog may have been opened again.
+        onClose={() => setOpen(dialog.current?.open ?? false)}
         className="m-auto w-[min(36rem,calc(100%-2rem))] rounded-md border p-4 backdrop:bg-black/40"
       >
         <h2 className="font-semibold">{title}</h2>

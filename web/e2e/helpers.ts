@@ -54,6 +54,11 @@ export async function pushExtractions(httpStatus: number) {
   await steer("/test/push", { http_status: httpStatus });
 }
 
+/** The worker that syncs the CRM runs. 200: the CRM works; anything else is its answer to everything. */
+export async function syncCrm(httpStatus: number) {
+  await steer("/test/crm", { http_status: httpStatus });
+}
+
 /** The worker that creates invoices runs, and the accounting program has this problem. */
 export async function createInvoices(
   problem: null | "customer_name_taken" | "timeout" | "connection_ended",
