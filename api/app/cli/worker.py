@@ -1,7 +1,7 @@
 """Keep triaging one org's new messages, and with --fetch keep storing its mail (task 2.5, ADR 0029).
 With --send-queued also send the replies that reviewers queued, when they are due (ADR 0035).
 With --push-extractions also push validated extractions to the org's webhook (ADR 0042).
-With --send-notices also email members the notices they turned on (ADR 0045).
+With --send-notices also email members the notices they turned on (ADR 0047).
 
 A model outage leaves messages waiting as `new`; they are processed when the model answers again.
 Ctrl-C or SIGTERM stops it after the message or send in progress; a second one stops it at once.

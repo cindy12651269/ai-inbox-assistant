@@ -1,4 +1,4 @@
-"""One email through Resend's HTTP API (task 2.15, ADR 0045).
+"""One email through Resend's HTTP API (task 2.15, ADR 0047).
 
 As in `app.push.client`, httpx's transport is used without its client, which would log each address,
 and follow redirects, proxies and .netrc. The key and the recipient are never logged, put in an error

@@ -473,7 +473,7 @@ class Member(Base):
 
 
 class NoticeSetting(Base):
-    """Which emails a member wants from us (ADR 0045). No row: none. The address is the one of their
+    """Which emails a member wants from us (ADR 0047). No row: none. The address is the one of their
     own sign-in, kept only while something is on, and never shown to another member."""
 
     __tablename__ = "notice_settings"
@@ -496,7 +496,7 @@ class NoticeSetting(Base):
 
 
 class Notice(Base):
-    """One email to one member, on its way (ADR 0045). The id is the idempotency key. No address and no
+    """One email to one member, on its way (ADR 0047). The id is the idempotency key. No address and no
     text: both are made right before each attempt."""
 
     __tablename__ = "notices"

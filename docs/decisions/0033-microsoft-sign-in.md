@@ -2,7 +2,7 @@
 
 Date: 2026-12-30 · Status: accepted (plan approved by Cindy), built against a stand-in, not run against Microsoft (task 2.18b, #34)
 
-- **Amended by:** [ADR 0045](0045-member-notices.md) (the callback also serves sign-in by an emailed link)
+- **Amended by:** [ADR 0047](0047-member-notices.md) (the callback also serves sign-in by an emailed link)
 
 ## Context
 

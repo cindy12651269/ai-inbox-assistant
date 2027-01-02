@@ -1,4 +1,4 @@
-"""A member's own notices by email (task 2.15, ADR 0045). Not mounted in the public demo.
+"""A member's own notices by email (task 2.15, ADR 0047). Not mounted in the public demo.
 
 Each route is about the caller alone: no request can name another member, and the address is the one
 in the caller's verified sign-in, never a field of the request.

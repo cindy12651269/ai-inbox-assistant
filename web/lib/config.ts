@@ -38,7 +38,7 @@ export function microsoftSignInOn(env: Record<string, string | undefined> = proc
   return env.MICROSOFT_SIGN_IN?.trim().toLowerCase() === "true";
 }
 
-/** "Email me a link" on the sign-in page (ADR 0045). Off unless asked for: Supabase must be able to
+/** "Email me a link" on the sign-in page (ADR 0047). Off unless asked for: Supabase must be able to
  * send the email first. */
 export function emailLinkOn(env: Record<string, string | undefined> = process.env) {
   return env.EMAIL_LINK_SIGN_IN?.trim().toLowerCase() === "true";

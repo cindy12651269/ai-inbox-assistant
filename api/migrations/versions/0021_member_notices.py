@@ -6,7 +6,7 @@ Create Date: 2027-01-02
 
 `notice_settings` has at most one row per member; no row means that everything is off. It holds the
 member's address only while a notice is on, and goes away with the membership. `notices` is the outbox
-(ADR 0045): ids, states and times, never an address or a text. inbox_app may not delete from either.
+(ADR 0047): ids, states and times, never an address or a text. inbox_app may not delete from either.
 
 The code before 0021 runs on this schema and sends nothing. The downgrade drops both tables: the
 settings are off again after a later upgrade, and what is still queued is lost.

@@ -420,7 +420,7 @@ Set both or neither: **the API does not start with only one**, so an `.env` that
 
 ## Email to members (Resend)
 
-Sign-in links, invoice notices and the daily digest ([ADR 0045](decisions/0045-member-notices.md)). Not in the public demo. These steps have not been run yet, and menu names may differ. Parts B and C do not need each other.
+Sign-in links, invoice notices and the daily digest ([ADR 0047](decisions/0047-member-notices.md)). Not in the public demo. These steps have not been run yet, and menu names may differ. Parts B and C do not need each other.
 
 ### A. Resend
 

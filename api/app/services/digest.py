@@ -1,4 +1,4 @@
-"""The four numbers of a member's daily digest (task 2.15, ADR 0045).
+"""The four numbers of a member's daily digest (task 2.15, ADR 0047).
 
 Kept apart from the rest of the notices: this is the only part of them that may look at drafts,
 extractions and tasks, and it returns counts and nothing else.

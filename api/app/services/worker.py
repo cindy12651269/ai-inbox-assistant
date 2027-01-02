@@ -6,7 +6,7 @@ one message, so a fetch error never stops triage and a model outage never stops 
 queued, and only if it is given a `dispatch` step (ADR 0035): one reply a tick, before triage, with
 its own pauses, so that a model outage does not hold replies back and a mail error does not stop triage.
 With a `push` step it also pushes validated extractions to a webhook (ADR 0042), one a tick, likewise, and
-with a `notify` step it emails members their notices (ADR 0045), last of the three.
+with a `notify` step it emails members their notices (ADR 0047), last of the three.
 
 Nothing is written or printed for a tick that only waits: idle, paused or at the monthly cap.
 """

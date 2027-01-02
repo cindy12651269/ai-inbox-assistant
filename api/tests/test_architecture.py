@@ -40,7 +40,7 @@ NETWORK = {
         "llm/embeddings.py",
         "llm/ollama_provider.py",
         "llm/transient.py",
-        "notices/client.py",  # to our own members, never to a contact (ADR 0045)
+        "notices/client.py",  # to our own members, never to a contact (ADR 0047)
         "mail/outlook.py",
         "mail/outlook_auth.py",
         "notify/slack.py",  # to our own team, never to a contact
@@ -301,7 +301,7 @@ def test_the_extraction_webhook_reaches_no_message_draft_or_contact():
         assert _names_used(trees[rel]) & barred == set()
 
 
-# All of the path that emails our own members (ADR 0045).
+# All of the path that emails our own members (ADR 0047).
 NOTICE_PATH = {
     "api/notices.py",
     "domain/notices.py",

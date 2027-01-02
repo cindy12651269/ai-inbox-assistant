@@ -63,7 +63,7 @@ class TokenVerifier:
         return self._verified(token)[0]
 
     def address(self, token: str) -> str | None:
-        """The email address of the same verified token, for that user's own notices only (ADR 0045).
+        """The email address of the same verified token, for that user's own notices only (ADR 0047).
         It says nothing about who the user may act for. Raises like `user_id`."""
         email = self._verified(token)[1].get("email")
         return email if isinstance(email, str) else None

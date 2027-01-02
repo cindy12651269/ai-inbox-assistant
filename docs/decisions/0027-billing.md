@@ -2,7 +2,7 @@
 
 Date: 2026-12-26 · Status: accepted and built (task 2.3, #18), following the [plan](../plans/2.3-billing-plan.md)
 
-- **Amended by:** [ADR 0045](0045-member-notices.md) (the webhook also reads `invoice.paid` and `invoice.payment_failed`, to notify owners; they never change a plan)
+- **Amended by:** [ADR 0047](0047-member-notices.md) (the webhook also reads `invoice.paid` and `invoice.payment_failed`, to notify owners; they never change a plan)
 
 ## Context
 

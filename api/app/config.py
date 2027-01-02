@@ -56,7 +56,7 @@ class ExtractionWebhook:
 
 @dataclass(frozen=True)
 class NoticeSettings:
-    """Emails to our own members through Resend (ADR 0045). The key is a SECRET."""
+    """Emails to our own members through Resend (ADR 0047). The key is a SECRET."""
 
     api_key: str = field(repr=False)
     sender: str = field(repr=False)

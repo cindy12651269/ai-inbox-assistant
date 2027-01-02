@@ -1,4 +1,4 @@
-"""Emails to our own signed-in members: an invoice notice and a daily digest (task 2.15, ADR 0045). Pure.
+"""Emails to our own signed-in members: an invoice notice and a daily digest (task 2.15, ADR 0047). Pure.
 
 An email is made from a kind, counts and this site's address. There is no parameter for a name, a
 subject, a title or any other text, so nothing a customer wrote can get into one.

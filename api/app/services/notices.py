@@ -1,4 +1,4 @@
-"""Notices to our own members: who wants which, and the outbox they leave through (task 2.15, ADR 0045).
+"""Notices to our own members: who wants which, and the outbox they leave through (task 2.15, ADR 0047).
 
 `queue_invoice_notices` adds rows to the transaction of the Stripe event; `queue_digests` is the
 worker's, once per member and day. A worker then claims a row, commits, checks everything again and

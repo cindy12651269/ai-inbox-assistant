@@ -1,4 +1,4 @@
-"""Notices to our own members (task 2.15, ADR 0045): rules, settings, outbox, worker, Resend and API.
+"""Notices to our own members (task 2.15, ADR 0047): rules, settings, outbox, worker, Resend and API.
 
 On Postgres the app connects as inbox_app, under row level security. Resend is a stand-in or a local
 server; nothing outside this computer is called. Synthetic data only."""

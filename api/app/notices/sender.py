@@ -1,4 +1,4 @@
-"""The worker's step that sends notices to members (task 2.15, ADR 0045), for one org.
+"""The worker's step that sends notices to members (task 2.15, ADR 0047), for one org.
 
 `tick` handles at most one notice, so triage, queued replies and the webhook get their turn in
 between. A failed one waits for its own next attempt, and the others go on. A used-up daily limit

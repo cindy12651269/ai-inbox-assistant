@@ -198,7 +198,7 @@ synthetic test set, not on the organization's mail. After a new eval recording r
 On `/notices` each member turns on their own emails: a daily digest with counts only, and for owners a notice when an
 invoice of the plan was paid or failed. All are off by default, and none can go to a contact or name one. The sign-in
 page can email a link to an existing account. Both use Resend's free plan; setup:
-[deploy.md](docs/deploy.md#email-to-members-resend), design: [ADR 0045](docs/decisions/0045-member-notices.md). Not in
+[deploy.md](docs/deploy.md#email-to-members-resend), design: [ADR 0047](docs/decisions/0047-member-notices.md). Not in
 the public demo.
 
 ### Background worker (task 2.5)

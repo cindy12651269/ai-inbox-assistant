@@ -1,4 +1,4 @@
-# ADR 0045: Emails to our own members go through Resend, on a path that cannot reach a contact
+# ADR 0047: Emails to our own members go through Resend, on a path that cannot reach a contact
 
 Date: 2027-01-02 · Status: accepted (task 2.15, #30)
 
