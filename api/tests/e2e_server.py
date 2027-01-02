@@ -111,7 +111,8 @@ WEBHOOK = {
     "EXTRACTION_WEBHOOK_ORG_ID": local_web.ORG,
 }
 
-CRM = {"CRM_PROVIDER": "fake", "CRM_TOKEN": "made-up-and-never-used", "CRM_ORG_ID": local_web.ORG}
+# The API only queues and shows a sync. The worker's step below uses the fake, so nobody calls HubSpot.
+CRM = {"CRM_PROVIDER": "hubspot", "CRM_TOKEN": "made-up-and-never-used", "CRM_ORG_ID": local_web.ORG}
 crm = FakeCRMProvider()
 
 

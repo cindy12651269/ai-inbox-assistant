@@ -464,3 +464,57 @@ The body is one line of JSON. Amounts are strings. A field that was not found is
 4. **Answer 2xx within 10 seconds.** Anything else, a redirect included, is tried again: 7 attempts in about a day, then the delivery is `failed`, and an owner can send it again on the extraction page.
 
 If a validated extraction is reopened after it was sent, the receiver hears nothing until it is approved or corrected again. That sends a new version.
+
+## Sync approved replies to HubSpot
+
+Tells your HubSpot that a reply was approved: the contact, one note and the open tasks, never the text of a message ([ADR 0046](decisions/0046-crm-sync.md)). Not in the public demo.
+
+| Setting | Meaning |
+|---|---|
+| `CRM_PROVIDER` | `hubspot`, or `fake` for local use |
+| `CRM_TOKEN` | The HubSpot service key. A secret. For `fake`, any 20 characters |
+| `CRM_ORG_ID` | The org whose approvals are synced |
+
+Set all three or none: **nothing starts with only some of them**.
+
+1. **Check your HubSpot workflows first.** One that writes to new contacts would also write to those that the sync creates.
+2. Run the migrations (`0022`).
+3. Give the same three settings to the API and to the worker, and restart them. An API without them queues nothing. With `APP_BASE_URL` on the worker, each note links to the draft.
+4. Start the worker with the flag: `python -m app.cli.worker --org ORG --sync-crm`. Its first line says `sync_crm=on crm=hubspot`.
+
+Approvals from before the settings are not synced. To stop, run the worker without the flag; what is queued waits. A downgrade below `0022` drops what is still waiting. To change the key, make a new one, replace it in both places, restart, then delete the old one.
+
+### A free HubSpot test account
+
+1. Sign up for a free HubSpot account.
+2. **Development → Testing → Test Accounts → Create developer test account.** It is empty, and expires after 90 days without API calls.
+3. In the test account: **Development → Keys → Service keys → Create service key.** Scopes: `crm.objects.contacts.read` and `crm.objects.contacts.write`, no others. You need to be a super admin, which you are in your own account.
+4. Copy the key into a password manager. Never put it in a file of the repository.
+
+### Hand test, with made-up contacts only
+
+Two terminals, both in `api/`. In each, type the key without showing it (zsh):
+
+```sh
+read -rs CRM_TOKEN && export CRM_TOKEN CRM_PROVIDER=hubspot CRM_ORG_ID=local
+```
+
+1. Terminal 1: `.venv/bin/python -m app.cli.local_web`, and the web app as in [Try it locally](#try-it-locally-zsh).
+2. Terminal 2:
+
+   ```sh
+   env -u SLACK_WEBHOOK_URL DATABASE_URL=postgresql+psycopg://inbox:inbox@127.0.0.1:5432/inbox_web APP_BASE_URL=http://localhost:3000 LLM_PROVIDER=baseline EMBEDDING_PROVIDER=baseline .venv/bin/python -m app.cli.worker --org local --sync-crm
+   ```
+
+3. Approve a draft. Its page says that the sync waits, and after a few seconds and a reload, **Synced**.
+4. In HubSpot, the contact is there with one note: "Reply approved in AI Inbox", channel, category, urgency, a link and a reference. No subject and no text.
+5. **Does the search find the reference?** Copy it from the note and, a minute after the sync, run this. It must print `"total":1`. If it prints 0, a lost answer could double a note: note it in #28.
+
+   ```sh
+   curl -s https://api.hubapi.com/crm/objects/2026-09/notes/search -H @<(echo "Authorization: Bearer $CRM_TOKEN") -H 'Content-Type: application/json' \
+     -d '{"filterGroups":[{"filters":[{"propertyName":"hs_note_body","operator":"CONTAINS_TOKEN","value":"REFERENCE"}]}],"limit":1}' | grep -o '"total":[0-9]*'
+   ```
+
+6. Change the contact's name in HubSpot, then approve another draft from the same sender, if there is one: the name stays.
+7. Stop the worker, set a wrong key of 20 characters or more, start it again and approve a draft: the page says HTTP 401 and when it is tried next. The approval itself works.
+8. Delete the contacts and the service key in HubSpot, and run `unset CRM_TOKEN CRM_PROVIDER CRM_ORG_ID`.

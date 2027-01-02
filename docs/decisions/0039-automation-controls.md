@@ -3,7 +3,7 @@
 Date: 2027-01-01 · Status: accepted (task 2.11, #26)
 
 - **Amends:** [ADR 0007](0007-review-api-and-send-layer.md) (the checks and their locks), [ADR 0035](0035-consent-and-send-rules.md) (queued sends, the second check), [ADR 0036](0036-csv-contact-import.md) (the limit on revoked consent)
-- **Does not cover:** the webhook for extractions ([ADR 0042](0042-extraction-webhook.md)), which goes to the customer's own system
+- **Does not cover:** the webhook for extractions ([ADR 0042](0042-extraction-webhook.md)), and the CRM sync ([ADR 0046](0046-crm-sync.md)), which go to the customer's own systems
 
 ## Context
 
