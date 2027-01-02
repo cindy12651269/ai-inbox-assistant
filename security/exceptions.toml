@@ -21,7 +21,7 @@ expires = 2027-12-31
 [[exception]]
 scan = "secrets"
 id = "2f3245f39d6c175b5f95634f188806281d0e05d3:api/tests/test_extraction_push.py:generic-api-key:165"
-reason = "Not a secret of ours: the signing key that the Standard Webhooks project publishes in its library's tests (libraries/python/tests/test_webhooks.py)."
+reason = "Not a secret: the sample message id that the Standard Webhooks project publishes in its library's tests (libraries/python/tests/test_webhooks.py)."
 owner = "cindy12651269"
 expires = 2027-12-31
 
