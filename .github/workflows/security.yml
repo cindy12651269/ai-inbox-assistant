@@ -42,11 +42,11 @@ jobs:
           install "./api[dev]"
           audit all
           python scripts/security_scan.py pip "$RUNNER_TEMP/shipped.json" "$RUNNER_TEMP/all.json"
-      - name: web, gateway and mcp
+      - name: web, gateway, mcp and extension
         if: ${{ !cancelled() }}
         run: |
           failed=0
-          for folder in web gateway mcp; do
+          for folder in web gateway mcp extension; do
             echo "== $folder"
             npm --prefix "$folder" audit --package-lock-only --omit=dev --json > "$RUNNER_TEMP/shipped.json" || true
             npm --prefix "$folder" audit --package-lock-only --json > "$RUNNER_TEMP/all.json" || true

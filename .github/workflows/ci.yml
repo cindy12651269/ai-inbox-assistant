@@ -197,6 +197,62 @@ jobs:
           path: web/test-results
           retention-days: 7
 
+  extension:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: inbox
+          POSTGRES_PASSWORD: inbox
+          POSTGRES_DB: inbox_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U inbox -d inbox_test"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      TEST_DATABASE_URL: postgresql+psycopg://inbox:inbox@localhost:5432/inbox_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      # The seed reads the sample attachments.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr poppler-utils
+      - run: pip install -e ".[dev]"
+        working-directory: api
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version-file: extension/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            extension/package-lock.json
+      - run: npm ci
+        working-directory: extension
+      - run: npm run lint
+        working-directory: extension
+      - run: npm run typecheck
+        working-directory: extension
+      - run: npm test
+        working-directory: extension
+      - run: npx playwright install --with-deps chromium
+        working-directory: extension
+      # Approving in the extension has to show in the web app.
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: npm run e2e
+        working-directory: extension
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: extension-traces
+          path: extension/test-results
+          retention-days: 7
+
   # The Azure and AWS templates are checked, never applied: no cloud account, login or secret is used.
   terraform:
     runs-on: ubuntu-latest

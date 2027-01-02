@@ -37,11 +37,14 @@ class _In(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# What a client says about itself, for the audit row only. Nothing is decided by it.
+Via = Literal["mcp", "extension"]
+
+
 class ApproveIn(_In):
     expected_version: int = Field(ge=1)
     acknowledged_flags: list[str] = Field(default_factory=list, max_length=20)
-    # What the client says about itself, for the audit row only. Nothing is decided by it.
-    via: Literal["mcp"] | None = None
+    via: Via | None = None
 
 
 class EditIn(_In):
@@ -50,6 +53,7 @@ class EditIn(_In):
     acknowledged_flags: list[str] = Field(default_factory=list, max_length=20)
     # Optional, and never filled in for the reviewer: a note to keep about this contact (ADR 0020).
     remember: str | None = Field(default=None, min_length=1, max_length=MAX_MEMORY_TEXT)
+    via: Via | None = None
 
 
 class RejectIn(_In):
@@ -346,6 +350,7 @@ def edit(
             acknowledged_flags=req.acknowledged_flags,
             now=clock(),
             remember=req.remember,
+            via=req.via,
         )
         return ReviewOut(changed=result.changed, draft=_detail_for(session, result.draft, clock()))
 
