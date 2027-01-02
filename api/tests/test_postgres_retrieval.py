@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from alembic import command
 from sqlalchemy import select
 
 from app.cli import kb as cli
@@ -23,8 +22,7 @@ from app.services import kb
 from app.services.ingest import fetch_and_store
 from app.services.triage import triage_new
 from tests.factories import audit_rows
-from tests.pg import URL, drop_everything, empty_database, needs_postgres
-from tests.test_migrations import _config
+from tests.pg import address, needs_postgres
 
 pytestmark = needs_postgres
 
@@ -36,13 +34,9 @@ def _allow_local_db(monkeypatch):
 
 
 @pytest.fixture
-def sessions():
+def sessions(migrated_db):
     """The migrated database, so the full-text query runs against the real index."""
-    engine = empty_database()
-    command.upgrade(_config(URL), "head")
-    yield make_sessionmaker(engine)
-    drop_everything(engine)
-    engine.dispose()
+    return make_sessionmaker(migrated_db)
 
 
 class Axis:
@@ -176,7 +170,7 @@ def test_the_demo_inbox_drafts_cite_only_the_org_s_own_knowledge_base(sessions):
 def test_the_search_command_prints_passages_and_audits_its_model_call(sessions, monkeypatch, capsys):
     for name in ("EMBEDDING_PROVIDER", "OLLAMA_EMBEDDING_MODEL"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv("DATABASE_URL", address(sessions.kw["bind"]))
     add(sessions, HashingEmbedder(), "acme", "faq.md", "Damaged orders need a photo.")
     cli.main(["--org", "acme", "search", "damaged order photo"])
     assert "passages=1" in capsys.readouterr().out

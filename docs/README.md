@@ -42,6 +42,7 @@ Planning, architecture and history for AI Inbox & Document Assistant. [`SPEC.md`
 | [0041](decisions/0041-mcp-server.md) | An MCP server that reads, and approves only with a person's yes |
 | [0042](decisions/0042-extraction-webhook.md) | Checked extractions go to one signed webhook, at least once |
 | [0043](decisions/0043-chrome-extension.md) | A Chrome side panel that approves and edits, with few permissions |
+| [0045](decisions/0045-faster-ci.md) | Faster CI: one migrated database that tests copy, and tests shared among parallel jobs |
 
 ## How tracking works
 
