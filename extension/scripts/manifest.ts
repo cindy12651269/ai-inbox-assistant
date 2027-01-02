@@ -7,18 +7,26 @@ export function manifest(config: Config, version: string) {
     manifest_version: 3,
     name: "AI Inbox Assistant",
     version,
-    description: "Read, edit and approve reply drafts in the side panel. It never sends.",
+    description: "Approve reply drafts in the side panel, and make a task from a picture that you take. It never sends email.",
     minimum_chrome_version: "126",
     action: { default_title: "Open the drafts" },
     side_panel: { default_path: "panel.html" },
     background: { service_worker: "background.js" },
-    permissions: ["sidePanel", "storage"],
+    // Pressing these keys gives access to the tab in front, until it moves to another site.
+    commands: {
+      capture: {
+        suggested_key: { default: "Ctrl+Shift+Y", mac: "Command+Shift+Y" },
+        description: "Take a picture of this page, to make a task from it",
+      },
+    },
+    permissions: ["sidePanel", "storage", "activeTab"],
     host_permissions: hosts.map((host) => `${host}/*`),
     content_security_policy: {
       extension_pages: [
         "default-src 'none'",
         "script-src 'self'",
         "style-src 'self'",
+        "img-src data:", // the picture, which is never written to a file
         `connect-src ${hosts.join(" ")}`,
         "object-src 'none'",
         "base-uri 'none'",

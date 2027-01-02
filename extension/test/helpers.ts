@@ -11,6 +11,8 @@ export const ANA = "a0a0a0a0-0000-4000-8000-00000000000a";
 export const BEN = "b0b0b0b0-0000-4000-8000-00000000000b";
 export const DRAFT_ID = "0b0e1a52-5c1e-4c7c-9d7e-1f5a3c9b7d10";
 
+export const PROPOSAL = { title: "Call the supplier", urgency: "high" };
+
 export const draft = (fields: object = {}) => ({
   id: DRAFT_ID,
   subject: "Opening hours",
@@ -33,6 +35,8 @@ export interface Seen {
   path: string;
   body: Record<string, unknown>;
   authorization: string | undefined;
+  /** A body that is not JSON. */
+  file?: { type: string; bytes: Buffer };
 }
 interface Answer {
   status: number;
@@ -60,18 +64,20 @@ export class MemoryStore implements Store {
   };
 }
 
-async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function bodyOf(request: IncomingMessage): Promise<Pick<Seen, "body" | "file">> {
   const parts: Buffer[] = [];
   for await (const part of request) parts.push(part as Buffer);
-  const text = Buffer.concat(parts).toString();
-  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  const bytes = Buffer.concat(parts);
+  const type = request.headers["content-type"] ?? "";
+  if (bytes.length && type !== "application/json") return { body: {}, file: { type, bytes } };
+  return { body: bytes.length ? (JSON.parse(bytes.toString()) as Record<string, unknown>) : {} };
 }
 
 async function listen(t: TestContext, handle: (seen: Seen) => Answer | Promise<Answer>): Promise<string> {
   const server = createServer((request, response) => {
     void bodyOf(request)
       .then((body) =>
-        handle({ method: request.method ?? "", path: request.url ?? "", body, authorization: request.headers.authorization }),
+        handle({ method: request.method ?? "", path: request.url ?? "", ...body, authorization: request.headers.authorization }),
       )
       .then((answer) => {
         response.writeHead(answer.status, { "content-type": "application/json" });
@@ -127,6 +133,10 @@ export async function backend(t: TestContext) {
     const plan = planned(seen);
     if (plan) return plan;
     if (seen.path.startsWith("/drafts?")) return { status: 200, body: { items: [state.draft], next_cursor: null } };
+    if (seen.path === "/screen-summary") {
+      return { status: 200, body: seen.method === "GET" ? { read_by: { kind: "outside", name: "OpenAI" } } : PROPOSAL };
+    }
+    if (seen.path === "/tasks") return { status: 201, body: { id: "t1" } };
     if (seen.method === "POST") {
       const status = seen.path.endsWith("/edit") ? "edited" : "approved";
       state.draft = { ...state.draft, status, version: 2, ...(status === "edited" && { body: String(seen.body["body"]) }) };

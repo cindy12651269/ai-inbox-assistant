@@ -30,6 +30,16 @@ export type ContactState = {
   paused_at: string | null;
 };
 
+/** A to-do of the org (GET /tasks). The title is stored masked. */
+export type Task = {
+  id: string;
+  kind: string;
+  status: string;
+  title: string;
+  urgency: string;
+  created_at: string;
+};
+
 export type KbDocument = { id: string; name: string; created_at: string; chunks: number };
 
 export type KbDocumentPage = { items: KbDocument[]; next_cursor: string | null };

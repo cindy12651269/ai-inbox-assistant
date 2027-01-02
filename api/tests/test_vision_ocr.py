@@ -59,7 +59,7 @@ def pages(monkeypatch):
     """No poppler: every document has `pages["count"]` blank pages."""
     state = {"count": 1}
     monkeypatch.setattr(vision, "page_images", lambda *args: iter([None] * state["count"]))
-    monkeypatch.setattr(vision, "_png", lambda image: PNG)
+    monkeypatch.setattr(vision, "png_bytes", lambda image: PNG)
     return state
 
 

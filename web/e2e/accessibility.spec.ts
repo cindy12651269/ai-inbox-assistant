@@ -32,6 +32,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.getByRole("heading", { name: /^Reply to: / })).toBeVisible();
     await expectAccessible(page);
 
+    await follow(page, "Tasks");
+    await expect(page.getByRole("heading", { name: "Open tasks" })).toBeVisible();
+    await expectAccessible(page);
     await follow(page, "Extractions");
     await expect(page.getByRole("heading", { name: "Extractions" })).toBeVisible();
     await expectAccessible(page);

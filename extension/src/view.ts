@@ -1,7 +1,7 @@
 // Shows the panel. Every text becomes a text node through `h`, with hidden characters made visible;
 // there is no HTML from a string anywhere.
-import type { Draft } from "./api.ts";
-import { MAX_BODY, type Panel } from "./model.ts";
+import { type Draft, type Proposal, type ReadBy, URGENCIES } from "./api.ts";
+import { type Capture, MAX_BODY, MAX_TITLE, type Panel } from "./model.ts";
 import { oneLine, visible, words } from "./text.ts";
 
 const URGENT = ["high", "urgent"];
@@ -33,6 +33,8 @@ export class View {
   readonly #main: HTMLElement;
   readonly #notice: HTMLElement;
   #shown = "";
+  /** The keys that take a picture, or "". */
+  shortcut = "";
 
   constructor(panel: Panel, webUrl: string, main: HTMLElement, notice: HTMLElement) {
     this.#panel = panel;
@@ -43,14 +45,14 @@ export class View {
 
   render(): void {
     const panel = this.#panel;
-    const place = `${panel.screen} ${panel.screen === "draft" ? (panel.draft?.id ?? "") : ""}`;
+    const place = `${panel.capture?.stage ?? ""} ${panel.screen} ${panel.screen === "draft" ? (panel.draft?.id ?? "") : ""}`;
     const moved = place !== this.#shown;
     this.#shown = place;
     const focused = this.#main.contains(document.activeElement) ? document.activeElement?.id : undefined;
 
     this.#main.setAttribute("aria-busy", String(panel.busy));
     this.#main.replaceChildren(
-      ...(panel.screen === "sign-in" ? this.#signIn() : panel.screen === "list" ? this.#list() : this.#draft()),
+      ...(panel.screen === "sign-in" ? this.#signIn() : panel.capture ? this.#capture(panel.capture) : panel.screen === "list" ? this.#list() : this.#draft()),
     );
     // Stays in the page, so that a screen reader announces each new text.
     this.#notice.textContent = visible(panel.notice);
@@ -112,7 +114,91 @@ export class View {
       h("h1", { tabindex: "-1" }, "Pending drafts"),
       items.length ? h("ul", { class: "rows" }, ...items) : h("p", {}, busy ? "Loading…" : rows === null ? "The drafts could not be read." : "No draft is waiting."),
       ...(next === null ? [] : [button("more", "Show more", () => this.#panel.more())]),
+      h("h2", {}, "Make a task from a page"),
+      h(
+        "p",
+        { id: "how" },
+        this.shortcut === ""
+          ? "No keys are set for this. Choose them at chrome://extensions/shortcuts, then open the panel again."
+          : `Press ${this.shortcut} on the page beside this panel. You see the picture before anything is sent.`,
+      ),
     ];
+  }
+
+  #capture(capture: Capture): Node[] {
+    if (capture.stage === "picture") return this.#picture(capture.picture, capture.readBy);
+    if (capture.stage === "task") return this.#task(capture.task);
+    const unsure = capture.stage === "unsure";
+    return [
+      h("h1", { tabindex: "-1" }, unsure ? "Was the task created?" : "Task created"),
+      ...(unsure
+        ? [h("p", {}, "Look for it in the web app before you make it again:"), h("p", { class: "box", id: "unsure" }, oneLine(capture.task.title))]
+        : []),
+      h("p", {}, h("a", { id: "tasks", href: `${this.#webUrl}/tasks`, target: "_blank", rel: "noopener noreferrer" }, "Open the tasks in the web app")),
+      button("close", "Close", () => {
+        this.#panel.discard();
+      }),
+    ];
+  }
+
+  #picture(picture: string, readBy: ReadBy): Node[] {
+    const { busy } = this.#panel;
+    return [
+      h("h1", { tabindex: "-1" }, "Picture of the page"),
+      h("img", { id: "picture", src: picture, alt: "The picture that was taken" }),
+      h(
+        "p",
+        { id: "reader" },
+        ...(readBy.kind === "own"
+          ? ["A model on the API server's own computer will read it. It is sent to no outside service."]
+          : ["It will be sent to an outside service: ", h("strong", {}, oneLine(readBy.name)), "."]),
+      ),
+      h("p", { class: "quiet" }, "Discard it if it shows something that the model must not see. This extension and the API do not keep it."),
+      h(
+        "div",
+        { class: "actions" },
+        button("summarize", busy ? "Reading…" : "Summarize", () => this.#panel.summarize()),
+        this.#discard(),
+      ),
+    ];
+  }
+
+  #task(task: Proposal): Node[] {
+    const { busy } = this.#panel;
+    const title = h("input", { id: "title", type: "text", maxlength: String(MAX_TITLE), autocomplete: "off", readonly: busy });
+    title.value = task.title;
+    const urgency = h("select", { id: "urgency", disabled: busy }, ...URGENCIES.map((value) => h("option", { value }, words(value))));
+    urgency.value = task.urgency;
+    const create = button("create", busy ? "Creating…" : "Create task", () => this.#panel.createTask());
+    create.disabled = task.title.trim() === "";
+    title.addEventListener("input", () => {
+      task.title = title.value;
+      create.disabled = task.title.trim() === "";
+    });
+    urgency.addEventListener("change", () => {
+      task.urgency = URGENCIES.find((value) => value === urgency.value) ?? task.urgency;
+    });
+    return [
+      h("h1", { tabindex: "-1" }, "New task"),
+      h("p", {}, "A model wrote this from the picture, and it can be wrong."),
+      h("label", { for: "title" }, "Title"),
+      title,
+      h("label", { for: "urgency" }, "Urgency"),
+      urgency,
+      h("p", { class: "quiet" }, "Only the title and the urgency are saved. The picture and the address of the page are not. Email addresses, phone numbers and the like are masked."),
+      h("div", { class: "actions" }, create, this.#discard()),
+    ];
+  }
+
+  #discard(): Node {
+    return button(
+      "discard",
+      "Discard",
+      () => {
+        this.#panel.discard();
+      },
+      { class: "plain" },
+    );
   }
 
   #draft(): Node[] {
